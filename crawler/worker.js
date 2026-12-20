@@ -160,7 +160,7 @@ async function crawl(env,item) {
 }
 async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
-  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
+  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%/wiki/%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
   let claimed = 0;
   for (const item of batch.results || []) {
