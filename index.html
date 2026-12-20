@@ -153,6 +153,9 @@
       color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.5)!important;
     }
     header .header-actions{position:fixed!important;top:1%!important;right:0.5%!important;left:auto!important;z-index:2147483646!important;margin:0!important;}
+    header .ai-launch{width:42px!important;height:42px!important;padding:3px!important;display:grid!important;place-items:center!important;border-radius:50%!important;}
+    header .ai-launch img{display:block!important;width:34px!important;height:34px!important;object-fit:contain!important;}
+    @media(max-width:520px){header .ai-launch{width:38px!important;height:38px!important;padding:2px!important}header .ai-launch img{width:32px!important;height:32px!important}}
     @keyframes diamond-logo-breathe{
       0%,100%{transform:translateY(0);filter:brightness(.92)}
       50%{transform:translateY(-2px);filter:brightness(1.08)}
@@ -167,7 +170,7 @@
     </style>
 </head>
 <body>
-  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DIAMOND</button></div></header>
+  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt=""></button></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <form class="search-shell" id="searchForm">
