@@ -130,34 +130,18 @@
 
 
   
-    /* Lock the animated DIAMOND mark to the absolute upper-left without shifting header actions */
-    header{position:relative!important;overflow:visible!important;padding-left:0!important}
-    header .brand{
-      position:absolute!important;left:0!important;top:0!important;
-      display:block!important;width:160px!important;height:160px!important;
-      margin:0!important;padding:0!important;transform:none!important;
-      z-index:10!important;line-height:0!important;
-    }
-    header .brand .gem{
-      display:block!important;width:160px!important;height:160px!important;
-      max-width:none!important;max-height:none!important;object-fit:contain!important;
-      margin:0!important;clip-path:none!important;
-    }
-    header .brand span{
-      position:absolute!important;left:50%!important;top:50%!important;
-      transform:translate(-50%,-50%)!important;margin:0!important;
-      padding:0!important;z-index:2!important;white-space:nowrap!important;
-      line-height:1!important;font-size:20px!important;
-      text-shadow:0 2px 12px rgba(0,0,0,.78)!important;
-    }
+    /* Keep the 160px animated artwork centered inside the compact top header */
+    header .brand{position:absolute!important;left:0!important;top:0!important;width:160px!important;height:72px!important;display:block!important;margin:0!important;padding:0!important;z-index:10!important;transform:none!important;line-height:0!important}
+    header .brand .gem{position:absolute!important;left:0!important;top:calc((72px - 160px)/2)!important;width:160px!important;height:160px!important;display:block!important;max-width:none!important;max-height:none!important;object-fit:contain!important;clip-path:none!important}
+    header .brand span{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;margin:0!important;padding:0!important;z-index:2!important;white-space:nowrap!important;line-height:1!important;font-size:20px!important;color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.82)!important}
     header .header-actions{position:relative!important;z-index:11!important;margin-left:auto!important}
     @media(max-width:520px){
       header{height:62px!important;padding:0!important;justify-content:flex-end!important}
-      header .brand{left:0!important;top:0!important}
+      header .brand{height:62px!important;left:0!important;top:0!important}
+      header .brand .gem{top:calc((62px - 160px)/2)!important}
       header .header-actions{margin-left:auto!important}
     }
-
-  </style>
+</style>
 </head>
 <body>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DIAMOND</button></div></header>
