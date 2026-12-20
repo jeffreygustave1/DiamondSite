@@ -20,7 +20,7 @@ export async function onRequestPost({ request, env }) {
   const message = String(body?.message || "").trim();
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 4,000 characters." }, 413);
-  const screenImage = typeof body?.screenImage === "string" && body.screenImage.length <= MAX_SCREEN_IMAGE ? body.screenImage : "";
+  const screenImage = typeof body?.screenImage === "string" && body.screenImage.length <= MAX_SCREEN_IMAGE ? body.screenImage : "";\n  const screenContext = typeof body?.screenContext === "string" ? body.screenContext.slice(0, 1800) : "";
   const history = (Array.isArray(body?.history) ? body.history.slice(-MAX_HISTORY) : [])
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
     .map(item => ({ role: item.role, content: item.content.trim().slice(0, MAX_MESSAGE) }))
@@ -42,7 +42,7 @@ export async function onRequestPost({ request, env }) {
     const upstream = await env.ASSISTANT.fetch("https://diamondchat-internal/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, history, memory: memories, screenImage })
+      body: JSON.stringify({ message, history, memory: memories, screenImage, screenContext })
     });
     const data = await upstream.json();
     if (!upstream.ok) return json({ error: data?.error || "DiamondChat is temporarily unavailable." }, upstream.status);
