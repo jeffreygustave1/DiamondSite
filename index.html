@@ -336,6 +336,34 @@
       body.browser-mode .browser-footer{min-height:34px;padding:6px 9px}
     }
 
+
+    /* Edge-style new tab: browser chrome stays at the top while DiamondSite home fills the page below. */
+    body.browser-newtab-mode{display:block;min-height:100dvh;overflow:auto}
+    body.browser-newtab-mode>header{display:none!important}
+    body.browser-newtab-mode>main{display:block;width:100%;max-width:none;min-height:100dvh;margin:0;padding:112px clamp(18px,4vw,64px) 40px}
+    body.browser-newtab-mode #browserShell,
+    body.browser-newtab-mode #browserShell.visible{
+      display:flex!important;position:fixed!important;inset:0 0 auto 0!important;z-index:999999!important;
+      width:100%!important;height:auto!important;max-width:none!important;min-height:0!important;
+      margin:0!important;padding:0 12px 9px!important;border:0!important;border-radius:0!important;
+      flex-direction:column!important;gap:0!important;overflow:visible!important;
+      background:rgba(35,24,19,.97)!important;box-shadow:0 8px 24px rgba(0,0,0,.22)!important;
+      backdrop-filter:blur(18px)!important;-webkit-backdrop-filter:blur(18px)!important
+    }
+    body.browser-newtab-mode .browser-tabs{flex:0 0 auto;min-height:39px}
+    body.browser-newtab-mode .browser-toolbar{flex:0 0 auto;min-height:48px}
+    body.browser-newtab-mode .browser-frame-wrap,
+    body.browser-newtab-mode .browser-footer{display:none!important}
+    body.browser-newtab-mode .browser-address{width:100%}
+    @media(max-width:600px){
+      body.browser-newtab-mode>main{padding:100px 15px 30px}
+      body.browser-newtab-mode #browserShell{padding:0 7px 7px!important}
+      body.browser-newtab-mode .browser-tabs{min-height:37px}
+      body.browser-newtab-mode .browser-toolbar{min-height:46px;padding:6px;gap:5px}
+      body.browser-newtab-mode .browser-toolbar button{width:31px;height:32px;flex:0 0 31px}
+      body.browser-newtab-mode .browser-address{height:34px;font-size:12px;padding:0 8px}
+    }
+
   </style>
 </head>
 <body>
@@ -420,7 +448,7 @@
     function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}try{const u=new URL(raw);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}}
     function renderBrowserTabs(){browserTabsEl.querySelectorAll('[data-browser-tab]').forEach(node=>node.remove());browserTabs.forEach(tab=>{const button=document.createElement('button');button.type='button';button.className='browser-tab'+(tab.id===activeBrowserTab?' active':'');button.setAttribute('role','tab');button.setAttribute('aria-selected',String(tab.id===activeBrowserTab));button.dataset.browserTab=String(tab.id);const label=document.createElement('span');label.className='tab-label';label.textContent=tab.title||'New tab';button.append(label);if(browserTabs.length>1){const close=document.createElement('span');close.className='tab-close';close.textContent='×';close.setAttribute('role','button');close.setAttribute('aria-label','Close '+(tab.title||'tab'));close.addEventListener('click',event=>{event.stopPropagation();closeBrowserTab(tab.id)});button.append(close)}button.addEventListener('click',()=>switchBrowserTab(tab.id));browserTabsEl.insertBefore(button,document.getElementById('browserNewTab'))});}
     function updateBrowserControls(){const tab=activeTab();document.getElementById('browserBack').disabled=tab.index<=0;document.getElementById('browserForward').disabled=tab.index<0||tab.index>=tab.history.length-1;document.getElementById('browserReload').disabled=!tab.url;document.getElementById('browserOpenOriginal').disabled=!tab.url}
-    function showBrowserTab(tab,scroll=true){currentBrowserUrl=tab.url||'';document.body.classList.toggle('browser-mode',Boolean(tab.url));browserAddress.value=tab.url||'';browserTitle.textContent=tab.title||'New tab';browserShell.classList.add('visible');if(tab.url){browserFrame.src=tab.url;browserNote.classList.add('show');setTimeout(()=>browserNote.classList.remove('show'),6500)}else{browserFrame.removeAttribute('src');browserNote.classList.remove('show')}renderBrowserTabs();updateBrowserControls();if(scroll)browserShell.scrollIntoView({behavior:'smooth',block:'start'})}
+    function showBrowserTab(tab,scroll=true){currentBrowserUrl=tab.url||'';const hasPage=Boolean(tab.url);document.body.classList.toggle('browser-mode',hasPage);document.body.classList.toggle('browser-newtab-mode',!hasPage);browserAddress.value=tab.url||'';browserTitle.textContent=tab.title||'New tab';browserShell.classList.add('visible');if(hasPage){browserFrame.src=tab.url;browserNote.classList.add('show');setTimeout(()=>browserNote.classList.remove('show'),6500)}else{browserFrame.removeAttribute('src');browserNote.classList.remove('show')}renderBrowserTabs();updateBrowserControls();if(scroll&&hasPage)window.scrollTo({top:0,behavior:'smooth'})}
     function switchBrowserTab(id){const tab=browserTabs.find(item=>item.id===id);if(!tab)return;activeBrowserTab=id;showBrowserTab(tab)}
     function closeBrowserTab(id){if(browserTabs.length===1){const tab=activeTab();tab.url='';tab.title='New tab';tab.history=[];tab.index=-1;showBrowserTab(tab,false);return}const index=browserTabs.findIndex(tab=>tab.id===id);browserTabs=browserTabs.filter(tab=>tab.id!==id);if(activeBrowserTab===id)activeBrowserTab=browserTabs[Math.max(0,index-1)].id;showBrowserTab(activeTab(),false)}
     function createBrowserTab(){const tab={id:nextBrowserTabId++,title:'New tab',url:'',history:[],index:-1};browserTabs.push(tab);activeBrowserTab=tab.id;showBrowserTab(tab)}
