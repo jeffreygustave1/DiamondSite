@@ -4,36 +4,39 @@ This folder contains an opt-in crawler worker and the D1 schema for a future fir
 
 ## Current state
 
-- The existing Pages preview still uses public search sources.
+- A dedicated Cloudflare D1 database named `diamondsite-dev` has been created for development (US jurisdiction).
+- The schema in `schema.sql` has been applied to that database, including the domain allowlist, crawl queue, host policy cache, page records, FTS5 index, and synchronization triggers.
+- Cloudflare Pages project `diamondsite` has a preview-only D1 binding named `DB` pointing to this development database. The production environment has no D1 binding.
+- The latest preview deployment was created before the binding was added. A subsequent preview deployment is needed for Pages Functions to receive the new binding.
+- The optional `/api/search` local-index integration is present in the development branch. Until the next preview deployment, it continues using public search sources.
 - This worker is source code only. It is not deployed or scheduled.
-- No D1 database has been created or modified.
-- No domains are enabled and no URLs are queued by default.
+- No domains are enabled and no URLs are queued.
 - The crawler only follows same-host links from domains explicitly enabled in `crawl_domains`.
 - It checks and caches `robots.txt`, fails closed when that check cannot be completed, identifies itself, limits page size and crawl depth, and spaces requests to each host.
 - It indexes HTML title, description, and bounded body text. It does not execute page scripts or download media.
 
-## Planned free-tier architecture
+## Free-tier architecture
 
 1. Cloudflare D1 stores the allowlist, crawl queue, host policy cache, and page records.
-2. A separately deployed Worker runs on a conservative Cron schedule.
+2. A separately deployed Worker will run on a conservative Cron schedule only after domain approval.
 3. D1 FTS5 provides an initial text-search index.
-4. The Pages search endpoint can later query this index and blend its results with clearly labeled public-source fallbacks.
+4. The Pages preview search endpoint can query this index and blend its results with public-source fallbacks.
 
-This starter processes at most three pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. Confirm current Cloudflare free-tier quotas before enabling recurring crawling.
+The crawler starter processes at most three pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. Cloudflare's Workers Free D1 allowance currently includes 5 million rows read/day, 100,000 rows written/day, and 5 GB total account storage; exceeding daily read/write limits blocks further queries until reset. Monitor usage before enabling recurring crawling.
 
-## Setup checklist (not performed)
+## Controlled indexing checklist (not performed)
 
-1. Create a dedicated D1 database for DiamondSite.
-2. Apply `schema.sql` to that database.
-3. Configure the Worker D1 binding named `DB`.
-4. Deploy this worker separately from the Pages project.
-5. Add only domains you have permission to crawl to `crawl_domains`, initially with `enabled=0`.
-6. Insert a small number of reviewed seed URLs into `crawl_queue`.
-7. Enable a domain only after reviewing its robots policy and applicable site terms.
-8. Configure a conservative Cron schedule and monitor storage, CPU, request volume, and errors.
-9. Configure the optional Pages D1 binding named `DB`; the web search endpoint will then query the local FTS5 index first and retain public-source fallback.
+1. Choose the first domain and confirm you have permission to crawl it.
+2. Review its robots policy and applicable site terms.
+3. Add the hostname to `crawl_domains` with `enabled=0`.
+4. Insert a small number of reviewed seed URLs into `crawl_queue`.
+5. Enable the domain only after review.
+6. Deploy the Worker separately and configure a conservative Cron schedule only after the first domain and seeds are approved.
+7. Monitor storage, CPU, request volume, and errors.
 
-Example allowlist/seed setup after the database exists:
+The Pages preview binding is already configured as `DB`; do not add the binding to the production environment.
+
+Example allowlist/seed setup after the domain is approved:
 
 ```sql
 INSERT INTO crawl_domains (hostname, enabled) VALUES ('example.org', 0);
