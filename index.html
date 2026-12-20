@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#24170f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DiamondSite">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/diamond.svg">
+  <link rel="apple-touch-icon" href="/icons/diamond.svg">
   <meta name="description" content="DiamondSite is a clean, privacy-conscious search experience with resilient public-source results.">
   <title>Diamond</title>
   <style>
@@ -239,10 +246,15 @@
     .result.opened{background:rgba(190,139,96,.07);border-radius:12px;padding-left:12px;padding-right:12px}
     @media(max-width:600px){main.search-active{width:calc(100% - 20px);margin-top:8px}.browser-frame-wrap{height:65vh;min-height:360px}.browser-toolbar{gap:4px;padding:7px}.browser-toolbar button{width:32px;height:34px}.browser-footer{align-items:flex-start;flex-direction:column}}
 
+    .install-app{border:1px solid rgba(201,156,112,.48);background:linear-gradient(135deg,rgba(255,248,238,.95),rgba(222,194,164,.28));color:#5c3e29;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:750;box-shadow:0 4px 16px rgba(80,49,27,.10)}
+    .install-app:hover{border-color:#b98b61;background:#fff8ef}
+    .install-hint{display:none;position:fixed;z-index:10000;right:16px;top:76px;max-width:min(340px,calc(100vw - 32px));padding:13px 15px;border:1px solid rgba(201,156,112,.5);border-radius:14px;background:rgba(38,26,18,.96);color:#f5e6d5;box-shadow:0 16px 44px rgba(0,0,0,.24);font-size:13px;line-height:1.5}
+    .install-hint.show{display:block}
+    @media(max-width:600px){.install-app{padding:8px 10px;font-size:11px}.header-actions{gap:7px}.privacy{display:none}}
   </style>
 </head>
 <body>
-  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""></button></div></header>
+  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""></button></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <form class="search-shell" id="searchForm">
@@ -276,6 +288,7 @@
   </main>
   <aside class="ai-panel" id="aiPanel" aria-label="DIAMOND assistant" aria-hidden="true"><div class="ai-head"><div class="ai-brand"><button class="ai-spark ai-settings-trigger" id="aiSettingsOpen" type="button" aria-label="Open settings" title="Settings"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt="" /></button><span>DIAMOND</span></div><button class="ai-close" id="aiClose" type="button" aria-label="Close assistant">×</button></div><div class="ai-context">Your browsing stays on this page. Say “remember that…” to save a memory. <button id="clearMemory" type="button" style="border:0;background:transparent;color:#2458b5;font:inherit;font-weight:700;cursor:pointer">Clear saved memory</button></div><section class="ai-settings" id="aiSettings" aria-label="Settings" hidden><div class="settings-top"><button id="settingsBack" type="button">‹ Back to chat</button><span>Settings</span></div><div class="settings-profile"><div class="settings-avatar">D</div><div><strong>Guest profile</strong><p>Sign-in is not connected yet.</p></div><button type="button" disabled title="Account sign-in is not configured">Sign in</button></div><div class="settings-group"><h3>Personalization</h3><label><span>Use saved memories</span><input id="settingMemory" type="checkbox" checked></label><label><span>Personalized responses</span><input id="settingPersonal" type="checkbox" checked></label></div><div class="settings-group"><h3>Appearance</h3><label><span>Glass interface</span><input type="checkbox" checked disabled></label><label><span>Reduce motion</span><input id="settingMotion" type="checkbox"></label></div><div class="settings-group"><h3>Privacy</h3><p>Searches use public sources. Assistant conversations are sent to the configured DIAMOND AI service.</p><button id="settingsClearMemory" type="button">Clear saved memories</button></div><div class="settings-group"><h3>Search</h3><p>Choose a search category from the tabs on the DiamondSite home page.</p></div></section><div class="ai-messages" id="aiMessages" aria-live="polite"><div class="ai-msg assistant">Hello! I’m DIAMOND. Ask me to explain a topic, compare ideas, or help refine your search.</div></div><form class="ai-compose" id="aiForm"><div class="compose-glass"><button class="compose-plus" id="composePlus" type="button" aria-label="Add attachment">＋</button><input id="composeFile" type="file" hidden><textarea id="aiPrompt" maxlength="4000" rows="1" enterkeyhint="send" placeholder="Message DIAMOND…" aria-label="Message DIAMOND"></textarea><button class="compose-send" id="composeSend" type="submit" aria-label="Send message">↑</button></div><div class="ai-status" id="aiStatus" role="status" aria-live="polite"></div></form></aside>
   <footer>Independent project · No account required</footer>
+  <div class="install-hint" id="installHint" role="status" aria-live="polite"></div>
   <script>
 
     const form=document.getElementById('searchForm'),input=document.getElementById('query'),results=document.getElementById('results'),statusEl=document.getElementById('status'),go=document.getElementById('go');
@@ -300,6 +313,56 @@
     document.getElementById('browserGo').addEventListener('click',()=>openInDiamondBrowser(browserAddress.value,browserAddress.value));browserAddress.addEventListener('keydown',e=>{if(e.key==='Enter')openInDiamondBrowser(browserAddress.value,browserAddress.value)});document.getElementById('browserOpenOriginal').addEventListener('click',()=>{if(currentBrowserUrl)window.open(currentBrowserUrl,'_blank','noopener,noreferrer')});document.getElementById('browserReload').addEventListener('click',()=>{if(currentBrowserUrl)browserFrame.src=currentBrowserUrl});document.getElementById('browserBack').addEventListener('click',()=>{if(browserIndex>0){browserIndex--;const p=browserHistory[browserIndex];openInDiamondBrowser(p.url,p.title,false)}});document.getElementById('browserForward').addEventListener('click',()=>{if(browserIndex<browserHistory.length-1){browserIndex++;const p=browserHistory[browserIndex];openInDiamondBrowser(p.url,p.title,false)}});
     const crawlerKey=document.getElementById('crawlerKey'),crawlerRun=document.getElementById('crawlerRun'),crawlerStatus=document.getElementById('crawlerStatus');
     crawlerRun.addEventListener('click',async()=>{const key=crawlerKey.value.trim();if(!key){crawlerStatus.textContent='Enter the development trigger key first.';return}crawlerRun.disabled=true;crawlerStatus.textContent='Starting a limited crawler batch…';try{const response=await fetch('/api/crawler/run',{method:'POST',headers:{'Authorization':'Bearer '+key,'Accept':'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.error||'Crawler trigger failed.');crawlerStatus.textContent='Batch complete. Claimed: '+data.claimed+'. Queue: '+(data.queue||[]).map(x=>x.status+': '+x.count).join(', ');crawlerKey.value=''}catch(error){crawlerStatus.textContent=error.message||'Crawler trigger failed.'}finally{crawlerRun.disabled=false}});
+  
+    // Install DiamondSite as its own app window.
+    let deferredInstallPrompt = null;
+    const installButton = document.getElementById("installApp");
+    const installHint = document.getElementById("installHint");
+    const isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+    if (isStandalone) {
+      installButton.textContent = "App installed";
+      installButton.disabled = true;
+      installButton.setAttribute("aria-label", "DiamondSite is installed");
+    }
+
+    window.addEventListener("beforeinstallprompt", event => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+    });
+
+    installButton.addEventListener("click", async () => {
+      if (isStandalone) return;
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        installHint.textContent = choice.outcome === "accepted"
+          ? "DiamondSite is being installed. Open it from your home screen or app launcher."
+          : "Installation was cancelled. You can install it whenever you're ready.";
+        deferredInstallPrompt = null;
+      } else if (isIosDevice) {
+        installHint.textContent = "To install DiamondSite: tap Share in Safari, then choose Add to Home Screen, and tap Add. Launch it from the new DiamondSite icon.";
+      } else {
+        installHint.textContent = "Open your browser's menu and choose Install app or Add to Home Screen. Then launch DiamondSite from its own icon.";
+      }
+      installHint.classList.add("show");
+    });
+
+    installHint.addEventListener("click", () => installHint.classList.remove("show"));
+    window.addEventListener("appinstalled", () => {
+      installButton.textContent = "App installed";
+      installButton.disabled = true;
+      installHint.textContent = "DiamondSite is installed. Launch it from your app icon.";
+      installHint.classList.add("show");
+    });
+
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js", {scope: "/"})
+          .catch(error => console.warn("DiamondSite offline shell registration failed:", error));
+      });
+    }
   </script>
 </body>
 </html>
