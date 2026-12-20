@@ -251,6 +251,52 @@
     .install-hint{display:none;position:fixed;z-index:10000;right:16px;top:76px;max-width:min(340px,calc(100vw - 32px));padding:13px 15px;border:1px solid rgba(201,156,112,.5);border-radius:14px;background:rgba(38,26,18,.96);color:#f5e6d5;box-shadow:0 16px 44px rgba(0,0,0,.24);font-size:13px;line-height:1.5}
     .install-hint.show{display:block}
     @media(max-width:600px){.install-app{padding:8px 10px;font-size:11px}.header-actions{gap:7px}.privacy{display:none}}
+  
+    /* New-tab discovery experience: living cocoa atmosphere and editorial feed */
+    body{isolation:isolate;position:relative;overflow-x:hidden}
+    body:before,body:after{content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(70px);opacity:.22;will-change:transform}
+    body:before{width:42vw;height:42vw;min-width:280px;min-height:280px;left:-14vw;top:18vh;background:radial-gradient(circle,#b77b48 0%,rgba(183,123,72,0) 70%);animation:ds-drift-a 24s ease-in-out infinite alternate}
+    body:after{width:48vw;height:48vw;min-width:300px;min-height:300px;right:-18vw;top:48vh;background:radial-gradient(circle,#6f4930 0%,rgba(111,73,48,0) 70%);animation:ds-drift-b 31s ease-in-out infinite alternate}
+    @keyframes ds-drift-a{from{transform:translate3d(0,-2vh,0) scale(.92)}to{transform:translate3d(12vw,12vh,0) scale(1.12)}}
+    @keyframes ds-drift-b{from{transform:translate3d(0,5vh,0) scale(1.04)}to{transform:translate3d(-13vw,-10vh,0) scale(.9)}}
+    @media(prefers-reduced-motion:reduce){body:before,body:after{animation:none}}
+    main:not(.search-active) .tabs{display:none}
+    .home-discovery{margin:clamp(34px,6vh,66px) auto 24px;width:min(1040px,100%)}
+    .home-discovery-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:16px}
+    .home-discovery-kicker{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#c99a6a;font-weight:800}
+    .home-discovery h2{font-size:clamp(20px,3vw,27px);letter-spacing:-.04em;margin:6px 0 0;color:#f3e5d6}
+    .feed-updated{font-size:10px;color:#b79d84;white-space:nowrap}
+    .discovery-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.9fr);gap:14px}
+    .discovery-panel{min-width:0;border:1px solid rgba(190,139,96,.48);border-radius:18px;background:rgba(255,255,255,.035);backdrop-filter:blur(22px) saturate(135%);-webkit-backdrop-filter:blur(22px) saturate(135%);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 16px 45px rgba(0,0,0,.12);padding:16px}
+    .discovery-panel-title{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#ead6c2;font-size:12px;font-weight:750;margin-bottom:10px}
+    .discovery-panel-title span:last-child{color:#b18a67;font-size:10px;font-weight:500}
+    .news-feed{display:grid;gap:0}
+    .news-item{display:block;padding:12px 2px;border-top:1px solid rgba(190,139,96,.2);color:inherit;text-decoration:none}
+    .news-item:first-child{border-top:0}
+    .news-item strong{display:block;color:#f0dfce;font-size:13px;line-height:1.45;font-weight:650}
+    .news-item small{display:block;color:#b49a81;font-size:10px;margin-top:5px}
+    .news-item:hover strong{color:#e9bb89}
+    .news-loading,.news-empty{font-size:12px;color:#bba58f;padding:14px 2px;line-height:1.5}
+    .discovery-side{display:grid;gap:14px;align-content:start}
+    .topic-chips{display:flex;flex-wrap:wrap;gap:8px}
+    .topic-chip{border:1px solid rgba(190,139,96,.48);border-radius:999px;padding:9px 12px;background:rgba(255,255,255,.035);color:#e6d3c0;font-size:11px;text-align:left}
+    .topic-chip:hover{background:rgba(190,139,96,.13)}
+    .discover-note{font-size:11px;line-height:1.6;color:#b69e87;margin:2px 0 0}
+    main.search-active .home-discovery{display:none}
+    main.search-active .tabs{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+    main.search-active .tabs::-webkit-scrollbar{display:none}
+    .result{position:relative;padding:18px 12px 18px 2px;border-radius:12px;transition:background .18s ease}
+    .result:hover{background:rgba(190,139,96,.055)}
+    .result-head{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+    .result-favicon{width:22px;height:22px;flex:0 0 22px;border-radius:6px;background:rgba(255,255,255,.07);object-fit:contain;padding:3px}
+    .result-site{min-width:0;display:flex;flex-direction:column;gap:2px}
+    .result-site strong{font-size:11px;font-weight:600;color:#e0c7ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .result-site small{font-size:10px;color:#a98e75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .result a{display:inline-block;font-size:17px;line-height:1.35;margin:1px 0 5px}
+    .result-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .result-actions button{font-size:10px;padding:6px 9px;border-radius:8px}
+    @media(max-width:680px){.discovery-grid{grid-template-columns:1fr}.home-discovery{margin-top:32px}.discovery-side{grid-template-columns:1fr}.home-discovery-head{align-items:start;flex-direction:column;gap:6px}.feed-updated{white-space:normal}.result{padding:16px 8px}.result a{font-size:16px}}
+
   </style>
 </head>
 <body>
@@ -270,6 +316,23 @@
       <button class="tab" type="button" data-kind="shopping">Shopping</button>
       <button class="tab" type="button" data-kind="more">More⌄</button>
     </nav>
+    <section class="home-discovery" id="homeDiscovery" aria-label="News and discovery">
+      <div class="home-discovery-head"><div><div class="home-discovery-kicker">The world, in motion</div><h2>Explore what’s happening.</h2></div><div class="feed-updated" id="feedUpdated">Updating live headlines…</div></div>
+      <div class="discovery-grid">
+        <section class="discovery-panel"><div class="discovery-panel-title"><span>Latest stories</span><span>LIVE DISCOVERY</span></div><div class="news-feed" id="newsFeed"><div class="news-loading">Gathering current stories from public sources…</div></div></section>
+        <div class="discovery-side">
+          <section class="discovery-panel"><div class="discovery-panel-title"><span>Explore a topic</span><span>QUICK SEARCH</span></div><div class="topic-chips">
+            <button class="topic-chip" type="button" data-query="Artificial intelligence breakthroughs">Artificial intelligence</button>
+            <button class="topic-chip" type="button" data-query="Space exploration discoveries">Space &amp; science</button>
+            <button class="topic-chip" type="button" data-query="Global business and markets">Business</button>
+            <button class="topic-chip" type="button" data-query="Technology and innovation">Technology</button>
+            <button class="topic-chip" type="button" data-query="Climate and environment">Environment</button>
+            <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
+          </div></section>
+          <section class="discovery-panel"><div class="discovery-panel-title"><span>A quieter kind of search</span><span>DIAMONDSITE</span></div><p class="discover-note">Explore real websites, follow a story, and move between search and browsing without losing your place. Your search stays on this page.</p></section>
+        </div>
+      </div>
+    </section>
     <div class="status" id="status" role="status" aria-live="polite">Search results are gathered from public sources. Your searches are not saved by this site.</div>
     <section class="results" id="results" aria-label="Search results"></section>
     <section class="browser-shell" id="browserShell" aria-label="DiamondSite browser">
@@ -302,9 +365,13 @@
     aiForm.addEventListener('submit',async event=>{event.preventDefault();const message=aiPrompt.value.trim();if(!message)return;addAiMessage('user',message);aiPrompt.value='';aiPrompt.style.height='';aiPrompt.blur();aiHistory.push({role:'user',content:message});aiStatus.textContent='DIAMOND is thinking…';try{const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message,history:aiHistory.slice(-8,-1),screenImage:window.__diamondScreenImage||undefined,screenContext:window.__diamondLiveScreenContext||undefined})});const data=await response.json();if(!response.ok)throw new Error(data.error||'The assistant is temporarily unavailable.');const answer=String(data.answer||'').trim();if(!answer)throw new Error('The assistant returned an empty reply.');window.__diamondScreenImage=undefined;aiHistory.push({role:'assistant',content:answer});addAiMessage('assistant',answer);aiStatus.textContent=''}catch(error){addAiMessage('assistant',error.message||'Please try again.');aiStatus.textContent=''}finally{aiPrompt.blur()}});
     document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{kind=tab.dataset.kind;document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x===tab)));if(input.value.trim())runSearch(input.value.trim())}));
     form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q)runSearch(q)});
+    // Refresh the new-tab discovery feed on entry and when the tab becomes active.
+    async function refreshDiscovery(){const feed=document.getElementById('newsFeed'),stamp=document.getElementById('feedUpdated');if(!feed||document.querySelector('main').classList.contains('search-active'))return;try{const r=await fetch('/api/search?q='+encodeURIComponent('latest technology science world news')+'&kind=news',{headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw new Error('Feed unavailable');feed.innerHTML='';(d.results||[]).slice(0,6).forEach(item=>{const link=document.createElement('a');link.className='news-item';link.href=safeUrl(item.url);link.addEventListener('click',e=>{e.preventDefault();openInDiamondBrowser(item.url,item.title||'News story')});const title=document.createElement('strong');title.textContent=item.title||item.url;const meta=document.createElement('small');meta.textContent=(item.displayUrl||new URL(item.url).hostname)+' · '+(item.source||'Public source');link.append(title,meta);feed.append(link)});if(!feed.children.length)feed.innerHTML='<div class="news-empty">Fresh headlines are temporarily unavailable. Try a topic search above.</div>';stamp.textContent='Updated '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · refreshes automatically'}catch{feed.innerHTML='<div class="news-empty">The live feed is taking a breather. Your search is still ready.</div>';stamp.textContent='Live headlines temporarily unavailable'}}
+    document.querySelectorAll('.topic-chip').forEach(button=>button.addEventListener('click',()=>{input.value=button.dataset.query||'';runSearch(input.value)}));
+    refreshDiscovery();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDiscovery()});setInterval(()=>{if(!document.hidden)refreshDiscovery()},10*60*1000);
     function safeUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:'#'}catch{return '#'}}
     function showEmpty(message){results.innerHTML='';const p=document.createElement('p');p.className='empty';p.textContent=message;results.append(p)}
-    function renderWeb(items){results.innerHTML='';if(!items.length){showEmpty('No results were returned. Try another search or come back later.');return}for(const item of items){const article=document.createElement('article');article.className='result';const a=document.createElement('a');a.href=safeUrl(item.url);a.textContent=item.title||item.url;a.addEventListener('click',event=>{event.preventDefault();openInDiamondBrowser(item.url,item.title||item.url,article)});const url=document.createElement('div');url.className='url';url.textContent=item.displayUrl||item.url;const p=document.createElement('p');p.className='snippet';p.textContent=item.snippet||'';const badge=document.createElement('span');badge.className='source';badge.textContent=item.source||'Public source';article.append(a,url,p,badge);results.append(article)}}
+    function renderWeb(items){results.innerHTML='';if(!items.length){showEmpty('No results were returned. Try another search or come back later.');return}for(const item of items){const article=document.createElement('article');article.className='result';const host=(()=>{try{return new URL(item.url).hostname.replace(/^www\\./,'')}catch{return item.displayUrl||''}})();const head=document.createElement('div');head.className='result-head';const favicon=document.createElement('img');favicon.className='result-favicon';favicon.loading='lazy';favicon.alt='';favicon.src='https://www.google.com/s2/favicons?domain='+encodeURIComponent(host)+'&sz=64';favicon.onerror=()=>{favicon.style.visibility='hidden'};const site=document.createElement('div');site.className='result-site';const siteName=document.createElement('strong');siteName.textContent=host;const siteUrl=document.createElement('small');siteUrl.textContent=item.url;site.append(siteName,siteUrl);head.append(favicon,site);const a=document.createElement('a');a.href=safeUrl(item.url);a.textContent=item.title||item.url;a.addEventListener('click',event=>{event.preventDefault();openInDiamondBrowser(item.url,item.title||item.url,article)});const p=document.createElement('p');p.className='snippet';p.textContent=item.snippet||'Open this website to explore the full page.';const actions=document.createElement('div');actions.className='result-actions';const visit=document.createElement('button');visit.type='button';visit.textContent='Open in DiamondSite';visit.addEventListener('click',()=>openInDiamondBrowser(item.url,item.title||host,article));const original=document.createElement('button');original.type='button';original.textContent='Open original ↗';original.addEventListener('click',()=>window.open(item.url,'_blank','noopener,noreferrer'));actions.append(visit,original);const badge=document.createElement('span');badge.className='source';badge.textContent=item.source||'Public source';article.append(head,a,p,badge,actions);results.append(article)}}
     function renderImages(items){results.innerHTML='';if(!items.length){showEmpty('No images were found for that search.');return}const grid=document.createElement('div');grid.className='image-grid';for(const item of items){const card=document.createElement('article');card.className='image-card';const a=document.createElement('a');a.href=safeUrl(item.pageUrl);a.addEventListener('click',event=>{event.preventDefault();openInDiamondBrowser(item.pageUrl,item.title||'Image source')});const img=document.createElement('img');img.loading='lazy';img.src=safeUrl(item.thumbnail);img.alt=item.title||'Search result image';const caption=document.createElement('div');caption.textContent=item.title||'Untitled image';a.append(img);card.append(a,caption);grid.append(card)}results.append(grid)}
     async function runSearch(q){document.querySelector('main').classList.add('search-active');document.getElementById('browserShell').classList.remove('visible');if(activeController)activeController.abort();if(kind==='more'){kind='web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='web')));const moreUrl='https://www.bing.com/search?q='+encodeURIComponent(q+' books flights finance');openInDiamondBrowser(moreUrl,'More search categories');statusEl.textContent='Explore additional search categories in the DiamondSite browser.';return}if(['videos','maps','shopping'].includes(kind)){const routes={videos:'https://www.bing.com/videos/search?q=',maps:'https://www.bing.com/maps?q=',shopping:'https://www.bing.com/shop?q='};openInDiamondBrowser(routes[kind]+encodeURIComponent(q),kind.charAt(0).toUpperCase()+kind.slice(1)+' results');statusEl.textContent='Opening '+kind+' results inside DiamondSite. If the provider blocks embedding, use Open original site.';return}if(kind==='ai'){go.disabled=true;statusEl.textContent='DIAMOND AI is thinking…';showEmpty('Preparing an AI response…');try{const r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message:'Search and explain this topic with useful current context: '+q})});const d=await r.json();if(!r.ok)throw new Error(d.error||'AI Mode is temporarily unavailable.');results.innerHTML='';const card=document.createElement('article');card.className='result ai-search-answer';const h=document.createElement('h2');h.textContent='AI overview';const p=document.createElement('p');p.className='snippet';p.textContent=d.answer||'No answer returned.';card.append(h,p);results.append(card);statusEl.textContent='AI Mode · Verify important information with the web results.'}catch(e){showEmpty(e.message||'AI Mode is temporarily unavailable.');statusEl.textContent='AI Mode unavailable'}finally{go.disabled=false}return}activeController=new AbortController();go.disabled=true;statusEl.textContent='Searching public sources…';showEmpty('Gathering results…');try{const response=await fetch('/api/search?q='+encodeURIComponent(q)+'&kind='+encodeURIComponent(kind),{signal:activeController.signal,headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.error||'Search is temporarily unavailable.');if(kind==='images')renderImages(data.results||[]);else renderWeb(data.results||[]);statusEl.textContent=data.notice||((data.results||[]).length+' results · '+(data.sources||[]).join(' + '))}catch(error){if(error.name!=='AbortError'){showEmpty(error.message||'Search is temporarily unavailable.');statusEl.textContent='Some public sources may be unavailable. Please try again.'}}finally{go.disabled=false}}
     const browserShell=document.getElementById('browserShell'),browserFrame=document.getElementById('browserFrame'),browserAddress=document.getElementById('browserAddress'),browserNote=document.getElementById('browserFrameNote'),browserTitle=document.getElementById('browserPageTitle');let browserHistory=[],browserIndex=-1,currentBrowserUrl='';
