@@ -39,3 +39,7 @@ No production deployment, paid service, or external account configuration is inc
 ## DiamondChat preview architecture
 
 The development preview calls the dedicated `diamondsite-assistant-dev` Worker through a Pages Service Binding named `ASSISTANT`. The Worker uses a Workers AI binding named `AI`; it is not exposed through a public workers.dev hostname. The Pages service binding is configured for preview only. Production remains unbound until separately approved.
+
+## Infrastructure portability
+
+See [docs/PORTABILITY.md](docs/PORTABILITY.md) for the current provider-dependency inventory, recovery status, and staged plan for self-hosting and disaster recovery. This is a planning document; independent backups and failover are not yet operational.
