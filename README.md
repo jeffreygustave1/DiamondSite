@@ -1,9 +1,35 @@
 # DiamondSite
 
-DiamondSite is an independent search project focused on a fast, privacy-conscious search experience.
+DiamondSite is a privacy-conscious search interface designed to make public information easier to discover and reduce dependence on a single provider.
 
-The first release will provide a search interface and resilient result aggregation from available public sources. This initial release is not yet an independent web index. A separately developed crawler and index will be required for meaningful search continuity when third-party search providers are unavailable.
+## Current MVP
 
-## Development
+- Responsive homepage with Web, News, and Images categories.
+- Web results from DuckDuckGo HTML search, with Wikipedia search results added when web results are sparse.
+- News results requested from DuckDuckGo's news search view.
+- Image discovery through the Wikimedia Commons API.
+- Server-side Cloudflare Pages Function at `/api/search`.
+- Bounded query/result sizes, provider timeouts, and graceful handling of upstream failures.
+- No account is required, and the application does not intentionally persist search queries.
 
-Active implementation is maintained on a dedicated draft branch. No production deployment is implied by repository changes.
+## Important limitation
+
+This MVP is **not** an independent, full-web search index. Web and news discovery currently depend on third-party public sources. Wikipedia is an additional source for web queries, and Wikimedia Commons provides image results. If an upstream provider is unavailable, that category may return partial or no results.
+
+## Roadmap to independence
+
+A genuinely independent search engine needs its own crawler and index. A later phase would require:
+
+1. A crawl scheduler and respectful crawler that follows robots.txt and rate limits.
+2. URL canonicalization, duplicate detection, and content extraction.
+3. A searchable index and storage strategy with resource limits.
+4. Ranking, freshness signals, and safe handling of spam and malicious pages.
+5. Monitoring and fallback behavior for the crawler and index itself.
+
+That infrastructure is not included in this first foundation.
+
+## Cloudflare Pages
+
+The project is structured for Cloudflare Pages. Use the repository root as the build output directory with no build command. The `functions/` directory provides the `/api/search` endpoint.
+
+No production deployment, paid service, or external account configuration is included in this repository change.
