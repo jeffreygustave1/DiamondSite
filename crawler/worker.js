@@ -5,6 +5,22 @@ const TEXT_LIMIT = 18000;
 const HOST_DELAY = 30000;
 const ROBOTS_TTL = 86400000;
 
+function isCrawlable(url) {
+  if (url.href.length > 2048) return false;
+  const path = decodeURIComponent(url.pathname).toLowerCase();
+  if (/^\/(?:wp-login\.php|wp-admin|login|logout|log-in|log-out|signin|sign-in|signup|sign-up|register|account|accounts|auth|oauth|search)(?:\/|$)/i.test(path)) return false;
+  if (/\/(?:login|logout|signin|sign-in|signup|sign-up|register|account|accounts|auth|oauth|search)(?:\/|$)/i.test(path)) return false;
+  if (/\.(?:pdf|zip|gz|tar|rar|7z|dmg|exe|apk|mp[34]|jpg|jpeg|png|gif|webp|svg|ico|css|js|xml|json)$/i.test(path)) return false;
+  if (/\/(?:feed|rss|atom|print|printable|history|edit|diff|oldid|random|api)(?:\/|$)/i.test(path)) return false;
+  if (/^\/w\/index\.php$/i.test(path)) return false;
+  if (/^\/wiki\/(?:special|talk|user|user_talk|wikipedia|mediawiki|template|template_talk):/i.test(path)) return false;
+  for (const key of [...url.searchParams.keys()]) {
+    const k = key.toLowerCase();
+    if (/^(?:action|oldid|diff|curid|returnto|returntoquery|redlink|veaction|printable|wp[a-z_]+|token|session|sid|logout|redirect|redirect_uri|continue|next|state|code|authuser)$/.test(k)) return false;
+    if (/^(?:utm_.+|fbclid|gclid|yclid|mc_cid|mc_eid|_ga|_gl)$/.test(k)) url.searchParams.delete(key);
+  }
+  return true;
+}
 function normalize(value, base) {
   try {
     const u = new URL(value, base);
@@ -12,6 +28,7 @@ function normalize(value, base) {
     u.hash = "";
     u.hostname = u.hostname.toLowerCase();
     if ((u.protocol === "https:" && u.port === "443") || (u.protocol === "http:" && u.port === "80")) u.port = "";
+    if (!isCrawlable(u)) return null;
     return u.href;
   } catch { return null; }
 }
@@ -47,12 +64,25 @@ function extract(html, pageUrl) {
     .replace(/<!--[\s\S]*?-->/g," ").replace(/<(nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi," ")
     .replace(/<[^>]+>/g," ");
   const bodyText = decode(body).replace(/\s+/g," ").trim().slice(0,TEXT_LIMIT);
-  const links = [], seen = new Set(), re = /<a\s+[^>]*href=["']([^"'#]+)["'][^>]*>/gi;
+  const candidates = [], seen = new Set(), re = /<a\s+[^>]*href=["']([^"'#]+)["'][^>]*>/gi;
   let match;
-  while ((match = re.exec(html)) && links.length < 40) {
-    const link = normalize(match[1],pageUrl);
-    if (link && !seen.has(link)) { seen.add(link); links.push(link); }
+  while ((match = re.exec(html)) && candidates.length < 160) {
+    const link = normalize(decode(match[1]),pageUrl);
+    if (!link || seen.has(link)) continue;
+    seen.add(link);
+    const tail = html.slice(re.lastIndex,re.lastIndex+500).match(/^([\s\S]*?)<\/a\s*>/i)?.[1] || "";
+    const label = decode(tail.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim().toLowerCase();
+    const target = new URL(link), path = target.pathname.toLowerCase();
+    let score = 0;
+    if (/\/wiki\/[^/:?#]+$/.test(path)) score += 12;
+    if (/\/docs\//.test(path) || /\/documentation\//.test(path)) score += 10;
+    if (label.length >= 8) score += 2;
+    if (/^(?:about|contact|help|community|privacy|terms|donate|login|sign in|create account|recent changes|special pages)$/.test(label)) score -= 12;
+    score -= Math.max(0,path.split("/").filter(Boolean).length-5);
+    candidates.push({link,score});
   }
+  candidates.sort((a,b)=>b.score-a.score || a.link.localeCompare(b.link));
+  const links = candidates.slice(0,40).map(item=>item.link);
   return {title,description,canonicalUrl,bodyText,links};
 }
 function allows(robots,url) {
@@ -130,7 +160,7 @@ async function crawl(env,item) {
 }
 async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
-  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,q.id LIMIT ?")
+  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
   let claimed = 0;
   for (const item of batch.results || []) {
