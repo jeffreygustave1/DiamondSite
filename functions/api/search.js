@@ -87,7 +87,31 @@ async function fetchCommons(query) {
   }).filter(item => item.thumbnail && item.pageUrl);
 }
 
-export async function onRequestGet({ request }) {
+async function fetchLocalIndex(env, query) {
+  if (!env?.DB) return [];
+  const terms = query.match(/[\\p{L}\\p{N}_-]+/gu) || [];
+  if (!terms.length) return [];
+  const matchQuery = terms.slice(0, 8).map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
+  try {
+    const found = await env.DB.prepare(
+      "SELECT p.title, p.url, p.hostname, snippet(search_pages_fts, 2, '', '', ' … ', 22) AS excerpt " +
+      "FROM search_pages_fts JOIN search_pages p ON p.id = search_pages_fts.rowid " +
+      "WHERE search_pages_fts MATCH ? ORDER BY bm25(search_pages_fts) LIMIT ?"
+    ).bind(matchQuery, MAX_RESULTS).all();
+    return (found.results || []).map(item => ({
+      title: cleanText(item.title) || item.hostname,
+      url: safeHttpUrl(item.url),
+      displayUrl: item.hostname,
+      snippet: cleanText(item.excerpt || ""),
+      source: "DiamondSite Index"
+    })).filter(item => item.url);
+  } catch {
+    // A missing or not-yet-migrated index must not take public search offline.
+    return [];
+  }
+}
+
+export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
@@ -104,10 +128,15 @@ export async function onRequestGet({ request }) {
   }
 
   const sources = [];
-  let results = [];
+  let results = kind === "web" ? await fetchLocalIndex(env, query) : [];
+  if (results.length) sources.push("DiamondSite Index");
   try {
-    results = await fetchDuckDuckGo(query, kind);
-    if (results.length) sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
+    const publicResults = await fetchDuckDuckGo(query, kind);
+    if (publicResults.length) {
+      sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
+      const seen = new Set(results.map(item => item.url));
+      results.push(...publicResults.filter(item => !seen.has(item.url)));
+    }
   } catch {}
 
   if (kind === "web" && results.length < 5) {
