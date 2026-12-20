@@ -308,6 +308,34 @@
     .browser-toolbar button:disabled{opacity:.32;cursor:default}
     @media(max-width:600px){.browser-tabs{min-height:41px;padding:6px 7px 0}.browser-tab{min-width:88px;max-width:155px;padding:7px 9px}}
 
+
+    /* Full-page browsing: an active website replaces the search homepage. */
+    body.browser-mode{display:block;min-height:100dvh;overflow:hidden}
+    body.browser-mode>header,body.browser-mode>footer{display:none!important}
+    body.browser-mode>main{display:block;width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0}
+    body.browser-mode>main>*:not(#browserShell){display:none!important}
+    body.browser-mode #browserShell,
+    body.browser-mode #browserShell.visible{
+      display:flex!important;position:fixed!important;inset:0!important;z-index:999999!important;
+      width:100vw!important;height:100dvh!important;max-width:none!important;min-height:0!important;
+      margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+      flex-direction:column!important;overflow:hidden!important;background:#1b120d!important;
+      box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+    }
+    body.browser-mode #browserTabs{flex:0 0 auto;min-height:43px;padding:6px 10px 0;overflow-x:auto}
+    body.browser-mode .browser-toolbar{flex:0 0 auto;min-height:56px;padding:8px 12px}
+    body.browser-mode .browser-frame-wrap{flex:1 1 auto;height:auto!important;min-height:0!important;position:relative}
+    body.browser-mode .browser-frame{display:block;width:100%;height:100%;border:0;background:#fff}
+    body.browser-mode .browser-footer{flex:0 0 auto;min-height:38px}
+    @media(max-width:600px){
+      body.browser-mode #browserTabs{min-height:40px;padding:5px 7px 0}
+      body.browser-mode .browser-toolbar{min-height:50px;padding:6px;gap:5px}
+      body.browser-mode .browser-toolbar button{width:31px;height:32px;flex:0 0 31px}
+      body.browser-mode .browser-address{height:34px;font-size:12px;padding:0 8px}
+      body.browser-mode .browser-frame-wrap{min-height:0!important}
+      body.browser-mode .browser-footer{min-height:34px;padding:6px 9px}
+    }
+
   </style>
 </head>
 <body>
@@ -392,7 +420,7 @@
     function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}try{const u=new URL(raw);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}}
     function renderBrowserTabs(){browserTabsEl.querySelectorAll('[data-browser-tab]').forEach(node=>node.remove());browserTabs.forEach(tab=>{const button=document.createElement('button');button.type='button';button.className='browser-tab'+(tab.id===activeBrowserTab?' active':'');button.setAttribute('role','tab');button.setAttribute('aria-selected',String(tab.id===activeBrowserTab));button.dataset.browserTab=String(tab.id);const label=document.createElement('span');label.className='tab-label';label.textContent=tab.title||'New tab';button.append(label);if(browserTabs.length>1){const close=document.createElement('span');close.className='tab-close';close.textContent='×';close.setAttribute('role','button');close.setAttribute('aria-label','Close '+(tab.title||'tab'));close.addEventListener('click',event=>{event.stopPropagation();closeBrowserTab(tab.id)});button.append(close)}button.addEventListener('click',()=>switchBrowserTab(tab.id));browserTabsEl.insertBefore(button,document.getElementById('browserNewTab'))});}
     function updateBrowserControls(){const tab=activeTab();document.getElementById('browserBack').disabled=tab.index<=0;document.getElementById('browserForward').disabled=tab.index<0||tab.index>=tab.history.length-1;document.getElementById('browserReload').disabled=!tab.url;document.getElementById('browserOpenOriginal').disabled=!tab.url}
-    function showBrowserTab(tab,scroll=true){currentBrowserUrl=tab.url||'';browserAddress.value=tab.url||'';browserTitle.textContent=tab.title||'New tab';browserShell.classList.add('visible');if(tab.url){browserFrame.src=tab.url;browserNote.classList.add('show');setTimeout(()=>browserNote.classList.remove('show'),6500)}else{browserFrame.removeAttribute('src');browserNote.classList.remove('show')}renderBrowserTabs();updateBrowserControls();if(scroll)browserShell.scrollIntoView({behavior:'smooth',block:'start'})}
+    function showBrowserTab(tab,scroll=true){currentBrowserUrl=tab.url||'';document.body.classList.toggle('browser-mode',Boolean(tab.url));browserAddress.value=tab.url||'';browserTitle.textContent=tab.title||'New tab';browserShell.classList.add('visible');if(tab.url){browserFrame.src=tab.url;browserNote.classList.add('show');setTimeout(()=>browserNote.classList.remove('show'),6500)}else{browserFrame.removeAttribute('src');browserNote.classList.remove('show')}renderBrowserTabs();updateBrowserControls();if(scroll)browserShell.scrollIntoView({behavior:'smooth',block:'start'})}
     function switchBrowserTab(id){const tab=browserTabs.find(item=>item.id===id);if(!tab)return;activeBrowserTab=id;showBrowserTab(tab)}
     function closeBrowserTab(id){if(browserTabs.length===1){const tab=activeTab();tab.url='';tab.title='New tab';tab.history=[];tab.index=-1;showBrowserTab(tab,false);return}const index=browserTabs.findIndex(tab=>tab.id===id);browserTabs=browserTabs.filter(tab=>tab.id!==id);if(activeBrowserTab===id)activeBrowserTab=browserTabs[Math.max(0,index-1)].id;showBrowserTab(activeTab(),false)}
     function createBrowserTab(){const tab={id:nextBrowserTabId++,title:'New tab',url:'',history:[],index:-1};browserTabs.push(tab);activeBrowserTab=tab.id;showBrowserTab(tab)}
