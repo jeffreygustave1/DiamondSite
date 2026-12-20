@@ -89,7 +89,7 @@ async function fetchCommons(query) {
 
 async function fetchLocalIndex(env, query) {
   if (!env?.DB) return [];
-  const terms = query.match(/[\\p{L}\\p{N}_-]+/gu) || [];
+  const terms = query.match(/[\p{L}\p{N}_-]+/gu) || [];
   if (!terms.length) return [];
   const matchQuery = terms.slice(0, 8).map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
   try {
