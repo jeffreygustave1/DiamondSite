@@ -35,3 +35,7 @@ The project is connected to the `jeffreygustave1/DiamondSite` GitHub repository 
 Use the repository root as the build output directory with no build command. The `functions/` directory provides the `/api/search` endpoint.
 
 No production deployment, paid service, or external account configuration is included in this repository change.
+
+## DiamondChat preview architecture
+
+The development preview calls the dedicated `diamondsite-assistant-dev` Worker through a Pages Service Binding named `ASSISTANT`. The Worker uses a Workers AI binding named `AI`; it is not exposed through a public workers.dev hostname. The Pages service binding is configured for preview only. Production remains unbound until separately approved.
