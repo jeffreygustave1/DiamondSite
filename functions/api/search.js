@@ -56,6 +56,39 @@ async function fetchDuckDuckGo(query, kind) {
   return parseDuckDuckGo(await response.text(), kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
 }
 
+
+function xmlValue(block, tag) {
+  const match = block.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
+  if (!match) return "";
+  return cleanText(match[1].replace(/^<!\\[CDATA\\[|\\]\\]>$/g, ""));
+}
+
+async function fetchBing(query, kind) {
+  const endpoint = kind === "news" ? "https://www.bing.com/news/search" : "https://www.bing.com/search";
+  const url = new URL(endpoint);
+  url.searchParams.set("format", "rss");
+  url.searchParams.set("q", query);
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Bing search returned " + response.status);
+  const xml = await response.text();
+  const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+  return items.slice(0, MAX_RESULTS).map(item => {
+    const rawUrl = xmlValue(item, "link");
+    const url = safeHttpUrl(rawUrl);
+    if (!url) return null;
+    return {
+      title: xmlValue(item, "title") || new URL(url).hostname,
+      url,
+      displayUrl: new URL(url).hostname,
+      snippet: xmlValue(item, "description"),
+      source: kind === "news" ? "Bing News" : "Bing"
+    };
+  }).filter(Boolean);
+}
+
 async function fetchWikipedia(query) {
   const url = new URL("https://en.wikipedia.org/w/api.php");
   url.search = new URLSearchParams({ action: "query", list: "search", srsearch: query, srlimit: "6", format: "json", origin: "*" });
@@ -128,27 +161,46 @@ export async function onRequestGet({ request, env }) {
   }
 
   const sources = [];
-  let results = kind === "web" ? await fetchLocalIndex(env, query) : [];
-  if (results.length) sources.push("DiamondSite Index");
+  let results = [];
+  const appendUnique = items => {
+    const seen = new Set(results.map(item => item.url));
+    for (const item of items) {
+      if (item?.url && !seen.has(item.url)) {
+        seen.add(item.url);
+        results.push(item);
+      }
+    }
+  };
+
+  // Real web pages are the primary results. Use a second independent provider
+  // when the first provider blocks the request or returns an empty page.
   try {
     const publicResults = await fetchDuckDuckGo(query, kind);
     if (publicResults.length) {
       sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
-      const seen = new Set(results.map(item => item.url));
-      results.push(...publicResults.filter(item => !seen.has(item.url)));
+      appendUnique(publicResults);
     }
   } catch {}
 
-  if (kind === "web" && results.length < 5) {
+  if (results.length < 8) {
     try {
-      const wiki = await fetchWikipedia(query);
-      if (wiki.length) {
-        sources.push("Wikipedia");
-        const seen = new Set(results.map(item => item.url));
-        results.push(...wiki.filter(item => !seen.has(item.url)));
+      const bingResults = await fetchBing(query, kind);
+      if (bingResults.length) {
+        sources.push(kind === "news" ? "Bing News" : "Bing");
+        appendUnique(bingResults);
       }
     } catch {}
   }
+
+  // The independent index is a supplement, never a replacement for live web results.
+  if (kind === "web" && results.length < 5) {
+    appendUnique(await fetchLocalIndex(env, query));
+    if (results.some(item => item.source === "DiamondSite Index")) sources.push("DiamondSite Index");
+  }
+
+  // Do not silently turn ordinary web searches into Wikipedia-only results.
+  // Wikipedia can be visited through a normal search result when relevant,
+  // but it is not used as the emergency search provider.
 
   results = results.slice(0, MAX_RESULTS);
   const notice = results.length
