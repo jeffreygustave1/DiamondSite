@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "DiamondSite",
+  "short_name": "Diamond",
+  "description": "A private, independent search and browsing experience.",
+  "start_url": "/?source=installed-app",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#21160f",
+  "theme_color": "#21160f",
+  "icons": [
+    {
+      "src": "/icons/diamond.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
