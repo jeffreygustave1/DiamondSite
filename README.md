@@ -4,11 +4,11 @@ DiamondSite is a privacy-conscious search interface designed to make public info
 
 ## Current MVP
 
-- Responsive homepage with Web, News, and Images categories.
+- Responsive homepage with Web, News, and Images categories.\n- Copilot-style DiamondChat AI side panel in the top-right header.
 - Web results from DuckDuckGo HTML search, with Wikipedia search results added when web results are sparse.
 - News results requested from DuckDuckGo's news search view.
 - Image discovery through the Wikimedia Commons API.
-- Server-side Cloudflare Pages Function at `/api/search`.
+- Server-side Cloudflare Pages Functions at `/api/search` and `/api/assistant`.
 - Bounded query/result sizes, provider timeouts, and graceful handling of upstream failures.
 - No account is required, and the application does not intentionally persist search queries.
 
@@ -28,7 +28,7 @@ A genuinely independent search engine needs its own crawler and index. A later p
 
 That infrastructure is not included in this first foundation.
 
-## Cloudflare Pages
+## DiamondChat AI panel\n\nThe top-right DiamondChat AI panel posts to `/api/assistant` and is designed to use the same Workers AI model family as the DIAMOND workspace. The preview Pages environment still needs a Workers AI binding named `AI`; until configured, the endpoint returns a clear unavailable response. Assistant prompts are not intentionally persisted.\n\n## Cloudflare Pages
 
 The project is connected to the `jeffreygustave1/DiamondSite` GitHub repository as the Cloudflare Pages project `diamondsite` at [diamondsite.pages.dev](https://diamondsite.pages.dev). The production branch is `main`; preview deployments are enabled for branches, while automatic production deployments are disabled.
 
