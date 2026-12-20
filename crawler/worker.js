@@ -106,7 +106,8 @@ async function crawl(env,item) {
   }
   await env.DB.prepare("UPDATE host_policies SET next_allowed_at=?,last_fetch_at=? WHERE hostname=?")
     .bind(new Date(Date.now()+HOST_DELAY).toISOString(),new Date().toISOString(),hostname).run();
-  const response = await fetch(url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"},redirect:"follow",signal:AbortSignal.timeout(8000)});
+  const response = await fetch(url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"},redirect:"manual",signal:AbortSignal.timeout(8000)});
+  if (response.status >= 300 && response.status < 400) throw Error("redirect_blocked");
   const finalUrl = normalize(response.url || url);
   if (!finalUrl || host(finalUrl)!==hostname) throw Error("cross_host_redirect_blocked");
   if (!response.ok) throw Error("http_"+response.status);
@@ -127,11 +128,12 @@ async function runBatch(env) {
   const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
   for (const item of batch.results || []) {
-    await env.DB.prepare("UPDATE crawl_queue SET status='fetching',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+    const claim = await env.DB.prepare("UPDATE crawl_queue SET status='fetching',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'").bind(item.id).run();
+    if (!claim.meta?.changes) continue;
     try { await crawl(env,item); }
     catch (error) {
       const reason = String(error?.message || "crawl_failed").slice(0,180);
-      const permanent = ["blocked_by_robots","domain_not_allowlisted","invalid_url","not_html","page_too_large"].includes(reason);
+      const permanent = ["blocked_by_robots","domain_not_allowlisted","invalid_url","not_html","page_too_large","redirect_blocked","cross_host_redirect_blocked"].includes(reason) || item.attempts + 1 >= 5;
       await env.DB.prepare("UPDATE crawl_queue SET status=?,last_error=?,next_fetch_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(permanent ? "failed" : "queued",reason,new Date(Date.now()+3600000).toISOString(),item.id).run();
     }
