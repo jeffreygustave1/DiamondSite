@@ -130,16 +130,15 @@
 
 
   
-    /* Brand lockup: animated gem at far left, DIAMOND wordmark beside it, never layered over it. */
-    header .brand{position:fixed!important;left:0!important;top:0!important;width:auto!important;height:160px!important;display:flex!important;align-items:flex-start!important;gap:10px!important;margin:0!important;padding:0!important;z-index:10!important;transform:none!important;line-height:1!important;text-decoration:none!important}
-    header .brand .gem{position:static!important;flex:0 0 160px!important;width:160px!important;height:160px!important;display:block!important;max-width:none!important;max-height:none!important;object-fit:contain!important;clip-path:none!important;margin:0!important}
-    header .brand span{position:static!important;display:block!important;transform:none!important;margin:0!important;padding:0!important;z-index:auto!important;white-space:nowrap!important;line-height:1!important;font-size:20px!important;font-weight:750!important;letter-spacing:-.04em!important;color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.5)!important}
-    header .header-actions{position:relative!important;z-index:11!important;margin-left:auto!important}
+    /* Hard-pin the animated artwork itself to the viewport, independent of header layout. */
+    header .brand{position:static!important;display:contents!important}
+    header .brand .gem{position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;z-index:100!important;width:160px!important;height:160px!important;min-width:160px!important;max-width:160px!important;object-fit:contain!important;margin:0!important;padding:0!important;transform:none!important}
+    header .brand span{position:fixed!important;left:166px!important;top:0!important;z-index:101!important;display:block!important;margin:0!important;padding:0!important;transform:none!important;white-space:nowrap!important;line-height:1!important;font-size:20px!important;font-weight:750!important;letter-spacing:-.04em!important;color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.5)!important}
+    header .header-actions{position:relative!important;z-index:110!important;margin-left:auto!important}
     @media(max-width:520px){
       header{height:62px!important;padding:0!important;justify-content:flex-end!important}
-      header .brand{position:fixed!important;height:160px!important;left:0!important;top:0!important;gap:6px!important}
-      header .brand .gem{flex-basis:160px!important;width:160px!important;height:160px!important}
-      header .brand span{font-size:17px!important}
+      header .brand .gem{left:0!important;top:0!important;width:160px!important;height:160px!important}
+      header .brand span{left:166px!important;top:0!important;font-size:17px!important}
       header .header-actions{margin-left:auto!important}
     }
     </style>
