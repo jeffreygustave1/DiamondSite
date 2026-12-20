@@ -4,7 +4,7 @@ const MAX_SCREEN_IMAGE = 3000000;
 
 function sessionFrom(request) {
   const raw = request.headers.get("Cookie") || "";
-  const found = raw.match(/(?:^|;\\s*)ds_session=([a-f0-9-]{36})/i);
+  const found = raw.match(/(?:^|;\s*)ds_session=([a-f0-9-]{36})/i);
   return found?.[1] || crypto.randomUUID();
 }
 
@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
   if (env.DB) {
     try {
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS diamondsite_memories (session_id TEXT NOT NULL, memory TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(session_id, memory))").run();
-      const remember = message.match(/^remember(?: that| this)?[:\\s]+(.{3,500})$/i);
+      const remember = message.match(/^remember(?: that| this)?[:\s]+(.{3,500})$/i);
       if (remember) await env.DB.prepare("INSERT OR IGNORE INTO diamondsite_memories (session_id, memory) VALUES (?, ?)").bind(sessionId, remember[1].trim()).run();
       const saved = await env.DB.prepare("SELECT memory FROM diamondsite_memories WHERE session_id = ? ORDER BY created_at DESC LIMIT 12").bind(sessionId).all();
       memories = (saved.results || []).map(row => String(row.memory).slice(0, 500));
@@ -48,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     if (!upstream.ok) return json({ error: data?.error || "DiamondChat is temporarily unavailable." }, upstream.status);
     const answer = String(data?.answer || "").trim();
     if (!answer) return json({ error: "DiamondChat returned an empty response." }, 502);
-    return json({ answer, memorySaved: /^remember(?: that| this)?[:\\s]+/i.test(message) }, 200, {
+    return json({ answer, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
       "set-cookie": "ds_session=" + sessionId + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
     });
   } catch {
