@@ -1,0 +1,143 @@
+const USER_AGENT = "DiamondSiteBot/0.1 (+https://diamondsite.pages.dev/crawler)";
+const PAGE_LIMIT = 3;
+const BYTE_LIMIT = 750000;
+const TEXT_LIMIT = 18000;
+const HOST_DELAY = 30000;
+const ROBOTS_TTL = 86400000;
+
+function normalize(value, base) {
+  try {
+    const u = new URL(value, base);
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password) return null;
+    u.hash = "";
+    u.hostname = u.hostname.toLowerCase();
+    if ((u.protocol === "https:" && u.port === "443") || (u.protocol === "http:" && u.port === "80")) u.port = "";
+    return u.href;
+  } catch { return null; }
+}
+function host(url) { return new URL(url).hostname.toLowerCase(); }
+function decode(value) {
+  return value.replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"')
+    .replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,"<").replace(/&gt;/gi,">");
+}
+async function limitedText(response, max) {
+  if (Number(response.headers.get("content-length") || 0) > max) throw Error("page_too_large");
+  if (!response.body) return "";
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let bytes = 0, result = "";
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > max) { await reader.cancel(); throw Error("page_too_large"); }
+    result += decoder.decode(part.value, {stream:true});
+  }
+  return result + decoder.decode();
+}
+function extract(html, pageUrl) {
+  const title = decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]+>/g," "))
+    .replace(/\s+/g," ").trim().slice(0,300);
+  const descriptionRaw = html.match(/<meta\s+[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1]
+    || html.match(/<meta\s+[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] || "";
+  const description = decode(descriptionRaw).replace(/\s+/g," ").trim().slice(0,600);
+  const canonicalRaw = html.match(/<link\s+[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']/i)?.[1]
+    || html.match(/<link\s+[^>]*href=["']([^"']+)["'][^>]*rel=["']canonical["']/i)?.[1];
+  const canonicalUrl = normalize(canonicalRaw || pageUrl,pageUrl) || pageUrl;
+  const body = html.replace(/<(script|style|noscript|svg|template)[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<!--[\s\S]*?-->/g," ").replace(/<(nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<[^>]+>/g," ");
+  const bodyText = decode(body).replace(/\s+/g," ").trim().slice(0,TEXT_LIMIT);
+  const links = [], seen = new Set(), re = /<a\s+[^>]*href=["']([^"'#]+)["'][^>]*>/gi;
+  let match;
+  while ((match = re.exec(html)) && links.length < 40) {
+    const link = normalize(match[1],pageUrl);
+    if (link && !seen.has(link)) { seen.add(link); links.push(link); }
+  }
+  return {title,description,canonicalUrl,bodyText,links};
+}
+function allows(robots,url) {
+  let applies = false;
+  const rules = [];
+  for (const raw of String(robots || "").split(/\r?\n/)) {
+    const line = raw.split("#")[0].trim(), colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const key = line.slice(0,colon).trim().toLowerCase(), value = line.slice(colon+1).trim();
+    if (key === "user-agent") applies = value === "*" || value.toLowerCase() === "diamondsitebot";
+    else if (applies && (key === "allow" || key === "disallow") && value) rules.push({key,value});
+  }
+  const target = new URL(url), path = target.pathname + target.search;
+  rules.sort((a,b)=>b.value.length-a.value.length);
+  const match = rules.find(rule=>path.startsWith(rule.value));
+  return !match || match.key === "allow";
+}
+async function robotsFor(env,hostname) {
+  const old = await env.DB.prepare("SELECT robots_body,robots_checked_at FROM host_policies WHERE hostname=?").bind(hostname).first();
+  if (old?.robots_checked_at && Date.now()-Date.parse(old.robots_checked_at)<ROBOTS_TTL) return old.robots_body || "";
+  let body = "";
+  try {
+    const r = await fetch("https://"+hostname+"/robots.txt",{headers:{"User-Agent":USER_AGENT},signal:AbortSignal.timeout(5000),redirect:"manual"});
+    if (r.status===200) body = (await limitedText(r,100000)).slice(0,100000);
+    else if (r.status>=300 && r.status<400) body = "User-agent: *\nDisallow: /";
+  } catch { body = "User-agent: *\nDisallow: /"; }
+  await env.DB.prepare("INSERT INTO host_policies(hostname,robots_body,robots_checked_at,next_allowed_at) VALUES(?,?,?,?) ON CONFLICT(hostname) DO UPDATE SET robots_body=excluded.robots_body,robots_checked_at=excluded.robots_checked_at")
+    .bind(hostname,body,new Date().toISOString(),new Date().toISOString()).run();
+  return body;
+}
+async function digest(value) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)));
+  return Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function crawl(env,item) {
+  const url = normalize(item.url);
+  if (!url) throw Error("invalid_url");
+  const hostname = host(url);
+  const allowed = await env.DB.prepare("SELECT enabled FROM crawl_domains WHERE hostname=?").bind(hostname).first();
+  if (!allowed?.enabled) throw Error("domain_not_allowlisted");
+  if (!allows(await robotsFor(env,hostname),url)) {
+    await env.DB.prepare("UPDATE crawl_queue SET status='skipped',last_error='blocked_by_robots',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+    return;
+  }
+  const policy = await env.DB.prepare("SELECT next_allowed_at FROM host_policies WHERE hostname=?").bind(hostname).first();
+  const waitUntil = Date.parse(policy?.next_allowed_at || "");
+  if (Number.isFinite(waitUntil) && waitUntil>Date.now()) {
+    await env.DB.prepare("UPDATE crawl_queue SET status='queued',next_fetch_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(new Date(waitUntil).toISOString(),item.id).run();
+    return;
+  }
+  await env.DB.prepare("UPDATE host_policies SET next_allowed_at=?,last_fetch_at=? WHERE hostname=?")
+    .bind(new Date(Date.now()+HOST_DELAY).toISOString(),new Date().toISOString(),hostname).run();
+  const response = await fetch(url,{headers:{"User-Agent":USER_AGENT,"Accept":"text/html,application/xhtml+xml"},redirect:"follow",signal:AbortSignal.timeout(8000)});
+  const finalUrl = normalize(response.url || url);
+  if (!finalUrl || host(finalUrl)!==hostname) throw Error("cross_host_redirect_blocked");
+  if (!response.ok) throw Error("http_"+response.status);
+  const type = (response.headers.get("content-type") || "").toLowerCase();
+  if (!type.includes("text/html") && !type.includes("application/xhtml+xml")) throw Error("not_html");
+  const doc = extract(await limitedText(response,BYTE_LIMIT),finalUrl);
+  if (!doc.title && !doc.bodyText) throw Error("empty_document");
+  const hash = await digest(doc.title+"\n"+doc.description+"\n"+doc.bodyText);
+  await env.DB.prepare("INSERT INTO search_pages(url,canonical_url,hostname,title,description,body_text,http_status,content_hash,fetched_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(canonical_url) DO UPDATE SET url=excluded.url,hostname=excluded.hostname,title=excluded.title,description=excluded.description,body_text=excluded.body_text,http_status=excluded.http_status,content_hash=excluded.content_hash,fetched_at=excluded.fetched_at")
+    .bind(finalUrl,doc.canonicalUrl,hostname,doc.title,doc.description,doc.bodyText,response.status,hash,new Date().toISOString()).run();
+  for (const link of doc.links.filter(x=>host(x)===hostname).slice(0,40)) {
+    await env.DB.prepare("INSERT OR IGNORE INTO crawl_queue(url,hostname,depth) VALUES(?,?,?)").bind(link,hostname,item.depth+1).run();
+  }
+  await env.DB.prepare("UPDATE crawl_queue SET status='indexed',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+}
+async function runBatch(env) {
+  if (!env.DB) throw Error("Missing D1 binding: DB");
+  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,q.id LIMIT ?")
+    .bind(PAGE_LIMIT).all();
+  for (const item of batch.results || []) {
+    await env.DB.prepare("UPDATE crawl_queue SET status='fetching',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+    try { await crawl(env,item); }
+    catch (error) {
+      const reason = String(error?.message || "crawl_failed").slice(0,180);
+      const permanent = ["blocked_by_robots","domain_not_allowlisted","invalid_url","not_html","page_too_large"].includes(reason);
+      await env.DB.prepare("UPDATE crawl_queue SET status=?,last_error=?,next_fetch_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(permanent ? "failed" : "queued",reason,new Date(Date.now()+3600000).toISOString(),item.id).run();
+    }
+  }
+}
+export default {
+  async scheduled(_event,env,ctx) { ctx.waitUntil(runBatch(env)); },
+  async fetch() { return new Response("DiamondSite crawler worker. Scheduled execution only.",{headers:{"Content-Type":"text/plain; charset=utf-8"}}); }
+};
