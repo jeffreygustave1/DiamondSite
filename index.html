@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7faff">
+  <meta name="theme-color" content="#24170f">
   <meta name="description" content="DiamondSite is a clean, privacy-conscious search experience with resilient public-source results.">
   <title>DiamondSite | Search beyond the expected</title>
   <style>
@@ -44,10 +44,33 @@
     .screen-preview.visible{display:block}
     @media(max-width:600px){.browser-shell{border-radius:14px}.browser-toolbar{gap:5px;padding:8px}.browser-tool{width:30px;height:32px}.browser-view{height:55vh;min-height:320px}.browser-address{font-size:12px;padding:9px}.browser-actions{gap:6px}.browser-actions button{padding:8px 9px}}
 \n    @media(max-width:520px){header{height:62px}.header-actions{gap:6px}.privacy{font-size:10px;padding:7px 9px}.ai-launch{padding:8px 10px;font-size:11px}main{margin-top:70px}.search-shell{border-radius:17px}.go{padding:11px 15px}.search-row{gap:7px;padding-left:9px}.tabs{gap:2px}.tab{padding:8px 12px}.intro p{font-size:14px}}
+
+    /* DiamondSite dark cocoa theme */
+    :root{color-scheme:dark;--ink:#f3e8da;--muted:#b9a28e;--blue:#c18a56;--line:#4a3426;--glass:rgba(43,29,20,.88)}
+    body{color:var(--ink);background:radial-gradient(ellipse at 50% 2%,#503522 0,transparent 46%),linear-gradient(180deg,#24170f 0%,#1b120d 76%,#160e0a 100%)}
+    .brand{color:#f5e9dc}
+    .gem{width:40px;height:40px;object-fit:contain;clip-path:none;background:none;filter:sepia(1) saturate(2.4) hue-rotate(345deg) brightness(.82) contrast(1.18)}
+    .privacy{color:#d0b9a2;border-color:#65472f;background:#2b1d14}
+    .eyebrow{color:#c99a6a}.intro h1{color:#f4e8dc}.intro p,.status{color:#c2ad99}
+    .search-shell{background:rgba(48,32,22,.94);border-color:#63462f;box-shadow:0 18px 55px #0006,0 2px 8px #0003}
+    .search-row input{color:#f7eee5}.search-row input::placeholder{color:#b49c86}.search-icon{color:#c5a98e}
+    .go{background:linear-gradient(135deg,#bd8752,#85552f);color:#fff8ef;box-shadow:0 5px 14px #0005}
+    .tab{color:#c2ad99}.tab[aria-pressed=true]{background:#49301f;color:#f1c99f;border-color:#805b3c}
+    .result{border-color:#4b3527}.result a{color:#e5b77f}.url{color:#b99e84}.snippet{color:#dfd0c1}.source{color:#c6ad95;border-color:#5a4030}
+    .empty{color:#c6b29f}.disclaimer,footer{color:#a99079}footer{border-color:#402d21}
+    .crawler-tools{background:#2c1d14;border-color:#5a3e2b;color:#d0bba6}.crawler-tools summary{color:#e4b982}.crawler-tools input{background:#1d130d;border-color:#65472f;color:#f4e8dc}.crawler-tools button{background:#95643c;color:#fff}
+    .ai-launch{border-color:#765237;background:linear-gradient(135deg,#49301f,#302015);color:#f1c99f;box-shadow:0 4px 14px #0004}.ai-launch:hover{border-color:#b18152;background:#543722}
+    .ai-panel{background:rgba(35,23,15,.98);border-color:#5a3d29;box-shadow:-18px 0 55px #0008}
+    .ai-head,.ai-context,.ai-compose{border-color:#4b3425}.ai-brand{color:#f2e4d6}.ai-spark{background:linear-gradient(145deg,#c18a56,#704323);color:#fff}
+    .ai-close{color:#d1b9a2}.ai-context{color:#c0a991}.ai-context button{color:#e5b77f!important}
+    .ai-msg.assistant{background:#3a281c;color:#f0e2d4;border-color:#60432e}.ai-msg.user{background:#8a5b35;color:#fff8ef}
+    .ai-compose{background:#2a1b12}.ai-compose textarea{background:#1b120d;color:#f5e9dc;border-color:#65472f;outline-color:#bd8752}.ai-note,.ai-status{color:#b59d86}.ai-send{background:#9b693e;color:#fff}
+    @media(prefers-reduced-motion:no-preference){.gem{animation:gem-breathe 3.2s ease-in-out infinite}@keyframes gem-breathe{0%,100%{filter:sepia(1) saturate(2.4) hue-rotate(345deg) brightness(.72) contrast(1.18)}50%{filter:sepia(1) saturate(2.8) hue-rotate(345deg) brightness(1.02) contrast(1.24);transform:translateY(-1px)}}}
+
   </style>
 </head>
 <body>
-  <header><a class="brand" href="/" aria-label="DiamondSite home"><span class="gem">✦</span>DIAMONDSITE</a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DiamondChat AI</button></div></header>
+  <header><a class="brand" href="/" aria-label="DiamondSite home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond">DIAMONDSITE</a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DiamondChat AI</button></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <form class="search-shell" id="searchForm">
@@ -67,23 +90,7 @@
   <footer>DIAMONDSITE · Independent project · No account required</footer>
   <script>
 
-    const browserForm=document.getElementById('browserForm'),browserAddress=document.getElementById('browserAddress'),browserFrame=document.getElementById('browserFrame'),browserEmpty=document.getElementById('browserEmpty');
-    let currentBrowserUrl='',browserHistory=[],browserHistoryIndex=-1,screenStream=null,screenWatchTimer=null;window.__diamondLiveScreenContext='';
-    function normalizeAddress(value){let v=value.trim();if(!v)return '';if(!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v)&&v.includes('.')&&!v.includes(' '))v='https://'+v;if(/^https?:\\/\\//i.test(v)){try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)?u.href:''}catch{return ''}}return 'https://duckduckgo.com/?q='+encodeURIComponent(v)}
-    function navigateBrowser(value,record=true){const target=normalizeAddress(value);if(!target)return;currentBrowserUrl=target;browserAddress.value=target;browserFrame.src=target;browserEmpty.style.display='none';if(record){browserHistory=browserHistory.slice(0,browserHistoryIndex+1);browserHistory.push(target);browserHistoryIndex=browserHistory.length-1}}
-    browserForm.addEventListener('submit',e=>{e.preventDefault();navigateBrowser(browserAddress.value)});
-    document.getElementById('browserBack').addEventListener('click',()=>{if(browserHistoryIndex>0){browserHistoryIndex--;navigateBrowser(browserHistory[browserHistoryIndex],false)}});
-    document.getElementById('browserForward').addEventListener('click',()=>{if(browserHistoryIndex<browserHistory.length-1){browserHistoryIndex++;navigateBrowser(browserHistory[browserHistoryIndex],false)}});
-    document.getElementById('browserReload').addEventListener('click',()=>{if(currentBrowserUrl)browserFrame.src=currentBrowserUrl});
-    document.getElementById('newTab').addEventListener('click',()=>{browserAddress.value='';browserFrame.removeAttribute('src');currentBrowserUrl='';browserEmpty.style.display='grid'});
-    document.getElementById('openExternal').addEventListener('click',()=>{if(currentBrowserUrl)window.open(currentBrowserUrl,'_blank','noopener,noreferrer')});
-    document.getElementById('bookmarkPage').addEventListener('click',()=>{if(!currentBrowserUrl)return;try{const list=JSON.parse(localStorage.getItem('diamondsite-bookmarks')||'[]');if(!list.includes(currentBrowserUrl))list.push(currentBrowserUrl);localStorage.setItem('diamondsite-bookmarks',JSON.stringify(list.slice(-100)));document.getElementById('screenStatus').textContent='Bookmark saved on this device.'}catch{document.getElementById('screenStatus').textContent='Could not save bookmark in this browser.'}});
-    const screenPreview=document.getElementById('screenPreview'),screenStatus=document.getElementById('screenStatus'),askScreen=document.getElementById('askScreen'),stopScreen=document.getElementById('stopScreen');
-    document.getElementById('shareScreen').addEventListener('click',async()=>{if(!navigator.mediaDevices?.getDisplayMedia){screenStatus.textContent='Screen sharing is not supported in this browser. Try a desktop browser.';return}try{screenStream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:5},audio:false});screenPreview.srcObject=screenStream;screenPreview.classList.add('visible');askScreen.hidden=false;stopScreen.hidden=false;screenStatus.textContent='Screen shared with DiamondChat. Live screen snapshots are sent while sharing is active.';screenStream.getVideoTracks()[0].addEventListener('ended',stopScreenShare);screenWatchTimer=setInterval(async()=>{if(!screenStream)return;try{const v=screenPreview,st=screenStream.getVideoTracks()[0].getSettings(),w=Math.min(st.width||1280,1280),hh=st.height||720,canvas=document.createElement('canvas');canvas.width=w;canvas.height=Math.round(w*hh/(st.width||1280));canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height);const frame=canvas.toDataURL('image/jpeg',0.55).split(',')[1];const rr=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({message:'Briefly observe this live screen frame and retain the relevant visible context for the next user question.',screenImage:frame})});const dd=await rr.json();if(rr.ok)window.__diamondLiveScreenContext=String(dd.answer||'').slice(0,1800)}catch{screenStatus.textContent='Live screen connection paused. You can stop sharing or try again.'}},10000)}catch{screenStatus.textContent='Screen access was not granted. Nothing was shared.'}});
-    function stopScreenShare(){if(screenWatchTimer)clearInterval(screenWatchTimer);screenWatchTimer=null;if(screenStream)screenStream.getTracks().forEach(track=>track.stop());screenStream=null;screenPreview.srcObject=null;screenPreview.classList.remove('visible');askScreen.hidden=true;stopScreen.hidden=true;screenStatus.textContent='Screen sharing is off.'}
-    stopScreen.addEventListener('click',stopScreenShare);
-    askScreen.addEventListener('click',async()=>{if(!screenStream)return;const track=screenStream.getVideoTracks()[0];const settings=track.getSettings();const canvas=document.createElement('canvas');canvas.width=Math.min(settings.width||1280,1280);canvas.height=Math.round(canvas.width*(settings.height||720)/(settings.width||1280));const ctx=canvas.getContext('2d');ctx.drawImage(screenPreview,0,0,canvas.width,canvas.height);const screenImage=canvas.toDataURL('image/jpeg',0.68).split(',')[1];window.__diamondScreenImage=screenImage;setAiOpen(true);aiPrompt.value='Please describe what is visible on my shared screen and help me with it.';aiForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});
-\n    const form=document.getElementById('searchForm'),input=document.getElementById('query'),results=document.getElementById('results'),statusEl=document.getElementById('status'),go=document.getElementById('go');
+    const form=document.getElementById('searchForm'),input=document.getElementById('query'),results=document.getElementById('results'),statusEl=document.getElementById('status'),go=document.getElementById('go');
     let kind='web',activeController=null;
     const aiPanel=document.getElementById('aiPanel'),aiLaunch=document.getElementById('aiLaunch'),aiClose=document.getElementById('aiClose'),aiForm=document.getElementById('aiForm'),aiPrompt=document.getElementById('aiPrompt'),aiMessages=document.getElementById('aiMessages'),aiStatus=document.getElementById('aiStatus'),aiSend=document.getElementById('aiSend');
     const aiHistory=[];
