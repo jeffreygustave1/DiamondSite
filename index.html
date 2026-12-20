@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#24170f">
   <meta name="description" content="DiamondSite is a clean, privacy-conscious search experience with resilient public-source results.">
-  <title>DiamondSite | Search beyond the expected</title>
+  <title>Diamond</title>
   <style>
     :root{color-scheme:light;--ink:#15243b;--muted:#6b7b91;--blue:#2864d7;--line:#e5ebf3;--glass:rgba(255,255,255,.82);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(ellipse at 50% 5%,#eaf3ff 0,transparent 42%),linear-gradient(180deg,#fbfdff,#f5f8fc 75%);display:flex;flex-direction:column}
@@ -48,8 +48,8 @@
     /* DiamondSite dark cocoa theme */
     :root{color-scheme:dark;--ink:#f3e8da;--muted:#b9a28e;--blue:#c18a56;--line:#4a3426;--glass:rgba(43,29,20,.88)}
     body{color:var(--ink);background:radial-gradient(ellipse at 50% 2%,#503522 0,transparent 46%),linear-gradient(180deg,#24170f 0%,#1b120d 76%,#160e0a 100%)}
-    .brand{color:#f5e9dc}
-    .gem{width:40px;height:40px;object-fit:contain;clip-path:none;background:none;filter:sepia(1) saturate(2.4) hue-rotate(345deg) brightness(.82) contrast(1.18)}
+    .brand{color:#f5e9dc;gap:0;font-size:0}
+    .gem{width:160px;height:160px;object-fit:contain;clip-path:none;background:none;filter:sepia(1) saturate(2.4) hue-rotate(345deg) brightness(.82) contrast(1.18)}
     .privacy{color:#d0b9a2;border-color:#65472f;background:#2b1d14}
     .eyebrow{color:#c99a6a}.intro h1{color:#f4e8dc}.intro p,.status{color:#c2ad99}
     .search-shell{background:rgba(48,32,22,.94);border-color:#63462f;box-shadow:0 18px 55px #0006,0 2px 8px #0003}
@@ -67,10 +67,34 @@
     .ai-compose{background:#2a1b12}.ai-compose textarea{background:#1b120d;color:#f5e9dc;border-color:#65472f;outline-color:#bd8752}.ai-note,.ai-status{color:#b59d86}.ai-send{background:#9b693e;color:#fff}
     @media(prefers-reduced-motion:no-preference){.gem{animation:gem-breathe 3.2s ease-in-out infinite}@keyframes gem-breathe{0%,100%{filter:sepia(1) saturate(2.4) hue-rotate(345deg) brightness(.72) contrast(1.18)}50%{filter:sepia(1) saturate(2.8) hue-rotate(345deg) brightness(1.02) contrast(1.24);transform:translateY(-1px)}}}
 
+
+    /* Clear glass finish with fine cocoa outlines */
+    :root{--glass:rgba(255,255,255,.055)}
+    .search-shell,.crawler-tools,.ai-panel,.ai-compose,.ai-msg.assistant,.image-card,.browser-shell,.browser-tabs,.browser-tab,.browser-toolbar,.browser-view,.browser-actions{
+      background:rgba(255,255,255,.055);backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%);
+      border-color:rgba(174,119,75,.72)
+    }
+    .search-shell{background:rgba(255,255,255,.065);border:1px solid rgba(190,139,96,.82);box-shadow:0 18px 55px #0005,inset 0 1px 0 #ffffff24}
+    .search-row input,.ai-compose textarea,.crawler-tools input,.browser-address{background:rgba(255,255,255,.035);border:1px solid rgba(174,119,75,.58);border-radius:12px;color:#f7eee5;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+    button,.go,.tab,.ai-launch,.ai-close,.ai-send,.crawler-tools button,.browser-tool,.browser-actions button,.browser-tab{
+      background:rgba(255,255,255,.055)!important;color:#f5e8da!important;
+      border:1px solid rgba(190,139,96,.82)!important;border-radius:12px;
+      box-shadow:inset 0 1px 0 #ffffff20,0 5px 18px #0003;
+      backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+    }
+    button:hover,.tab[aria-pressed=true],.browser-tab.active{background:rgba(190,139,96,.16)!important;border-color:#d0a477!important}
+    .go:disabled,.ai-send:disabled,.crawler-tools button:disabled{opacity:.55}
+    .ai-panel{background:rgba(35,23,15,.70);border-left:1px solid rgba(190,139,96,.82)}
+    .ai-head,.ai-context,.ai-compose,.result,.image-card{border-color:rgba(174,119,75,.48)}
+    .ai-msg.user{background:rgba(190,139,96,.18);border:1px solid rgba(190,139,96,.78)}
+    .intro h1,.intro p,.eyebrow,.privacy,.status,.result a,.url,.snippet,.disclaimer,footer,.ai-brand,.ai-context,.ai-note,.ai-status{text-shadow:0 1px 10px rgba(255,235,215,.12)}
+    .privacy{background:rgba(255,255,255,.045);backdrop-filter:blur(16px);border-color:rgba(174,119,75,.65)}
+    @media(max-width:520px){.gem{width:160px;height:160px}}
+
   </style>
 </head>
 <body>
-  <header><a class="brand" href="/" aria-label="DiamondSite home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond">DIAMONDSITE</a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DiamondChat AI</button></div></header>
+  <header><a class="brand" href="/" aria-label="DiamondSite home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"></a><div class="header-actions"><span class="privacy">Private by design</span><button class="ai-launch" id="aiLaunch" type="button" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✧</span> DiamondChat AI</button></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <form class="search-shell" id="searchForm">
@@ -87,7 +111,7 @@
     <details class="crawler-tools"><summary>Development tools · crawler test</summary><p>Private preview control. Enter the development trigger key to process up to three queued pages. The key is not saved in this browser.</p><div class="crawler-tools-row"><input id="crawlerKey" type="password" autocomplete="off" placeholder="Development trigger key" aria-label="Development trigger key"><button id="crawlerRun" type="button">Run batch</button></div><div class="crawler-tools-status" id="crawlerStatus" role="status" aria-live="polite"></div></details>
   </main>
   <aside class="ai-panel" id="aiPanel" aria-label="DiamondChat AI assistant" aria-hidden="true"><div class="ai-head"><div class="ai-brand"><span class="ai-spark">✧</span><span>DiamondChat AI</span></div><button class="ai-close" id="aiClose" type="button" aria-label="Close assistant">×</button></div><div class="ai-context">Your browsing stays on this page. Say “remember that…” to save a memory. <button id="clearMemory" type="button" style="border:0;background:transparent;color:#2458b5;font:inherit;font-weight:700;cursor:pointer">Clear saved memory</button></div><div class="ai-messages" id="aiMessages" aria-live="polite"><div class="ai-msg assistant">Hello! I’m DiamondChat AI. Ask me to explain a topic, compare ideas, or help refine your search.</div></div><form class="ai-compose" id="aiForm"><textarea id="aiPrompt" maxlength="4000" placeholder="Ask DiamondChat AI..." aria-label="Message DiamondChat AI"></textarea><div class="ai-compose-row"><span class="ai-note">AI can make mistakes. Verify important details.</span><button class="ai-send" id="aiSend" type="submit">Send ↑</button></div><div class="ai-status" id="aiStatus" role="status" aria-live="polite"></div></form></aside>
-  <footer>DIAMONDSITE · Independent project · No account required</footer>
+  <footer>Independent project · No account required</footer>
   <script>
 
     const form=document.getElementById('searchForm'),input=document.getElementById('query'),results=document.getElementById('results'),statusEl=document.getElementById('status'),go=document.getElementById('go');
