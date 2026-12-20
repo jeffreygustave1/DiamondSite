@@ -118,8 +118,13 @@ async function crawl(env,item) {
   const hash = await digest(doc.title+"\n"+doc.description+"\n"+doc.bodyText);
   await env.DB.prepare("INSERT INTO search_pages(url,canonical_url,hostname,title,description,body_text,http_status,content_hash,fetched_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(canonical_url) DO UPDATE SET url=excluded.url,hostname=excluded.hostname,title=excluded.title,description=excluded.description,body_text=excluded.body_text,http_status=excluded.http_status,content_hash=excluded.content_hash,fetched_at=excluded.fetched_at")
     .bind(finalUrl,doc.canonicalUrl,hostname,doc.title,doc.description,doc.bodyText,response.status,hash,new Date().toISOString()).run();
-  for (const link of doc.links.filter(x=>host(x)===hostname).slice(0,40)) {
-    await env.DB.prepare("INSERT OR IGNORE INTO crawl_queue(url,hostname,depth) VALUES(?,?,?)").bind(link,hostname,item.depth+1).run();
+  // Follow links only when their destination host has been explicitly approved.
+  // This allows a reviewed multi-domain frontier without silently expanding the crawl.
+  for (const link of doc.links.slice(0,40)) {
+    const destinationHost = host(link);
+    const approved = await env.DB.prepare("SELECT enabled FROM crawl_domains WHERE hostname=?").bind(destinationHost).first();
+    if (!approved?.enabled) continue;
+    await env.DB.prepare("INSERT OR IGNORE INTO crawl_queue(url,hostname,depth) VALUES(?,?,?)").bind(link,destinationHost,item.depth+1).run();
   }
   await env.DB.prepare("UPDATE crawl_queue SET status='indexed',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
 }
