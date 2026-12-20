@@ -171,18 +171,18 @@
     /* Match DiamondChat's original still-diamond, soft twinkle treatment. */
     .ai-spark img, header .ai-launch img{
       animation:diamondDotTwinkle 1.9s ease-in-out infinite!important;
-      filter:none!important;
       transform-origin:center center!important;
+      will-change:filter,opacity;
     }
 
     /* Fit the two DIAMOND assistant marks without changing their holders or layout. */
     .ai-spark img{width:30px!important;height:30px!important;max-width:30px!important;max-height:30px!important;object-fit:contain!important;}
     header .ai-launch img{width:36px!important;height:36px!important;max-width:36px!important;max-height:36px!important;object-fit:contain!important;}
     @keyframes diamondDotTwinkle{
-      0%,100%{opacity:.88;filter:brightness(.92) drop-shadow(0 0 2px rgba(255,255,255,.22))}
-      35%{opacity:1;filter:brightness(1.12) drop-shadow(0 0 5px rgba(255,255,255,.58))}
-      55%{opacity:1;filter:brightness(1.2) drop-shadow(0 0 8px rgba(255,255,255,.72))}
-      75%{opacity:.94;filter:brightness(1.04) drop-shadow(0 0 4px rgba(255,255,255,.38))}
+      0%,100%{opacity:.9;filter:brightness(1) drop-shadow(0 0 3px rgba(255,255,255,.34)) drop-shadow(0 0 7px rgba(207,225,255,.18))}
+      35%{opacity:1;filter:brightness(1.16) drop-shadow(0 0 5px rgba(255,255,255,.68)) drop-shadow(0 0 12px rgba(207,225,255,.42))}
+      55%{opacity:1;filter:brightness(1.28) drop-shadow(0 0 8px rgba(255,255,255,.86)) drop-shadow(0 0 17px rgba(207,225,255,.56))}
+      75%{opacity:.96;filter:brightness(1.08) drop-shadow(0 0 5px rgba(255,255,255,.48)) drop-shadow(0 0 10px rgba(207,225,255,.28))}
     }
 
   </style>
