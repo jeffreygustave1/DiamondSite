@@ -366,6 +366,15 @@
 
 
 
+
+    /* Browser chrome owns the top-left corner; keep the animated site logo clear of its tabs. */
+    body.browser-newtab-mode>header .brand,
+    body.browser-search-mode>header .brand,
+    body.browser-mode>header .brand,
+    body.browser-newtab-mode>header .header-actions,
+    body.browser-search-mode>header .header-actions,
+    body.browser-mode>header .header-actions{display:none!important}
+
     /* A new tab restores the original DiamondSite homepage composition beneath browser chrome. */
     body.browser-newtab-mode{display:flex!important;flex-direction:column!important;min-height:100vh;overflow:auto}
     body.browser-newtab-mode>header{display:flex!important;position:relative!important;inset:auto!important;height:72px!important;flex:0 0 72px!important;margin-top:96px!important;padding:0 clamp(18px,5vw,64px) 0 0!important}
