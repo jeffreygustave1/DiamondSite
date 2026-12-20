@@ -30,6 +30,8 @@ That infrastructure is not included in this first foundation.
 
 ## Cloudflare Pages
 
-The project is structured for Cloudflare Pages. Use the repository root as the build output directory with no build command. The `functions/` directory provides the `/api/search` endpoint.
+The project is connected to the `jeffreygustave1/DiamondSite` GitHub repository as the Cloudflare Pages project `diamondsite` at [diamondsite.pages.dev](https://diamondsite.pages.dev). The production branch is `main`; preview deployments are enabled for branches, while automatic production deployments are disabled.
+
+Use the repository root as the build output directory with no build command. The `functions/` directory provides the `/api/search` endpoint.
 
 No production deployment, paid service, or external account configuration is included in this repository change.
