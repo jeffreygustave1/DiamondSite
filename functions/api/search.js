@@ -89,21 +89,6 @@ async function fetchBing(query, kind) {
   }).filter(Boolean);
 }
 
-async function fetchWikipedia(query) {
-  const url = new URL("https://en.wikipedia.org/w/api.php");
-  url.search = new URLSearchParams({ action: "query", list: "search", srsearch: query, srlimit: "6", format: "json", origin: "*" });
-  const response = await fetch(url, { headers: { "User-Agent": "DiamondSite/0.1 (public search project)" }, signal: AbortSignal.timeout(5500) });
-  if (!response.ok) throw new Error("Wikipedia returned " + response.status);
-  const data = await response.json();
-  return (data.query?.search || []).map(item => ({
-    title: cleanText(item.title),
-    url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(item.title.replace(/ /g, "_")),
-    displayUrl: "en.wikipedia.org",
-    snippet: cleanText(item.snippet),
-    source: "Wikipedia"
-  }));
-}
-
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
