@@ -31,7 +31,7 @@ This starter processes at most three pages per scheduled invocation, caps HTML a
 6. Insert a small number of reviewed seed URLs into `crawl_queue`.
 7. Enable a domain only after reviewing its robots policy and applicable site terms.
 8. Configure a conservative Cron schedule and monitor storage, CPU, request volume, and errors.
-9. Add a read-only index query to the Pages search API in a separate change.
+9. Configure the optional Pages D1 binding named `DB`; the web search endpoint will then query the local FTS5 index first and retain public-source fallback.
 
 Example allowlist/seed setup after the database exists:
 
