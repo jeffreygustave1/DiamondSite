@@ -153,9 +153,9 @@
       color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.5)!important;
     }
     header .header-actions{position:fixed!important;top:1%!important;right:0.5%!important;left:auto!important;z-index:2147483646!important;margin:0!important;}
-    header .ai-launch{width:168px!important;height:168px!important;padding:12px!important;display:grid!important;place-items:center!important;border-radius:50%!important;}
-    header .ai-launch img{display:block!important;width:136px!important;height:136px!important;object-fit:contain!important;}
-    @media(max-width:520px){header .ai-launch{width:152px!important;height:152px!important;padding:8px!important}header .ai-launch img{width:128px!important;height:128px!important}}
+    header .ai-launch{width:42px!important;height:42px!important;padding:0!important;position:relative!important;overflow:visible!important;display:grid!important;place-items:center!important;border-radius:50%!important;}
+    header .ai-launch img{display:block!important;width:136px!important;height:136px!important;max-width:none!important;object-fit:contain!important;position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;pointer-events:none!important;}
+    @media(max-width:520px){header .ai-launch{width:38px!important;height:38px!important;padding:0!important}header .ai-launch img{width:128px!important;height:128px!important}}
     @keyframes diamond-logo-breathe{
       0%,100%{transform:translateY(0);filter:brightness(.92)}
       50%{transform:translateY(-2px);filter:brightness(1.08)}
