@@ -9,30 +9,32 @@ This folder contains an opt-in crawler worker and the D1 schema for a future fir
 - Cloudflare Pages project `diamondsite` has a preview-only D1 binding named `DB` pointing to this development database. The production environment has no D1 binding.
 - The latest preview deployment was created before the binding was added. A subsequent preview deployment is needed for Pages Functions to receive the new binding.
 - The optional `/api/search` local-index integration is present in the development branch. Until the next preview deployment, it continues using public search sources.
-- The development crawler Worker `diamondsite-crawler-dev` is deployed, but has no Cron schedule.
-- No domains are enabled and no URLs are queued.
-- The crawler can discover links across hosts only when each destination hostname is separately enabled in `crawl_domains`; unapproved hosts are ignored.
+- The development crawler Worker `diamondsite-crawler-dev` is deployed with a 15-minute Cron schedule. Production has not been changed.
+- Five development hostnames are currently enabled: `en.wikipedia.org`, `developer.mozilla.org`, `docs.github.com`, `developers.cloudflare.com`, and `www.nasa.gov`. No other hostname is approved.
+- The crawler follows links only when their destination hostname is already enabled in `crawl_domains`; discovering a link never approves a new host.
 - It checks and caches `robots.txt`, fails closed when that check cannot be completed, identifies itself, limits page size and crawl depth, and spaces requests to each host.
+- URL filtering rejects account/authentication, search, edit/history, special-page, API, feed, and common non-HTML asset routes. Tracking parameters are removed. Wikipedia's `/w/index.php` action routes are excluded.
+- Link discovery scores likely article and documentation pages ahead of administrative/navigation links. The batch selector also prioritizes article and documentation URLs within the same crawl depth.
 - It indexes HTML title, description, and bounded body text. It does not execute page scripts or download media.
 
 ## Free-tier architecture
 
 1. Cloudflare D1 stores the allowlist, crawl queue, host policy cache, and page records.
-2. A separately deployed Worker will run on a conservative Cron schedule only after domain approval.
+2. The development Worker runs at most once every 15 minutes; production crawling remains disabled.
 3. D1 FTS5 provides an initial text-search index.
 4. The Pages preview search endpoint can query this index and blend its results with public-source fallbacks.
 
-The crawler starter processes at most three pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. Cross-domain discovery does not auto-approve new hosts: every hostname must first be added to the allowlist and enabled. Cloudflare's Workers Free D1 allowance currently includes 5 million rows read/day, 100,000 rows written/day, and 5 GB total account storage; exceeding daily read/write limits blocks further queries until reset. Monitor usage before enabling recurring crawling.
+The crawler processes at most three pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. It runs every 15 minutes in development. Cross-domain discovery does not auto-approve new hosts: every hostname must first be added to the allowlist and enabled. Keep monitoring D1 reads/writes and Worker usage as the index grows.
 
-## Controlled indexing checklist (not performed)
+## Current crawl guardrails
 
-1. Choose the first domain and confirm you have permission to crawl it.
-2. Review its robots policy and applicable site terms.
-3. Add the hostname to `crawl_domains` with `enabled=0`.
-4. Insert a small number of reviewed seed URLs into `crawl_queue`.
-5. Enable the domain only after review.
-6. Deploy the Worker separately and configure a conservative Cron schedule only after the first domain and seeds are approved.
-7. Monitor storage, CPU, request volume, and errors.
+- Maximum three pages per scheduled invocation.
+- 750 KB maximum HTML response and 18,000 characters of extracted text per page.
+- Maximum crawl depth of four.
+- At least 30 seconds between requests to the same hostname.
+- Maximum 40 prioritized outgoing links queued from one page.
+- HTTP(S) only, bounded URL length, manual redirects, and no cross-host redirect following.
+- Existing queued account/action/special-page URLs were marked skipped when the URL filter was introduced. The rows remain in D1 for auditability.
 
 The Pages preview binding is configured as `DB`; do not add the binding to the production environment. The crawler Worker has its own `DB` binding.
 
@@ -48,7 +50,7 @@ Set `enabled=1` only after the domain has been reviewed. The worker will not cra
 
 ## Important limitations
 
-This is a cautious prototype, not a production-grade web crawler. It currently extracts links and text with bounded HTML parsing, supports same-host crawling only, and uses simplified robots matching. Before public launch, it needs a standards-compliant robots parser, stronger canonicalization and duplicate handling, language detection, spam/malware screening, deletion/recrawl policies, query ranking, operational monitoring, and legal/abuse review. Do not treat the index as comprehensive or authoritative.
+This is a cautious development prototype, not a production-grade web crawler. It extracts links and text with bounded HTML parsing, can follow links across the five explicitly approved hosts, and uses simplified robots matching. Before public launch, it needs a standards-compliant robots parser, stronger canonicalization and duplicate handling, language detection, spam/malware screening, deletion/recrawl policies, query ranking, operational monitoring, and legal/abuse review. Do not treat the index as comprehensive or authoritative.
 
 
 ## DiamondChat assistant panel
