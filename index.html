@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7faff">
+  <meta name="description" content="DiamondSite is a clean, privacy-conscious search experience with resilient public-source results.">
+  <title>DiamondSite | Search beyond the expected</title>
+  <style>
+    :root{color-scheme:light;--ink:#15243b;--muted:#6b7b91;--blue:#2864d7;--line:#e5ebf3;--glass:rgba(255,255,255,.82);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(ellipse at 50% 5%,#eaf3ff 0,transparent 42%),linear-gradient(180deg,#fbfdff,#f5f8fc 75%);display:flex;flex-direction:column}
+    header{height:72px;padding:0 clamp(18px,5vw,64px);display:flex;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink);font-weight:750;letter-spacing:-.04em;font-size:20px}
+    .gem{width:30px;height:30px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#6ba3ff,#2454c5);clip-path:polygon(25% 0,75% 0,100% 35%,50% 100%,0 35%);font-size:15px}
+    .privacy{font-size:12px;color:#667b98;border:1px solid #dce6f3;background:#ffffffa6;padding:8px 12px;border-radius:99px}
+    main{width:min(820px,calc(100% - 36px));margin:clamp(62px,13vh,130px) auto 50px;flex:1}
+    .intro{text-align:center;margin-bottom:30px}.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#557bb8;font-weight:750}.intro h1{font-size:clamp(42px,7vw,66px);letter-spacing:-.065em;line-height:1.04;margin:14px 0 12px;font-weight:760}.intro p{color:var(--muted);font-size:15px;margin:0}
+    .search-shell{background:var(--glass);border:1px solid #dfe8f3;border-radius:22px;padding:9px;box-shadow:0 18px 55px #254d8012,0 2px 8px #254d8008;backdrop-filter:blur(12px)}
+    .search-row{display:flex;align-items:center;gap:10px;padding:5px 7px 5px 14px}.search-icon{color:#8293aa;font-size:21px}.search-row input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:16px;padding:12px 0}.search-row input::placeholder{color:#9aa8ba}
+    button{font:inherit;cursor:pointer}.go{border:0;border-radius:14px;background:linear-gradient(135deg,#3677e8,#2458c5);color:#fff;font-weight:700;padding:12px 22px;box-shadow:0 5px 14px #2864d72b}.go:disabled{opacity:.55;cursor:wait}
+    .tabs{display:flex;gap:8px;justify-content:center;margin:19px 0 0}.tab{border:1px solid transparent;background:transparent;color:#74839a;padding:8px 15px;border-radius:99px;font-size:13px}.tab[aria-pressed=true]{background:#e9f1ff;color:#2458b5;border-color:#d5e4ff;font-weight:700}
+    .status{min-height:26px;text-align:center;color:#718098;font-size:12px;margin:19px 0 0}.results{margin-top:28px}.result{padding:18px 4px;border-bottom:1px solid var(--line)}.result a{color:#2459b9;text-decoration:none;font-size:18px;font-weight:650}.result a:hover{text-decoration:underline}.url{font-size:12px;color:#70829a;margin:6px 0}.snippet{font-size:14px;line-height:1.6;color:#46566d;margin:0}.source{display:inline-block;margin-top:9px;font-size:10px;color:#7b8ca2;border:1px solid #e2e9f1;border-radius:99px;padding:3px 7px}
+    .image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}.image-card{border:1px solid var(--line);border-radius:15px;overflow:hidden;background:#fff}.image-card img{display:block;width:100%;height:150px;object-fit:cover;background:#edf2f8}.image-card div{padding:10px 12px;font-size:12px;line-height:1.45}.image-card a{color:#315fa8;text-decoration:none}
+    .empty{padding:34px 10px;text-align:center;color:#7a899d;font-size:14px}.disclaimer{font-size:11px;color:#8794a6;text-align:center;line-height:1.6;margin:34px auto 0;max-width:610px}
+    footer{padding:20px;text-align:center;color:#96a2b2;font-size:11px;border-top:1px solid #e9eef5}
+    @media(max-width:520px){header{height:62px}.privacy{font-size:10px;padding:7px 9px}main{margin-top:70px}.search-shell{border-radius:17px}.go{padding:11px 15px}.search-row{gap:7px;padding-left:9px}.tabs{gap:2px}.tab{padding:8px 12px}.intro p{font-size:14px}}
+  </style>
+</head>
+<body>
+  <header><a class="brand" href="/" aria-label="DiamondSite home"><span class="gem">✦</span>DIAMONDSITE</a><span class="privacy">Private by design</span></header>
+  <main>
+    <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
+    <form class="search-shell" id="searchForm">
+      <div class="search-row"><span class="search-icon" aria-hidden="true">⌕</span><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"><button class="go" id="go" type="submit">Search</button></div>
+    </form>
+    <nav class="tabs" aria-label="Search category">
+      <button class="tab" type="button" data-kind="web" aria-pressed="true">Web</button>
+      <button class="tab" type="button" data-kind="news" aria-pressed="false">News</button>
+      <button class="tab" type="button" data-kind="images" aria-pressed="false">Images</button>
+    </nav>
+    <div class="status" id="status" role="status" aria-live="polite">Search results are gathered from public sources. Your searches are not saved by this site.</div>
+    <section class="results" id="results" aria-label="Search results"></section>
+    <p class="disclaimer">DiamondSite is an early search project. Web and news results currently rely on available public search sources, while image discovery uses Wikimedia Commons. This is not yet an independent, full-web index, and results may be limited when upstream sources are unavailable.</p>
+  </main>
+  <footer>DIAMONDSITE · Independent project · No account required</footer>
+  <script>
+    const form=document.getElementById('searchForm'),input=document.getElementById('query'),results=document.getElementById('results'),statusEl=document.getElementById('status'),go=document.getElementById('go');
+    let kind='web',activeController=null;
+    document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{kind=tab.dataset.kind;document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x===tab)));if(input.value.trim())runSearch(input.value.trim())}));
+    form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q)runSearch(q)});
+    function safeUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:'#'}catch{return '#'}}
+    function showEmpty(message){results.innerHTML='';const p=document.createElement('p');p.className='empty';p.textContent=message;results.append(p)}
+    function renderWeb(items){results.innerHTML='';if(!items.length){showEmpty('No results were returned. Try another search or come back later.');return}for(const item of items){const article=document.createElement('article');article.className='result';const a=document.createElement('a');a.href=safeUrl(item.url);a.target='_blank';a.rel='noopener noreferrer';a.textContent=item.title||item.url;const url=document.createElement('div');url.className='url';url.textContent=item.displayUrl||item.url;const p=document.createElement('p');p.className='snippet';p.textContent=item.snippet||'';const badge=document.createElement('span');badge.className='source';badge.textContent=item.source||'Public source';article.append(a,url,p,badge);results.append(article)}}
+    function renderImages(items){results.innerHTML='';if(!items.length){showEmpty('No images were found for that search.');return}const grid=document.createElement('div');grid.className='image-grid';for(const item of items){const card=document.createElement('article');card.className='image-card';const a=document.createElement('a');a.href=safeUrl(item.pageUrl);a.target='_blank';a.rel='noopener noreferrer';const img=document.createElement('img');img.loading='lazy';img.src=safeUrl(item.thumbnail);img.alt=item.title||'Search result image';const caption=document.createElement('div');caption.textContent=item.title||'Untitled image';a.append(img);card.append(a,caption);grid.append(card)}results.append(grid)}
+    async function runSearch(q){if(activeController)activeController.abort();activeController=new AbortController();go.disabled=true;statusEl.textContent='Searching public sources…';showEmpty('Gathering results…');try{const response=await fetch('/api/search?q='+encodeURIComponent(q)+'&kind='+encodeURIComponent(kind),{signal:activeController.signal,headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.error||'Search is temporarily unavailable.');if(kind==='images')renderImages(data.results||[]);else renderWeb(data.results||[]);statusEl.textContent=data.notice||((data.results||[]).length+' results · '+(data.sources||[]).join(' + '))}catch(error){if(error.name!=='AbortError'){showEmpty(error.message||'Search is temporarily unavailable.');statusEl.textContent='Some public sources may be unavailable. Please try again.'}}finally{go.disabled=false}}
+  </script>
+</body>
+</html>
