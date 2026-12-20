@@ -130,26 +130,25 @@
 
 
   
-    /* DIAMOND logo: one fixed, animated lockup at the viewport's top-left. */
+    /* DIAMOND logo: crop transparent GIF canvas visually and anchor the full lockup to the viewport corner. */
     header .brand{
       position:fixed!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;
-      display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
-      gap:3.2px!important;width:max-content!important;height:160px!important;margin:0!important;padding:0!important;
+      display:block!important;width:210px!important;height:24px!important;margin:0!important;padding:0!important;
       transform:none!important;overflow:visible!important;z-index:2147483647!important;
       color:#f5e9dc!important;text-decoration:none!important;
       animation:diamond-logo-breathe 3.2s ease-in-out infinite!important;
       transform-origin:top left!important;
     }
     header .brand .gem{
-      position:static!important;display:block!important;flex:0 0 160px!important;
+      position:absolute!important;left:-65px!important;top:-70.4px!important;display:block!important;
       width:160px!important;height:160px!important;min-width:160px!important;max-width:160px!important;
       margin:0!important;padding:0!important;object-fit:contain!important;clip-path:none!important;
       background:none!important;transform:none!important;animation:none!important;
     }
     header .brand span{
-      position:static!important;display:block!important;flex:0 0 auto!important;
-      width:auto!important;height:auto!important;margin:0 0 0 -64px!important;padding:0!important;
-      transform:none!important;white-space:nowrap!important;line-height:1!important;
+      position:absolute!important;left:32px!important;top:0!important;display:block!important;
+      width:auto!important;height:20px!important;margin:0!important;padding:0!important;
+      transform:none!important;white-space:nowrap!important;line-height:20px!important;
       font-size:20px!important;font-weight:750!important;letter-spacing:-.04em!important;
       color:#f5e9dc!important;text-shadow:0 2px 12px rgba(0,0,0,.5)!important;
     }
@@ -160,9 +159,9 @@
     }
     @media(max-width:520px){
       header{height:62px!important;padding:0!important;justify-content:flex-end!important}
-      header .brand{left:0!important;top:0!important;height:160px!important;gap:3.2px!important}
-      header .brand .gem{width:160px!important;height:160px!important;flex-basis:160px!important}
-      header .brand span{font-size:17px!important}
+      header .brand{left:0!important;top:0!important;width:190px!important;height:22px!important}
+      header .brand .gem{width:160px!important;height:160px!important}
+      header .brand span{left:32px!important;top:0!important;font-size:17px!important;height:18px!important;line-height:18px!important}
       header .header-actions{margin-left:auto!important}
     }
     </style>
