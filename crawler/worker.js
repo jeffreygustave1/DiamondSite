@@ -132,9 +132,11 @@ async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
   const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
+  let claimed = 0;
   for (const item of batch.results || []) {
     const claim = await env.DB.prepare("UPDATE crawl_queue SET status='fetching',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'").bind(item.id).run();
     if (!claim.meta?.changes) continue;
+    claimed++;
     try { await crawl(env,item); }
     catch (error) {
       const reason = String(error?.message || "crawl_failed").slice(0,180);
@@ -143,8 +145,28 @@ async function runBatch(env) {
         .bind(permanent ? "failed" : "queued",reason,new Date(Date.now()+3600000).toISOString(),item.id).run();
     }
   }
+  return { claimed };
+}
+function sameSecret(a,b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 export default {
   async scheduled(_event,env,ctx) { ctx.waitUntil(runBatch(env)); },
-  async fetch() { return new Response("DiamondSite crawler worker. Scheduled execution only.",{headers:{"Content-Type":"text/plain; charset=utf-8"}}); }
+  async fetch(request,env) {
+    const url = new URL(request.url);
+    if (request.method !== "POST" || url.pathname !== "/run") return new Response("Not found.",{status:404});
+    if (!env.TRIGGER_TOKEN || !sameSecret(request.headers.get("Authorization") || "", "Bearer " + env.TRIGGER_TOKEN)) {
+      return new Response("Unauthorized.",{status:401});
+    }
+    try {
+      const result = await runBatch(env);
+      const queue = await env.DB.prepare("SELECT status,COUNT(*) AS count FROM crawl_queue GROUP BY status ORDER BY status").all();
+      return Response.json({ok:true,...result,queue:queue.results || []},{headers:{"Cache-Control":"no-store"}});
+    } catch {
+      return Response.json({error:"Crawler batch failed."},{status:500,headers:{"Cache-Control":"no-store"}});
+    }
+  }
 };
