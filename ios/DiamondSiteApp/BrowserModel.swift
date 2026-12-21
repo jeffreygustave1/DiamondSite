@@ -2,6 +2,7 @@ import Foundation
 import WebKit
 import SwiftUI
 import Combine
+import UIKit
 
 @MainActor
 final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate {
@@ -64,8 +65,16 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url,
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https" else {
+              let scheme = url.scheme?.lowercased() else {
+            decisionHandler(.cancel)
+            return
+        }
+        guard scheme == "http" || scheme == "https" else {
+            // Hand off common contact links to their matching iOS app.
+            // Unknown and potentially unsafe schemes remain blocked.
+            if ["mailto", "tel", "sms", "facetime", "facetime-audio"].contains(scheme) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
             decisionHandler(.cancel)
             return
         }
