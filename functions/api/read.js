@@ -1,14 +1,30 @@
 const MAX_PAGE_BYTES = 900000;
 const MAX_TEXT = 7000;
 
+function isBlockedPublicHost(host) {
+  if (!host || host.includes(":") || !host.includes(".")) return true;
+  if (host === "localhost" || /\.(?:localhost|local|internal|test|invalid|lan|home\.arpa|intranet|private|onion)$/.test(host)) return true;
+  // WHATWG URL parsing canonicalizes integer, hexadecimal, and octal IPv4
+  // spellings before hostname is inspected here.
+  if (!/^[0-9.]+$/.test(host)) return false;
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return true;
+  const [a,b,c] = parts.map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && (b === 0 || b === 168) ) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
+    (a === 203 && b === 0 && c === 113);
+}
+
 function safePublicUrl(value) {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return null;
-    const host = url.hostname.toLowerCase();
-    if (!host || host.includes(":") || /^[0-9]{1,3}([.][0-9]{1,3}){3}$/.test(host) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        /^(?:127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(host) ||
-        host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
+    if (isBlockedPublicHost(url.hostname.toLowerCase())) return null;
     return url;
   } catch { return null; }
 }
