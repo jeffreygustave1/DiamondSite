@@ -1,5 +1,5 @@
 const MAX_QUERY_LENGTH = 180;
-const MAX_RESULTS = 36;
+const MAX_RESULTS = 60;
 
 function cleanText(value = "") {
   return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
@@ -497,11 +497,11 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,wikipediaResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
     fetchDuckDuckGo(providerQuery,kind),
     fetchBing(providerQuery,kind),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY),
-    kind==="web"?fetchWikipediaSearch(query):Promise.resolve([]),
+    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
   ]);
@@ -509,17 +509,17 @@ export async function onRequestGet({ request, env }) {
     duckResult.status==="fulfilled"?duckResult.value:[],
     bingResult.status==="fulfilled"?bingResult.value:[],
     braveResult.status==="fulfilled"?braveResult.value:[],
-    wikipediaResult.status==="fulfilled"?wikipediaResult.value:[],
+    yahooResult.status==="fulfilled"?yahooResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[]
   ];
   const providerNames=kind==="news"
-    ? ["DuckDuckGo News","Bing News","Brave News","Wikipedia","Google News"]
+    ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Wikipedia"]
-        : ["DuckDuckGo","Bing","Brave Search","Wikipedia"];
+        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Yahoo Search"]
+        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
