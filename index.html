@@ -462,10 +462,21 @@
     @media(max-width:520px){.global-controls{top:8px!important;left:9px!important;right:9px!important}.member-avatar,.apps-launch{width:25px!important;height:25px!important;min-width:25px!important}.global-popover{top:31px}.global-controls>.ai-launch{top:7px!important;right:9px!important;width:38px!important;height:38px!important}.global-controls>.ai-launch img{width:33px!important;height:33px!important}.apps-popover{width:230px}}
 
   
-    /* Keep the compact member controls vertically stacked beneath the site mark. */
-    .global-controls{top:78px!important;left:12px!important;right:auto!important;flex-direction:column!important;justify-content:flex-start!important;gap:5px!important}
-    body.browser-search-mode .global-controls,body.browser-mode .global-controls{top:10px!important;left:10px!important}
-    @media(max-width:520px){.global-controls{top:74px!important;left:9px!important;gap:4px!important}.global-controls>.ai-launch{top:7px!important;right:9px!important}}
+    /* Google-style placement: compact profile bottom-left; AI top-right; app grid directly below AI. */
+    .global-controls{position:static!important;display:contents!important}
+    .global-controls>.global-control-wrap:first-child{position:fixed!important;left:12px!important;bottom:14px!important;top:auto!important;right:auto!important;z-index:2147483646!important}
+    .global-controls>.global-control-wrap:nth-child(2){position:fixed!important;top:55px!important;right:17px!important;left:auto!important;z-index:2147483646!important}
+    .global-controls>.ai-launch{position:fixed!important;top:9px!important;right:12px!important;left:auto!important;z-index:2147483647!important;width:42px!important;height:42px!important}
+    .profile-popover{top:auto!important;bottom:34px!important;left:0!important}
+    .apps-popover{top:34px!important;right:0!important;left:auto!important}
+    body.browser-search-mode .global-controls>.global-control-wrap:nth-child(2),body.browser-mode .global-controls>.global-control-wrap:nth-child(2){top:55px!important;right:17px!important}
+    @media(max-width:520px){
+      .global-controls>.global-control-wrap:first-child{left:9px!important;bottom:12px!important}
+      .global-controls>.global-control-wrap:nth-child(2){top:49px!important;right:11px!important}
+      .global-controls>.ai-launch{top:7px!important;right:9px!important;width:38px!important;height:38px!important}
+      .global-controls>.ai-launch img{width:33px!important;height:33px!important}
+      .apps-popover{width:230px!important}
+    }
 </style>
 </head>
 <body>
