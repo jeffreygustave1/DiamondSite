@@ -35,6 +35,58 @@ function extractText(html) {
   return { title, text: text.slice(0,MAX_TEXT) };
 }
 
+function extractProductMetadata(html, pageUrl, fallbackTitle) {
+  const metas = {};
+  for (const match of html.matchAll(/<meta\b[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*content\s*=\s*["']([^"']*)["'][^>]*>/gi)) metas[match[1].toLowerCase()] = decodeEntities(match[2]);
+  for (const match of html.matchAll(/<meta\b[^>]*content\s*=\s*["']([^"']*)["'][^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*>/gi)) metas[match[2].toLowerCase()] = decodeEntities(match[1]);
+  const candidates = [];
+  for (const match of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const parsed = JSON.parse(match[1].replace(/^\s*<!--|-->\s*$/g, ""));
+      const visit = value => {
+        if (!value) return;
+        if (Array.isArray(value)) return value.forEach(visit);
+        if (typeof value !== "object") return;
+        const types = Array.isArray(value["@type"]) ? value["@type"] : [value["@type"]];
+        if (types.some(type => String(type || "").toLowerCase() === "product")) candidates.push(value);
+        if (value["@graph"]) visit(value["@graph"]);
+        if (value.mainEntity) visit(value.mainEntity);
+        if (value.itemListElement) visit(value.itemListElement);
+      };
+      visit(parsed);
+    } catch {}
+  }
+  const product = candidates[0] || {};
+  const offers = Array.isArray(product.offers) ? product.offers[0] : product.offers || {};
+  const rawPrice = offers.price ?? offers.lowPrice ?? metas["product:price:amount"] ?? metas["og:price:amount"] ?? "";
+  const price = String(rawPrice).trim();
+  const currency = String(offers.priceCurrency || metas["product:price:currency"] || metas["og:price:currency"] || "").trim().toUpperCase();
+  const rawImage = Array.isArray(product.image) ? product.image[0] : product.image;
+  const imageValue = typeof rawImage === "string" ? rawImage : rawImage?.url || rawImage?.contentUrl || metas["og:image"] || metas["twitter:image"] || "";
+  let image = "";
+  try {
+    const parsedImage = new URL(imageValue, pageUrl);
+    if (parsedImage.protocol === "https:") image = parsedImage.href;
+  } catch {}
+  const brandValue = product.brand;
+  const brand = typeof brandValue === "string" ? brandValue : brandValue?.name || "";
+  const availability = String(offers.availability || "").split("/").pop().replace(/([A-Z])/g, " $1").trim();
+  const title = String(product.name || metas["og:title"] || fallbackTitle || "").trim();
+  const hasProductSignal = candidates.length > 0 || Boolean(metas["product:price:amount"] || metas["og:price:amount"]);
+  if (!hasProductSignal) return null;
+  let merchant = "";
+  try { merchant = new URL(pageUrl).hostname.replace(/^www\./, ""); } catch {}
+  return {
+    title: title.slice(0, 180),
+    image,
+    price: /^\d+(?:[.,]\d{1,2})?$/.test(price) ? price : "",
+    currency,
+    availability: availability.slice(0, 60),
+    brand: String(brand).slice(0, 100),
+    merchant
+  };
+}
+
 export async function onRequestGet({ request }) {
   const headers = { "content-type":"application/json; charset=utf-8", "cache-control":"no-store" };
   const json = (data,status=200)=>new Response(JSON.stringify(data),{status,headers});
@@ -56,7 +108,7 @@ export async function onRequestGet({ request }) {
       const raw=await redirected.text();
       if(raw.length>MAX_PAGE_BYTES)return json({error:"The page is too large to read."},413);
       const extracted=extractText(raw);
-      return json({url:next.href,title:extracted.title||next.hostname,text:extracted.text});
+      return json({url:next.href,title:extracted.title||next.hostname,text:extracted.text,product:extractProductMetadata(raw,next.href,extracted.title)});
     }
     if (!response.ok) return json({error:"The page could not be retrieved."},502);
     const type=(response.headers.get("content-type")||"").toLowerCase();
@@ -64,6 +116,6 @@ export async function onRequestGet({ request }) {
     const raw=await response.text();
     if(raw.length>MAX_PAGE_BYTES)return json({error:"The page is too large to read."},413);
     const extracted=extractText(raw);
-    return json({url:url.href,title:extracted.title||url.hostname,text:extracted.text});
+    return json({url:url.href,title:extracted.title||url.hostname,text:extracted.text,product:extractProductMetadata(raw,url.href,extracted.title)});
   } catch { return json({error:"The page timed out or blocked automated reading."},504); }
 }
