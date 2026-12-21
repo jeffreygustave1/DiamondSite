@@ -241,16 +241,16 @@ async function crawl(env,item) {
   await env.DB.prepare("UPDATE crawl_queue SET status='indexed',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
 }
 function xmlText(block, tag) {
-  const re = new RegExp("<(?:" + tag + ")(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</" + tag + "\\\\s*>","i");
+  const re = new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + "\\s*>","i");
   const match = block.match(re);
   if (!match) return "";
-  return decode(match[1].replace(/<!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]>/g,"$1").replace(/<[^>]+>/g," ")).replace(/\\\\s+/g," ").trim().slice(0,1200);
+  return decode(match[1].split("<![CDATA[").join("").split("]]>").join("").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim().slice(0,1200);
 }
 function xmlLink(block) {
-  return block.match(/<link\\\\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1] || xmlText(block,"link");
+  return block.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1] || xmlText(block,"link");
 }
 function parseFeed(xml, feedUrl) {
-  const entries = xml.match(/<(?:item|entry)\\\\b[^>]*>[\\\\s\\\\S]*?<\\\\/(?:item|entry)\\\\s*>/gi) || [];
+  const entries = xml.match(/<(?:item|entry)\b[^>]*>[\s\S]*?<\/(?:item|entry)\s*>/gi) || [];
   const items = [];
   for (const entry of entries.slice(0,40)) {
     const rawLink = xmlLink(entry);
