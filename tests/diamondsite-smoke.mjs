@@ -103,6 +103,7 @@ try {
     assert(response.ok(), item.kind + ' page 2 API returned HTTP ' + response.status());
     const data = await response.json();
     assert(Array.isArray(data.results), item.kind + ' page 2 did not return a results array');
+    if (['web','news'].includes(item.kind)) assert.equal(data.page, 1, item.kind + ' pagination response must identify the requested page');
     const urls = data.results.map(result => result.url).filter(Boolean);
     assert.equal(new Set(urls).size, urls.length, item.kind + ' page 2 contains duplicate URLs');
     report.checks.push({ name: item.kind + ' pagination API', status: 'passed', count: data.results.length, hasMore: Boolean(data.hasMore), sources: data.sources || [] });

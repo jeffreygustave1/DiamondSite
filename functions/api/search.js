@@ -331,8 +331,9 @@ async function fetchYouTubeVideos(query){
   return results;
 }
 
-async function fetchGoogleNews(query){
-  const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");
+async function fetchGoogleNews(query,page=0){
+  const offset=Math.max(0,Math.min(20,Number(page)||0))*MAX_RESULTS;
+  const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");url.searchParams.set("start",String(offset));url.searchParams.set("num",String(MAX_RESULTS));
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Google News returned "+response.status);
   const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
@@ -707,7 +708,7 @@ async function fetchBingImages(query, page=0, filters={}) {
   return results;
 }
 
-async function fetchLocalIndex(env, query) {
+async function fetchLocalIndex(env, query, page=0) {
   if (!env?.DB) return [];
   const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
   const allTerms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
@@ -724,8 +725,8 @@ async function fetchLocalIndex(env, query) {
       "FROM search_pages_fts JOIN search_pages p ON p.id = search_pages_fts.rowid " +
       "WHERE search_pages_fts MATCH ? " +
       "ORDER BY CASE WHEN lower(p.title) LIKE ? THEN 0 ELSE 1 END, " +
-      "bm25(search_pages_fts, 8.0, 4.0, 1.0), p.fetched_at DESC LIMIT ?"
-    ).bind(matchQuery, phrase, MAX_RESULTS).all();
+      "bm25(search_pages_fts, 8.0, 4.0, 1.0), p.fetched_at DESC LIMIT ? OFFSET ?"
+    ).bind(matchQuery, phrase, MAX_RESULTS, page * MAX_RESULTS).all();
     return (found.results || []).map(item => ({
       title: cleanText(item.title) || item.hostname,
       url: safeHttpUrl(item.url),
@@ -746,7 +747,7 @@ function makeMatchQuery(query) {
     : allTerms).slice(0, 10);
   return terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
 }
-async function fetchLocalNews(env,query) {
+async function fetchLocalNews(env,query,page=0) {
   if (!env?.DB) return [];
   const matchQuery=makeMatchQuery(query);
   if (!matchQuery) return [];
@@ -757,8 +758,8 @@ async function fetchLocalNews(env,query) {
       "FROM search_pages_fts JOIN search_pages p ON p.id=search_pages_fts.rowid " +
       "JOIN search_news n ON n.page_url=p.canonical_url " +
       "WHERE search_pages_fts MATCH ? " +
-      "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ?"
-    ).bind(matchQuery,MAX_RESULTS).all();
+      "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ? OFFSET ?"
+    ).bind(matchQuery,MAX_RESULTS,page*MAX_RESULTS).all();
     return (found.results||[]).map(item=>({
       title:cleanText(item.title)||item.hostname,
       url:safeHttpUrl(item.page_url),
@@ -769,12 +770,12 @@ async function fetchLocalNews(env,query) {
     })).filter(item=>item.url);
   } catch { return []; }
 }
-async function fetchLocalFeedNews(env,query) {
+async function fetchLocalFeedNews(env,query,page=0) {
   if (!env?.DB) return [];
   const matchQuery=makeMatchQuery(query);
   if (!matchQuery) return [];
   try {
-    const found=await env.DB.prepare("SELECT r.title,r.page_url,r.hostname,r.published_at,r.description FROM rss_items_fts JOIN rss_items r ON r.id=rss_items_fts.rowid WHERE rss_items_fts MATCH ? ORDER BY bm25(rss_items_fts,8.0,3.0),COALESCE(r.published_at,r.discovered_at) DESC LIMIT ?").bind(matchQuery,MAX_RESULTS).all();
+    const found=await env.DB.prepare("SELECT r.title,r.page_url,r.hostname,r.published_at,r.description FROM rss_items_fts JOIN rss_items r ON r.id=rss_items_fts.rowid WHERE rss_items_fts MATCH ? ORDER BY bm25(rss_items_fts,8.0,3.0),COALESCE(r.published_at,r.discovered_at) DESC LIMIT ? OFFSET ?").bind(matchQuery,MAX_RESULTS,page*MAX_RESULTS).all();
     return (found.results||[]).map(item=>({title:cleanText(item.title)||item.hostname,url:safeHttpUrl(item.page_url),displayUrl:item.hostname,snippet:cleanText(item.description||""),source:"DiamondSite News Feeds",publishedAt:item.published_at||null})).filter(item=>item.url);
   } catch { return []; }
 }
@@ -1315,7 +1316,7 @@ export async function onRequestGet({ request, env }) {
   };
 
   if (kind === "web" || kind === "shopping") {
-    const indexed = await fetchLocalIndex(env, query);
+    const indexed = await fetchLocalIndex(env, query, page);
     if (indexed.length) {
       sources.push("DiamondSite Index");
       appendUnique(indexed);
@@ -1323,9 +1324,9 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "news") {
-    const feedNews = await fetchLocalFeedNews(env,query);
+    const feedNews = await fetchLocalFeedNews(env,query,page);
     if (feedNews.length) { sources.push("DiamondSite News Feeds"); appendUnique(feedNews); }
-    const indexedNews = await fetchLocalNews(env,query);
+    const indexedNews = await fetchLocalNews(env,query,page);
     if (indexedNews.length) {
       sources.push("DiamondSite News Index");
       appendUnique(indexedNews);
@@ -1344,7 +1345,7 @@ export async function onRequestGet({ request, env }) {
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="news"?fetchYahooSearch(providerQuery,kind,page):Promise.resolve([]),
     kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
-    kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
+    kind==="news"?fetchGoogleNews(query,page):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
@@ -1420,5 +1421,5 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
+  return Response.json({ results, sources, notice, page, hasMore: results.length >= MAX_RESULTS }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
