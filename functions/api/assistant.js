@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
   const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" ? body.screenImage : "";
   if ((screenShareActive || screenshotAttached) && !screenImage) return json({ error: "Screen sharing is on, but DIAMOND did not receive a screenshot. Restart screen sharing and try again." }, 422);
   if (screenImage.length > MAX_SCREEN_IMAGE) return json({ error: "The shared screen image is too large. Restart screen sharing and try again." }, 413);
-  if (screenImage && !/^data:image\\/(?:jpeg|png|webp);base64,/i.test(screenImage)) return json({ error: "The shared screen image format is not supported. Restart screen sharing and try again." }, 422);
+  if (screenImage && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(screenImage)) return json({ error: "The shared screen image format is not supported. Restart screen sharing and try again." }, 422);
   const screenContext = typeof body?.screenContext === "string" ? body.screenContext.slice(0, 1800) : "";
   const history = (Array.isArray(body?.history) ? body.history.slice(-MAX_HISTORY) : [])
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
