@@ -556,6 +556,45 @@ async function fetchCommons(query) {
   }).filter(item => item.thumbnail && item.pageUrl);
 }
 
+async function fetchInternetArchiveImages(query, page=0) {
+  const searchUrl = new URL("https://archive.org/advancedsearch.php");
+  searchUrl.searchParams.set("q", "(" + query + ") AND mediatype:image");
+  searchUrl.searchParams.append("fl[]", "identifier");
+  searchUrl.searchParams.append("fl[]", "title");
+  searchUrl.searchParams.append("fl[]", "description");
+  searchUrl.searchParams.set("rows", "24");
+  searchUrl.searchParams.set("page", String(page + 1));
+  searchUrl.searchParams.set("output", "json");
+  const response = await fetch(searchUrl, {
+    headers: { "Accept": "application/json", "User-Agent": "DiamondSite/1.0 (+https://diamondsite.pages.dev)" },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Internet Archive image search returned " + response.status);
+  const data = await response.json();
+  const docs = data.response?.docs || [];
+  const details = await Promise.allSettled(docs.slice(0, 16).map(async doc => {
+    if (!doc.identifier) return null;
+    const metadataResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(doc.identifier), {
+      headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(6000)
+    });
+    if (!metadataResponse.ok) return null;
+    const metadata = await metadataResponse.json();
+    const files = metadata.files || [];
+    const file = files.find(item => /\.(jpe?g|png|webp|gif)$/i.test(item.name || "") && !/thumb|_small|_med\./i.test(item.name));
+    if (!file) return null;
+    const thumbnail = safeHttpUrl("https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" + file.name);
+    if (!thumbnail) return null;
+    return {
+      title: cleanText(doc.title || doc.identifier),
+      thumbnail,
+      pageUrl: "https://archive.org/details/" + encodeURIComponent(doc.identifier),
+      source: "Internet Archive",
+      snippet: cleanText(doc.description || "").slice(0, 350)
+    };
+  }));
+  return details.filter(item => item.status === "fulfilled" && item.value).map(item => item.value);
+}
+
 async function fetchBingImages(query, page=0) {
   const url = new URL("https://www.bing.com/images/search");
   url.searchParams.set("q", query);
@@ -1028,22 +1067,25 @@ export async function onRequestGet({ request, env }) {
     // timeouts/5xx responses from server environments. Keep it out of the
     // request path until its availability is reliable; no paid key required.
     const nasaEnabled = isNasaRelatedQuery(query);
-    const [commonsResult, nasaResult, braveImagesResult, bingImagesResult] = await Promise.allSettled([
+    const [commonsResult, nasaResult, braveImagesResult, bingImagesResult, archiveResult] = await Promise.allSettled([
       fetchCommons(query),
       nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
       fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
-      fetchBingImages(query)
+      fetchBingImages(query),
+      fetchInternetArchiveImages(query)
     ]);
     const externalProviders = [
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
       nasaResult.status === "fulfilled" ? nasaResult.value : [],
       braveImagesResult.status === "fulfilled" ? braveImagesResult.value : [],
-      bingImagesResult.status === "fulfilled" ? bingImagesResult.value : []
+      bingImagesResult.status === "fulfilled" ? bingImagesResult.value : [],
+      archiveResult.status === "fulfilled" ? archiveResult.value : []
     ];
     if (externalProviders[0].length) sources.push("Wikimedia Commons");
     if (externalProviders[1].length) sources.push("NASA Images");
     if (externalProviders[2].length) sources.push("Brave Images");
     if (externalProviders[3].length) sources.push("Bing Images");
+    if (externalProviders[4].length) sources.push("Internet Archive");
     const seen = new Set(results.map(item => item.thumbnail));
     for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
       for (const items of externalProviders) {
