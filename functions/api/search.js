@@ -199,6 +199,14 @@ function shoppingRelevance(item, query) {
   return score;
 }
 
+function shoppingTitleMatch(item, query) {
+  const terms = [...new Set((String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || []))];
+  if (terms.length < 2) return true;
+  const title = cleanText(item?.title || item?.product?.title || "").toLowerCase();
+  const titleHits = terms.filter(term => title.includes(term)).length;
+  return titleHits >= Math.max(2, Math.ceil(terms.length * 0.6));
+}
+
 async function fetchBHShopping(query, page=0) {
   const url = new URL("https://www.bhphotovideo.com/c/search");
   url.searchParams.set("q", query);
@@ -1017,6 +1025,7 @@ export async function onRequestGet({ request, env }) {
   const kind = url.searchParams.get("kind") || "web";
   const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
   const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any", color: url.searchParams.get("color") || "any", safeSearch: url.searchParams.get("safeSearch") || "moderate" };
+  const imageFiltersActive = imageFilters.size !== "any" || imageFilters.orientation !== "any" || imageFilters.type !== "any" || imageFilters.color !== "any" || imageFilters.safeSearch !== "moderate";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
@@ -1033,7 +1042,7 @@ export async function onRequestGet({ request, env }) {
     const seen = new Set();
     const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
     for (const item of [...shopifyItems, ...productSourceItems, ...bhItems]) {
-      if (!item?.url || seen.has(item.url) || shoppingRelevance(item, query) < minimumShoppingScore) continue;
+      if (!item?.url || seen.has(item.url) || shoppingRelevance(item, query) < minimumShoppingScore || (item.product && !shoppingTitleMatch(item, query))) continue;
       seen.add(item.url);
       results.push(item);
     }
@@ -1211,11 +1220,11 @@ export async function onRequestGet({ request, env }) {
     const sources = [];
     // Page zero blends all sources. Later pages use providers with page parameters.
     if (page > 0) {
-      const nasaEnabled = isNasaRelatedQuery(query);
+      const nasaEnabled = !imageFiltersActive && isNasaRelatedQuery(query);
       const [nasaResult, bingResult, archiveResult] = await Promise.allSettled([
         nasaEnabled ? fetchNasaImages(query,page) : Promise.resolve([]),
         fetchBingImages(query,page,imageFilters),
-        fetchInternetArchiveImages(query,page)
+        imageFiltersActive ? Promise.resolve([]) : fetchInternetArchiveImages(query,page)
       ]);
       const candidates = [
         ...(nasaResult.status === "fulfilled" ? nasaResult.value : []),
@@ -1228,18 +1237,18 @@ export async function onRequestGet({ request, env }) {
       if (archiveResult.status === "fulfilled" && archiveResult.value.length) sources.push("Internet Archive");
       return Response.json({results,sources,hasMore:results.length>0,notice:results.length+" additional image results · "+(sources.join(" + ")||"No more paged image results available")},{headers:{"Cache-Control":"public, max-age=120"}});
     }
-    let results = await fetchLocalImages(env,query);
+    let results = imageFiltersActive ? [] : await fetchLocalImages(env,query);
     if (results.length) sources.push("DiamondSite Image Index");
     // Openverse's public search endpoint has recently exhibited widespread
     // timeouts/5xx responses from server environments. Keep it out of the
     // request path until its availability is reliable; no paid key required.
-    const nasaEnabled = isNasaRelatedQuery(query);
+    const nasaEnabled = !imageFiltersActive && isNasaRelatedQuery(query);
     const [commonsResult, nasaResult, braveImagesResult, bingImagesResult, archiveResult] = await Promise.allSettled([
-      fetchCommons(query),
+      imageFiltersActive ? Promise.resolve([]) : fetchCommons(query),
       nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
-      fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
+      imageFiltersActive ? Promise.resolve([]) : fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
       fetchBingImages(query,0,imageFilters),
-      fetchInternetArchiveImages(query)
+      imageFiltersActive ? Promise.resolve([]) : fetchInternetArchiveImages(query)
     ]);
     const externalProviders = [
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
