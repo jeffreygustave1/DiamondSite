@@ -343,7 +343,7 @@ function sameSecret(a,b) {
   return diff === 0;
 }
 export default {
-  async scheduled(_event,env,ctx) { ctx.waitUntil(runBatch(env)); },
+  async scheduled(_event,env,ctx) {\n    ctx.waitUntil(runBatch(env).then(result=>{ console.log("DiamondSite crawler batch completed",JSON.stringify(result)); }).catch(error=>{ console.error("DiamondSite crawler batch failed",String(error?.stack||error)); }));\n  },
   async fetch(request,env) {
     const url = new URL(request.url);
     if (request.method !== "POST" || url.pathname !== "/run") return new Response("Not found.",{status:404});
