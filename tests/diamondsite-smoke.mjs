@@ -145,15 +145,16 @@ try {
   assert.equal(await page.locator('.tab[data-kind="news"]').getAttribute('aria-pressed'), 'true');
   report.checks.push({ name: 'category tab selection', status: 'passed' });
 
-  // Exercise the integrated address bar from a fresh browser tab. Plain-language
-  // input should use DiamondSite Web search, while a domain should open in-site.
+  // A fresh tab intentionally hides the address toolbar and keeps the homepage
+  // search box as its primary entry point. Once search results open, the browser
+  // address toolbar becomes available for direct website navigation.
   await page.locator('#browserNewTab').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
-  await page.locator('#browserAddress').fill('diamondsite browser smoke query');
-  await page.locator('#browserAddress').press('Enter');
+  await page.locator('#query').fill('diamondsite browser smoke query');
+  await page.locator('#query').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && !/searching|loading/i.test(document.querySelector('#status')?.textContent || ''), { timeout: 60000 });
   assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
-  report.checks.push({ name: 'new-tab address bar routes plain text to DiamondSite search', status: 'passed' });
+  report.checks.push({ name: 'new-tab homepage search routes through DiamondSite Web', status: 'passed' });
 
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
@@ -162,16 +163,23 @@ try {
   assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
   report.checks.push({ name: 'browser back and forward restore per-tab search state', status: 'passed' });
 
-  await page.locator('#browserNewTab').click();
   await page.locator('#browserAddress').fill('https://example.com');
   await page.locator('#browserAddress').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   report.checks.push({ name: 'browser address bar opens explicit websites in-site', status: 'passed' });
 
-  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'diamondsite browser smoke query - Search' }).click();
+  await page.locator('#browserNewTab').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
+  await page.locator('#query').fill('second independent tab query');
+  await page.locator('#query').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query', { timeout: 60000 });
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'example.com' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'second independent tab query - Search' }).click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
   report.checks.push({ name: 'switching tabs restores each tab’s independent page state', status: 'passed' });
 
   // API guard tests deliberately stop before the upstream assistant binding,
