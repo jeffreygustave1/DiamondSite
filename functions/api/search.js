@@ -516,11 +516,11 @@ export async function onRequestGet({ request, env }) {
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Wikipedia","Google News"]
     : kind==="videos"
-      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos","YouTube"]
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
         ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Wikipedia"]
         : ["DuckDuckGo","Bing","Brave Search","Wikipedia"];
-  providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
+  providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
   for (let i = 0; i < Math.max(...providerResults.map(items => items.length)) && results.length < MAX_RESULTS; i++) {
