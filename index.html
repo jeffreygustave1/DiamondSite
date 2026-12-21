@@ -881,6 +881,7 @@
     function openSplitView(){
       if(browserSplitLayout){closeSplitView();return}
       const current=activeTab(),leftUrl=current?.url||'';
+      browserShell.classList.add('visible');document.body.classList.remove('browser-newtab-mode','browser-search-mode');document.body.classList.add('browser-mode');
       browserFrame.hidden=true;browserNote.hidden=true;
       const root=document.createElement('div');root.className='browser-split-layout';root.setAttribute('aria-label','Split screen workspace');
       const makePane=(label,initialUrl)=>{
