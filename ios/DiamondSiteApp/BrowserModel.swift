@@ -42,7 +42,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         syncState()
         if let query = pendingSearchQuery, webView.url?.host == "diamondsite.pages.dev" {
             pendingSearchQuery = nil
-            if let data = try? JSONSerialization.data(withJSONObject: query),
+            if let data = try? JSONSerialization.data(withJSONObject: query, options: [.fragmentsAllowed]),
                let safeQuery = String(data: data, encoding: .utf8) {
                 let script = "document.querySelector('#query').value = " + safeQuery + "; document.querySelector('#searchForm').requestSubmit();"
                 webView.evaluateJavaScript(script)
