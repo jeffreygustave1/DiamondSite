@@ -842,10 +842,17 @@ async function shopifyCatalogShopping(query) {
     : Array.isArray(payload?.data?.products) ? payload.data.products : [];
   const results = [];
   const seen = new Set();
-  const moneyValue = value => {
+  const moneyValue = (value, currency) => {
     if (value === null || value === undefined || value === "") return "";
-    if (typeof value === "object") return String(value.amount ?? value.value ?? "");
-    return String(value);
+    let amount = typeof value === "object" ? (value.amount ?? value.value ?? "") : value;
+    if (amount === "") return "";
+    const numeric = Number(amount);
+    if (!Number.isFinite(numeric)) return "";
+    // UCP catalog prices are expressed in minor units (for example 34800 USD = $348.00).
+    const code = String(currency || (typeof value === "object" ? value.currency || value.currency_code : "") || "USD").toUpperCase();
+    const zeroDecimal = new Set(["BIF","CLP","DJF","GNF","ISK","JPY","KMF","KRW","PYG","RWF","UGX","VND","VUV","XAF","XOF","XPF"]);
+    const divisor = zeroDecimal.has(code) ? 1 : 100;
+    return (numeric / divisor).toFixed(zeroDecimal.has(code) ? 0 : 2);
   };
   for (const product of products) {
     if (!product || typeof product !== "object") continue;
@@ -865,21 +872,24 @@ async function shopifyCatalogShopping(query) {
     const rawImage = firstMedia?.url || firstMedia?.src || firstMedia?.image?.url ||
       product.image?.url || product.image || "";
     const image = safeHttpUrl(typeof rawImage === "string" ? rawImage : rawImage?.url);
-    const rawPrice = variant.price ?? product.priceRange?.minVariantPrice ?? product.price_range?.min ?? "";
-    const price = moneyValue(rawPrice);
+    const rawPrice = variant.price ?? product.price_range?.min ?? product.priceRange?.minVariantPrice ?? "";
     const currency = cleanText(
       (typeof rawPrice === "object" && (rawPrice.currency || rawPrice.currency_code)) ||
       variant.currency || product.currency || "USD"
     ).toUpperCase();
-    const availabilityValue = variant.availability ?? variant.available ?? product.availability ?? "Check merchant";
-    const availability = typeof availabilityValue === "string" ? cleanText(availabilityValue)
-      : availabilityValue === true ? "Available"
-      : availabilityValue === false ? "Unavailable"
-      : cleanText(availabilityValue?.status || availabilityValue?.value || "Check merchant");
-    const brand = cleanText(product.vendor || product.brand || seller.name || "");
+    const price = moneyValue(rawPrice, currency);
+    const availabilityValue = variant.availability ?? variant.available ?? product.availability ?? null;
+    const availabilityStatus = typeof availabilityValue === "string" ? availabilityValue
+      : availabilityValue && typeof availabilityValue === "object"
+        ? (availabilityValue.status || availabilityValue.state || (availabilityValue.available === true ? "Available" : availabilityValue.available === false ? "Unavailable" : ""))
+        : availabilityValue === true ? "Available"
+        : availabilityValue === false ? "Unavailable" : "";
+    const availability = cleanText(availabilityStatus || "Check merchant");
+    const brandValue = product.brand || product.vendor || "";
+    const brand = typeof brandValue === "string" ? cleanText(brandValue) : "";
     results.push({
       title, url, displayUrl: merchant,
-      snippet: [brand, cleanText(product.description || "").slice(0, 220), availability].filter(Boolean).join(" · "),
+      snippet: [brand, typeof product.description === "string" ? cleanText(product.description).slice(0, 220) : "", availability].filter(Boolean).join(" · "),
       source: "Shopify Global Catalog",
       product: { title, image, price, currency, availability, merchant, brand }
     });
