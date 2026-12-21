@@ -3,6 +3,26 @@ const MAX_RESULTS = 60;
 
 
 
+
+function normalizeVideoResult(item) {
+  if (!item?.url) return item;
+  try {
+    const url = new URL(item.url);
+    let videoId = item.videoId || "";
+    if (/youtube\.com$/.test(url.hostname) && url.pathname === "/watch") videoId = videoId || url.searchParams.get("v") || "";
+    if (/youtu\.be$/.test(url.hostname)) videoId = videoId || url.pathname.slice(1);
+    if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      return {
+        ...item,
+        videoId,
+        thumbnail: item.thumbnail || "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
+        displayUrl: "YouTube"
+      };
+    }
+  } catch {}
+  return item;
+}
+
 function isLikelyVideoResult(item) {
   if (!item?.url) return false;
   let parsed;
@@ -1039,7 +1059,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "videos" && page > 0) {
-    const results = (await fetchBing(query, "videos", page).catch(() => [])).filter(isLikelyVideoResult);
+    const results = (await fetchBing(query, "videos", page).catch(() => [])).filter(isLikelyVideoResult).map(normalizeVideoResult);
     return Response.json({results,sources:results.length?["Bing Video Search"]:[],hasMore:results.length>0,notice:results.length+" additional video results · "+(results.length?"verified video pages":"No more video results available")},{headers:{"Cache-Control":"public, max-age=120"}});
   }
 
@@ -1120,7 +1140,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "videos") {
-    results = results.filter(isLikelyVideoResult);
+    results = results.filter(isLikelyVideoResult).map(normalizeVideoResult);
   }
 
   if (kind === "shopping") {
