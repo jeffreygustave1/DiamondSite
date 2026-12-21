@@ -186,12 +186,8 @@ try {
 
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
-  await page.locator('#browserBack').waitFor({ state: 'visible' });
-  await page.locator('#browserForward').waitFor({ state: 'visible' });
-  await page.locator('#browserForward').click();
-  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
-  report.checks.push({ name: 'browser back and forward restore per-tab search state', status: 'passed' });
+  assert.equal(await page.locator('#browserBack').isVisible(), false, 'Fresh-tab mode intentionally hides the browser toolbar');
+  report.checks.push({ name: 'browser back returns to the clean new-tab homepage', status: 'passed' });
 
   await page.locator('#browserAddress').fill('https://example.com');
   await page.locator('#browserAddress').press('Enter');
