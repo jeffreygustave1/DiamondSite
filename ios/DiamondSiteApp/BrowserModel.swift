@@ -1,6 +1,7 @@
 import Foundation
 import WebKit
 import SwiftUI
+import Combine
 
 @MainActor
 final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate {
@@ -94,9 +95,18 @@ final class BrowserModel: ObservableObject {
     @Published var tabs: [BrowserTab] = [BrowserTab()]
     @Published var activeTabID: UUID?
     @Published var addressDraft = ""
+    private var tabSubscriptions = Set<AnyCancellable>()
 
     init() {
         activeTabID = tabs.first?.id
+        tabs.forEach(observe)
+    }
+
+    private func observe(_ tab: BrowserTab) {
+        tab.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &tabSubscriptions)
     }
 
     var activeTab: BrowserTab? { tabs.first(where: { $0.id == activeTabID }) }
@@ -109,6 +119,7 @@ final class BrowserModel: ObservableObject {
     func newTab() {
         let tab = BrowserTab(startURL: URL(string: "https://diamondsite.pages.dev"))
         tabs.append(tab)
+        observe(tab)
         select(tab)
     }
 
