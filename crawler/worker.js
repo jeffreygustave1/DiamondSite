@@ -318,7 +318,7 @@ async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
   // Recover jobs abandoned by a terminated invocation so the crawl frontier cannot stall.
   await env.DB.prepare("UPDATE crawl_queue SET status='queued',last_error='recovered_stale_fetch',updated_at=CURRENT_TIMESTAMP WHERE status='fetching' AND updated_at < datetime('now','-20 minutes')").run();
-  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 AND q.id=(SELECT q2.id FROM crawl_queue q2 WHERE q2.hostname=q.hostname AND q2.status='queued' AND q2.depth<=4 AND q2.next_fetch_at<=CURRENT_TIMESTAMP ORDER BY q2.depth,q2.id LIMIT 1) ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%/wiki/%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
+  const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND datetime(q.next_fetch_at)<=CURRENT_TIMESTAMP AND d.enabled=1 AND q.id=(SELECT q2.id FROM crawl_queue q2 WHERE q2.hostname=q.hostname AND q2.status='queued' AND q2.depth<=4 AND datetime(q2.next_fetch_at)<=CURRENT_TIMESTAMP ORDER BY q2.depth,q2.id LIMIT 1) ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%/wiki/%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
   let claimed = 0;
   for (const item of batch.results || []) {
