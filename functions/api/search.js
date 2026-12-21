@@ -96,50 +96,6 @@ function shoppingRelevance(item, query) {
   return score;
 }
 
-async function fetchNeweggShopping(query, page=0) {
-  const url = new URL("https://www.newegg.com/p/pl");
-  url.searchParams.set("d", query);
-  if (page > 0) url.searchParams.set("page", String(page + 1));
-  const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
-    signal: AbortSignal.timeout(9000)
-  });
-  if (!response.ok) throw new Error("Newegg product search returned " + response.status);
-  const html = await response.text();
-  const starts = [...html.matchAll(/<div\b[^>]*data-itemnumber=["'][^"']+["'][^>]*class=["']goods-container["'][^>]*>/gi)];
-  const results = [];
-  for (let index = 0; index < starts.length; index++) {
-    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
-    const href = block.match(/<a\b[^>]*class=["']goods-img["'][^>]*href=["']([^"']+)["']/i)?.[1] ||
-      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["']goods-img["']/i)?.[1];
-    const title = block.match(/<a\b[^>]*class=["']goods-title["'][^>]*title=["']([^"']+)["']/i)?.[1] ||
-      block.match(/<a\b[^>]*class=["']goods-title["'][^>]*>([\s\S]*?)<\/a>/i)?.[1];
-    const image = block.match(/<a\b[^>]*class=["']goods-img["'][\s\S]*?<img\b[^>]*src=["']([^"']+)["']/i)?.[1];
-    const priceBlock = block.match(/<div\b[^>]*class=["']goods-price-current["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
-    const symbol = priceBlock.match(/class=["']goods-price-symbol["'][^>]*>([^<]+)/i)?.[1] || "$";
-    const whole = priceBlock.match(/<strong>([^<]+)<\/strong>/i)?.[1] || "";
-    const cents = priceBlock.match(/<sup>([^<]+)<\/sup>/i)?.[1] || "00";
-    const seller = block.match(/class=["']goods-sold-by["'][\s\S]*?<strong[^>]*><span>([\s\S]*?)<\/span><\/strong>/i)?.[1] || "";
-    const rating = block.match(/aria-label=["']rated ([0-9.]+) out of 5["']/i)?.[1] || "";
-    const stock = block.match(/class=["']item-stock["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
-    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
-    if (!productUrl || !title) continue;
-    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
-    const cleanTitle = cleanText(title);
-    const price = whole ? (symbol === "$" ? "$" : symbol) + cleanText(whole) + cleanText(cents).slice(0,2) : "";
-    results.push({
-      title: cleanTitle, url: productUrl, displayUrl: "Newegg",
-      snippet: [cleanText(seller), "Newegg product listing"].filter(Boolean).join(" · "),
-      source: "Newegg", product: {
-        title: cleanTitle, image: productImage, price: price.replace(/^[^0-9]*/, ""),
-        currency: symbol === "$" ? "USD" : "", availability: cleanText(stock) || "Check merchant",
-        brand: "", merchant: cleanText(seller) || "Newegg", rating
-      }
-    });
-  }
-  return results;
-}
-
 async function fetchBHShopping(query, page=0) {
   const url = new URL("https://www.bhphotovideo.com/c/search");
   url.searchParams.set("q", query);
@@ -182,52 +138,6 @@ async function fetchBHShopping(query, page=0) {
     const rawHref = sample.match(/<a\b[^>]*data-selenium=["']miniProductPageProductNameLink["'][^>]*href=["']([^"']+)["']/i)?.[1] || sample.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-selenium=["']miniProductPageProductNameLink["']/i)?.[1] || "missing";
     const rawName = sample.match(/data-selenium=["']miniProductPageProductName["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "missing";
     throw new Error("B&H product parser got no results; href=" + rawHref.slice(0,120) + "; title=" + cleanText(rawName).slice(0,80) + "; html=" + html.length + ".");
-  }
-  return results;
-}
-
-async function fetchAdoramaShopping(query, page=0) {
-  if (page > 0) return [];
-  const url = new URL("https://www.adorama.com/l/");
-  url.searchParams.set("searchinfo", query);
-  const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9", "Referer": "https://www.adorama.com/" },
-    signal: AbortSignal.timeout(9000)
-  });
-  if (!response.ok) throw new Error("Adorama product search returned " + response.status);
-  const html = await response.text();
-  const starts = [...html.matchAll(/<div\b[^>]*data-test-id=["']item["'][^>]*>/gi)];
-  const results = [];
-  for (let index = 0; index < starts.length; index++) {
-    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
-    const titleAnchor = block.match(/<a\b[^>]*data-test-id=["']product-link,\s*product-title["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i) ||
-      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-test-id=["']product-link,\s*product-title["'][^>]*>([\s\S]*?)<\/a>/i);
-    const href = titleAnchor?.[1] || "";
-    const title = titleAnchor?.[2] || "";
-    const imageTag = block.match(/<img\b[^>]*>/i)?.[0] || "";
-    const image = imageTag.match(/(?:src|data-src|data-original)=["']([^"']+)["']/i)?.[1] || "";
-    const priceHtml = block.match(/<span\b[^>]*data-test-id=["']product-price["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
-    const stockHtml = block.match(/<p\b[^>]*data-test-id=["']product-stock["'][^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
-    const productData = block.match(/data-product=["']([^"']+)["']/i)?.[1] || "";
-    let brand = "";
-    try { brand = JSON.parse(cleanText(productData)).brand || ""; } catch {}
-    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
-    if (!productUrl || !title) continue;
-    const cleanTitle = cleanText(title);
-    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
-    const priceText = cleanText(priceHtml).replace(/\s+/g, "");
-    const price = priceText.match(/[$€£]\s*[\d,]+(?:\.\d{2})?/)?.[0] || priceText.match(/[\d,]+(?:\.\d{2})?/)?.[0] || "";
-    results.push({
-      title: cleanTitle, url: productUrl, displayUrl: "Adorama",
-      snippet: cleanText(stockHtml) || "Adorama product listing",
-      source: "Adorama",
-      product: {
-        title: cleanTitle, image: productImage, price: price.replace(/[$,]/g, ""),
-        currency: price.startsWith("€") ? "EUR" : price.startsWith("£") ? "GBP" : "USD",
-        availability: cleanText(stockHtml) || "Check merchant",
-        brand: cleanText(brand), merchant: "Adorama"
-      }
-    });
   }
   return results;
 }
@@ -797,16 +707,14 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult,adoramaResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,bhResult] = await Promise.allSettled([
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
-    Promise.resolve([]),
-    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
-    kind==="shopping"?fetchAdoramaShopping(query,page):Promise.resolve([])
+    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
     duckResult.status==="fulfilled"?duckResult.value:[],
@@ -815,16 +723,14 @@ export async function onRequestGet({ request, env }) {
     yahooResult.status==="fulfilled"?yahooResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[],
-    neweggResult.status==="fulfilled"?neweggResult.value:[],
-    bhResult.status==="fulfilled"?bhResult.value:[],
-    adoramaResult.status==="fulfilled"?adoramaResult.value:[]
+    bhResult.status==="fulfilled"?bhResult.value:[]
   ];
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? [null,null,null,null,null,null,null,"B&H Photo","Adorama"]
+        ? [null,null,null,null,null,null,"B&H Photo"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
@@ -862,16 +768,5 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  const debug = url.searchParams.get("debug") === "1" ? {
-    providers: {
-      duckduckgo: { status: duckResult.status, count: duckResult.status === "fulfilled" ? duckResult.value.length : 0, error: duckResult.status === "rejected" ? String(duckResult.reason?.message || duckResult.reason) : "" },
-      bing: { status: bingResult.status, count: bingResult.status === "fulfilled" ? bingResult.value.length : 0, error: bingResult.status === "rejected" ? String(bingResult.reason?.message || bingResult.reason) : "" },
-      brave: { status: braveResult.status, count: braveResult.status === "fulfilled" ? braveResult.value.length : 0, error: braveResult.status === "rejected" ? String(braveResult.reason?.message || braveResult.reason) : "" },
-      yahoo: { status: yahooResult.status, count: yahooResult.status === "fulfilled" ? yahooResult.value.length : 0, error: yahooResult.status === "rejected" ? String(yahooResult.reason?.message || yahooResult.reason) : "" },
-      newegg: { status: neweggResult.status, count: neweggResult.status === "fulfilled" ? neweggResult.value.length : 0, error: neweggResult.status === "rejected" ? String(neweggResult.reason?.message || neweggResult.reason) : "" },
-      bh: { status: bhResult.status, count: bhResult.status === "fulfilled" ? bhResult.value.length : 0, error: bhResult.status === "rejected" ? String(bhResult.reason?.message || bhResult.reason) : "" },
-      adorama: { status: adoramaResult.status, count: adoramaResult.status === "fulfilled" ? adoramaResult.value.length : 0, error: adoramaResult.status === "rejected" ? String(adoramaResult.reason?.message || adoramaResult.reason) : "" }
-    }
-  } : undefined;
-  return Response.json({ results, sources, notice, ...(debug ? { debug } : {}) }, { headers: { "Cache-Control": "public, max-age=60" } });
+  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
