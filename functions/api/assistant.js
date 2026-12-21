@@ -17,7 +17,21 @@ export async function onRequestPost({ request, env }) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid request body." }, 400); }
-  const message = String(body?.message || "").trim();\n  const requestedMode = String(body?.mode || "auto").toLowerCase();\n  const mode = ["auto","fast","think","intelligent","creative","precise"].includes(requestedMode) ? requestedMode : "auto";\n  const modeGuidance = {\n    auto: "RESPONSE MODE: AUTO. Adapt to the request. Give a quick direct answer for simple questions; use careful, structured analysis for complex, technical, or multi-part tasks; be creative only when the task calls for it.",\n    fast: "RESPONSE MODE: FAST. Prioritize speed and a concise, useful answer. Lead with the result, avoid unnecessary background, and expand only when needed for correctness or safety.",\n    think: "RESPONSE MODE: THINKING. Take extra care with multi-step reasoning, check assumptions and edge cases before answering, and provide a clear conclusion with a brief explanation. Do not reveal private chain-of-thought; summarize only the useful reasoning.",\n    intelligent: "RESPONSE MODE: INTELLIGENT. Aim for the strongest well-rounded answer. Analyze the request carefully, connect relevant details, consider alternatives and tradeoffs, and organize complex answers clearly without padding.",\n    creative: "RESPONSE MODE: CREATIVE. Explore original ideas, useful alternatives, and engaging approaches while keeping factual claims accurate and clearly distinguished from invention.",\n    precise: "RESPONSE MODE: PRECISE. Be exact, direct, and evidence-conscious. Separate known facts from uncertainty, avoid speculation, and use specific steps or definitions where helpful."\n  };\n  const guidedMessage = modeGuidance[mode] + "\\n\\nMember request:\\n" + message;
+  const message = String(body?.message || "").trim();
+  const requestedMode = String(body?.mode || "auto").toLowerCase();
+  const mode = ["auto","fast","think","intelligent","creative","precise"].includes(requestedMode) ? requestedMode : "auto";
+  const modeGuidance = {
+    auto: "RESPONSE MODE: AUTO. Adapt to the request. Give a quick direct answer for simple questions; use careful, structured analysis for complex, technical, or multi-part tasks; be creative only when the task calls for it.",
+    fast: "RESPONSE MODE: FAST. Prioritize speed and a concise, useful answer. Lead with the result, avoid unnecessary background, and expand only when needed for correctness or safety.",
+    think: "RESPONSE MODE: THINKING. Take extra care with multi-step reasoning, check assumptions and edge cases before answering, and provide a clear conclusion with a brief explanation. Do not reveal private chain-of-thought; summarize only the useful reasoning.",
+    intelligent: "RESPONSE MODE: INTELLIGENT. Aim for the strongest well-rounded answer. Analyze the request carefully, connect relevant details, consider alternatives and tradeoffs, and organize complex answers clearly without padding.",
+    creative: "RESPONSE MODE: CREATIVE. Explore original ideas, useful alternatives, and engaging approaches while keeping factual claims accurate and clearly distinguished from invention.",
+    precise: "RESPONSE MODE: PRECISE. Be exact, direct, and evidence-conscious. Separate known facts from uncertainty, avoid speculation, and use specific steps or definitions where helpful."
+  };
+  const guidedMessage = modeGuidance[mode] + "\
+\
+Member request:\
+" + message;
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 4,000 characters." }, 413);
   const screenShareActive = body?.screenShareActive === true;
