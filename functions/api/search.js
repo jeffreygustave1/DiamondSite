@@ -208,19 +208,22 @@ async function fetchBingImages(query) {
   });
   if (!response.ok) throw new Error("Bing Images returned " + response.status);
   const html = await response.text();
-  const matches = [...html.matchAll(/"murl":"([^"]+)"/g)];
+  const matches = [...html.matchAll(/\bm="([^"]+)"/g)];
   const results = [];
   const seen = new Set();
   for (const match of matches) {
-    let imageUrl = "";
-    try { imageUrl = JSON.parse('"'+match[1]+'"'); } catch { continue; }
-    const thumbnail = safeHttpUrl(imageUrl);
+    let data;
+    try {
+      const decoded = match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+      data = JSON.parse(decoded);
+    } catch { continue; }
+    const thumbnail = safeHttpUrl(data.murl || data.turl);
     if (!thumbnail || seen.has(thumbnail)) continue;
     seen.add(thumbnail);
     results.push({
-      title: "Image result",
+      title: cleanText(data.t || "Image result"),
       thumbnail,
-      pageUrl: "https://www.bing.com/images/search?q=" + encodeURIComponent(query),
+      pageUrl: safeHttpUrl(data.purl) || url.href,
       source: "Bing Images"
     });
     if (results.length >= MAX_RESULTS) break;
