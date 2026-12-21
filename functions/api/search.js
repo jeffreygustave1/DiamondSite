@@ -167,11 +167,42 @@ async function fetchBHShopping(query, page=0) {
 }
 
 async function fetchYahooSearch(query,kind,page=0) {
-  const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
-  const response=await fetch(endpoint+encodeURIComponent(query)+"&b="+String(page*30+1),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
-  if(!response.ok)throw new Error("Yahoo Search returned "+response.status);
-  const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
-  return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:new URL(url).hostname,snippet:xmlValue(block,"description"),source:kind==="news"?"Yahoo News":"Yahoo Search"}}).filter(Boolean);
+  if (kind === "news") {
+    const url = new URL("https://news.search.yahoo.com/search");
+    url.searchParams.set("p", query);
+    url.searchParams.set("b", String(page * 10 + 1));
+    url.searchParams.set("pz", "10");
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9"
+      },
+      signal: AbortSignal.timeout(7500)
+    });
+    if (!response.ok) throw new Error("Yahoo News returned " + response.status);
+    const html = await response.text();
+    const blocks = [...html.matchAll(/<div\b[^>]*class=["'][^"']*\bNewsArticle\b[^"']*["'][^>]*>([\s\S]*?)(?=<div\b[^>]*class=["'][^"']*\bNewsArticle\b|<\/ol>)/gi)];
+    const results = [];
+    for (const match of blocks) {
+      const block = match[1];
+      const titleMatch = block.match(/<h4\b[^>]*class=["'][^"']*\bs-title\b[^"']*["'][^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+      const url = safeHttpUrl(titleMatch?.[1] || "");
+      const title = cleanText(titleMatch?.[2] || "");
+      if (!url || !title) continue;
+      const snippet = block.match(/<p\b[^>]*class=["'][^"']*\bs-desc\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
+      const age = block.match(/<span\b[^>]*class=["'][^"']*\bs-time\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
+      const publisher = block.match(/<span\b[^>]*class=["'][^"']*\bs-source\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
+      results.push({
+        title, url, displayUrl: new URL(url).hostname,
+        snippet: cleanText(snippet), source: "Yahoo News",
+        publisher: cleanText(publisher), publishedAt: cleanText(age)
+      });
+      if (results.length >= MAX_RESULTS) break;
+    }
+    return results;
+  }
+  return [];
 }
 async function fetchYouTubeVideos(query){
   const url=new URL("https://www.youtube.com/results");url.searchParams.set("search_query",query);
@@ -1007,7 +1038,7 @@ export async function onRequestGet({ request, env }) {
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
-    kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
+    kind==="news"?fetchYahooSearch(providerQuery,kind,page):Promise.resolve([]),
     kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
