@@ -201,7 +201,7 @@ async function fetchBHShopping(query, page=0) {
   if (page > 0) url.searchParams.set("page", String(page + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
-    signal: AbortSignal.timeout(9000)
+    signal: AbortSignal.timeout(16000)
   });
   if (!response.ok) throw new Error("B&H product search returned " + response.status);
   const html = await response.text();
@@ -813,7 +813,7 @@ async function productSourceShopping(query, apiKey) {
     if (!notification) body.id = ++requestId;
     const response = await fetch(endpoint, {
       method: "POST", headers, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(11000)
+      signal: AbortSignal.timeout(16000)
     });
     if (method === "initialize") sessionId = response.headers.get("Mcp-Session-Id") || sessionId;
     const text = await response.text();
@@ -835,9 +835,8 @@ async function productSourceShopping(query, apiKey) {
     clientInfo: { name: "DiamondSite", version: "1.0.0" }
   });
   await rpc("notifications/initialized", {}, true);
-  const listed = await rpc("tools/list", {});
-  const tools = listed?.tools || listed?.result?.tools || [];
-  if (!tools.some(tool => tool.name === "search_products")) throw new Error("ProductSource search_products tool is unavailable.");
+  // ProductSource documents search_products as an available tool on all plans.
+  // Call it directly after initialization to avoid a redundant network round trip.
   const brandMatch = String(query).match(/\b(Apple|Sony|Bose|Sennheiser|Samsung|JBL|Beats|Microsoft|Logitech|Anker|Shokz|Technics|Nintendo|Canon|Nikon|Dell|HP|Lenovo|ASUS|Acer|LG|Google)\b/i);
   const searchArguments = { query: String(query).slice(0, 160), limit: 5 };
   if (brandMatch) searchArguments.brand = brandMatch[1];
