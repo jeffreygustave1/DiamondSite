@@ -634,10 +634,13 @@ async function fetchBingImages(query, page=0, filters={}) {
   const url = new URL("https://www.bing.com/images/search");
   url.searchParams.set("q", query);
   url.searchParams.set("form", "HDRSC3");
+  url.searchParams.set("adlt", filters.safeSearch || "moderate");
   const filterParts = [];
   if (filters.size && filters.size !== "any") filterParts.push("imagesize-" + filters.size);
   if (filters.orientation && filters.orientation !== "any") filterParts.push("aspect-" + filters.orientation);
   if (filters.type && filters.type !== "any") filterParts.push("photo-" + filters.type);
+  const colorCodes = { red:"RED", orange:"ORG", yellow:"YLW", green:"GRN", teal:"TEAL", blue:"BLU", purple:"PUR", pink:"PNK", brown:"BRN", black:"BLK", gray:"GRY", white:"WHT" };
+  if (colorCodes[filters.color]) filterParts.push("color2-FGcls_" + colorCodes[filters.color]);
   if (filterParts.length) url.searchParams.set("qft", "+" + filterParts.map(value => "filterui:" + value).join("+"));
   if (page > 0) url.searchParams.set("first", String(page * 35 + 1));
   const response = await fetch(url, {
@@ -662,7 +665,9 @@ async function fetchBingImages(query, page=0, filters={}) {
       title: cleanText(data.t || "Image result"),
       thumbnail,
       pageUrl: safeHttpUrl(data.purl) || url.href,
-      source: "Bing Images"
+      source: "Bing Images",
+      width: Number(data.w) || null,
+      height: Number(data.h) || null
     });
     if (results.length >= MAX_RESULTS) break;
   }
@@ -906,7 +911,7 @@ export async function onRequestGet({ request, env }) {
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
   const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
-  const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any" };
+  const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any", color: url.searchParams.get("color") || "any", safeSearch: url.searchParams.get("safeSearch") || "moderate" };
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
