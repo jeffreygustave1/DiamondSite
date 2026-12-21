@@ -87,6 +87,24 @@ function cleanText(value = "") {
     .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+function normalizePublishedAt(value) {
+  const raw = cleanText(value || "");
+  if (!raw) return null;
+  const absolute = Date.parse(raw);
+  if (Number.isFinite(absolute)) return new Date(absolute).toISOString();
+  const relative = raw.match(/^(\d+)\s*(minute|hour|day|week)s?\s+ago$/i);
+  if (relative) {
+    const amount = Number(relative[1]);
+    const units = { minute: 60000, hour: 3600000, day: 86400000, week: 604800000 };
+    if (Number.isFinite(amount) && amount >= 0 && amount <= 100000) {
+      return new Date(Date.now() - amount * units[relative[2].toLowerCase()]).toISOString();
+    }
+  }
+  if (/^(just now|moments ago)$/i.test(raw)) return new Date().toISOString();
+  if (/^yesterday$/i.test(raw)) return new Date(Date.now() - 86400000).toISOString();
+  return null;
+}
+
 function rankAndDedupeImages(items, query) {
   const rawTerms = (String(query || "").toLowerCase().match(/[a-z0-9]{2,}/g) || []);
   const stopWords = new Set(["a","an","and","are","as","at","be","by","for","from","how","in","is","it","of","on","or","the","to","what","when","where","with"]);
@@ -289,7 +307,7 @@ async function fetchYahooSearch(query,kind,page=0) {
       results.push({
         title, url, displayUrl: new URL(url).hostname,
         snippet: cleanText(snippet), source: "Yahoo News",
-        publisher: cleanText(publisher), publishedAt: cleanText(age)
+        publisher: cleanText(publisher), publishedAt: normalizePublishedAt(age)
       });
       if (results.length >= MAX_RESULTS) break;
     }
@@ -442,7 +460,8 @@ async function fetchBing(query, kind, page=0) {
       url,
       displayUrl: new URL(url).hostname,
       snippet: xmlValue(item, "description"),
-      source: kind === "news" ? "Bing News" : kind === "videos" ? "Bing Video Search" : "Bing"
+      source: kind === "news" ? "Bing News" : kind === "videos" ? "Bing Video Search" : "Bing",
+      publishedAt: kind === "news" ? normalizePublishedAt(xmlValue(item, "pubDate")) : null
     };
   }).filter(Boolean);
   // Bing's dedicated video RSS endpoint is inconsistent. Fall back to public
@@ -1384,6 +1403,18 @@ export async function onRequestGet({ request, env }) {
   // Keep a few strong pages from each publisher near the top instead of
   // allowing one indexed domain to crowd out discovery.
   results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
+  // News providers expose mixed absolute and relative publication dates.
+  // Normalize only explicit provider dates and put the newest verified items first.
+  if (kind === "news") {
+    results = results.map((item, index) => ({
+      ...item,
+      publishedAt: normalizePublishedAt(item.publishedAt),
+      _freshnessOrder: index
+    })).sort((a, b) =>
+      (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0) ||
+      a._freshnessOrder - b._freshnessOrder
+    ).map(({ _freshnessOrder, ...item }) => item);
+  }
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
