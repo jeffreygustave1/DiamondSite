@@ -189,6 +189,12 @@ try {
   assert.equal(await page.locator('#browserBack').isVisible(), false, 'Fresh-tab mode intentionally hides the browser toolbar');
   report.checks.push({ name: 'browser back returns to the clean new-tab homepage', status: 'passed' });
 
+  // Re-enter search mode from the clean homepage before testing the address bar,
+  // which is intentionally hidden while the new-tab screen is active.
+  await page.locator('#query').fill('restore browser toolbar for address tests');
+  await page.locator('#query').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'), { timeout: 60000 });
+
   await page.locator('#browserAddress').fill('https://example.com');
   await page.locator('#browserAddress').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
