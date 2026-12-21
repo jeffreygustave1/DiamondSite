@@ -169,14 +169,26 @@ try {
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   report.checks.push({ name: 'browser address bar opens explicit websites in-site', status: 'passed' });
 
+  await page.locator('#browserAddress').fill('address bar plain text query');
+  await page.locator('#browserAddress').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'address bar plain text query', { timeout: 60000 });
+  report.checks.push({ name: 'plain text in browser address bar runs DiamondSite Web search', status: 'passed' });
+  await page.locator('#browserBack').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  await page.locator('#browserForward').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
+  report.checks.push({ name: 'browser history restores website and address-bar search entries', status: 'passed' });
+
   await page.locator('#browserNewTab').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
   await page.locator('#query').fill('second independent tab query');
   await page.locator('#query').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query', { timeout: 60000 });
-  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'example.com' }).click();
-  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'address bar plain text query - Search' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
   await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'second independent tab query - Search' }).click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
