@@ -424,24 +424,37 @@ export async function onRequestGet({ request, env }) {
       const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
       geoUrl.searchParams.set("q", query);
       geoUrl.searchParams.set("format", "jsonv2");
-      geoUrl.searchParams.set("limit", "20");
+      geoUrl.searchParams.set("limit", "40");
+      geoUrl.searchParams.set("dedupe", "1");
       geoUrl.searchParams.set("addressdetails", "1");
       const response = await fetch(geoUrl, {
-        headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
+        headers: { "Accept": "application/json", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
         signal: AbortSignal.timeout(6500)
       });
       if (!response.ok) throw new Error("Map search returned " + response.status);
       const places = await response.json();
-      const results = (places || []).map(place => ({
-        title: cleanText(place.name || place.display_name?.split(",")[0] || "Place"),
-        url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(place.lat) + "&mlon=" + encodeURIComponent(place.lon) + "#map=16/" + encodeURIComponent(place.lat) + "/" + encodeURIComponent(place.lon),
-        displayUrl: "OpenStreetMap",
-        snippet: cleanText(place.display_name || ""),
-        lat: Number(place.lat),
-        lon: Number(place.lon),
-        source: "OpenStreetMap"
-      })).filter(place => Number.isFinite(place.lat) && Number.isFinite(place.lon));
-      return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], notice: results.length + " map locations · OpenStreetMap" }, { headers: { "Cache-Control": "public, max-age=300" } });
+      const seenPlaces = new Set();
+      const results = (places || []).map(place => {
+        const lat = Number(place.lat), lon = Number(place.lon);
+        const key = place.place_id || (place.osm_type + ":" + place.osm_id);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || seenPlaces.has(key)) return null;
+        seenPlaces.add(key);
+        const address = place.address || {};
+        const category = cleanText(place.type || place.category || "Location").replace(/_/g," ");
+        const detail = [address.road, address.neighbourhood || address.suburb, address.city || address.town || address.village, address.state].filter(Boolean).join(", ");
+        return {
+          title: cleanText(place.name || place.display_name?.split(",")[0] || "Place"),
+          url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(lat) + "&mlon=" + encodeURIComponent(lon) + "#map=16/" + encodeURIComponent(lat) + "/" + encodeURIComponent(lon),
+          displayUrl: "OpenStreetMap",
+          snippet: cleanText(place.display_name || ""),
+          address: cleanText(detail),
+          category,
+          lat, lon,
+          importance: Number(place.importance) || 0,
+          source: "OpenStreetMap"
+        };
+      }).filter(Boolean).sort((a,b) => b.importance - a.importance);
+      return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore:false, notice: results.length + " map locations · OpenStreetMap · Up to 40 matches per search" }, { headers: { "Cache-Control": "public, max-age=300" } });
     } catch (error) {
       return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age=60" } });
     }
