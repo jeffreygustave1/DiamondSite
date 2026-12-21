@@ -88,7 +88,42 @@ function extract(html, pageUrl) {
   }
   candidates.sort((a,b)=>b.score-a.score || a.link.localeCompare(b.link));
   const links = candidates.slice(0,40).map(item=>item.link);
-  return {title,description,canonicalUrl,bodyText,links,noindex,nofollow};
+  const metaValue = (key) => {
+    const patterns = [
+      new RegExp("<meta\\s+[^>]*(?:property|name|itemprop)=['\"]" + key + "['\"][^>]*content=['\"]([^'\"]+)['\"][^>]*>", "i"),
+      new RegExp("<meta\\s+[^>]*content=['\"]([^'\"]+)['\"][^>]*(?:property|name|itemprop)=['\"]" + key + "['\"][^>]*>", "i")
+    ];
+    for (const pattern of patterns) { const value = html.match(pattern)?.[1]; if (value) return decode(value).trim(); }
+    return "";
+  };
+  const assetCandidates = [];
+  const addAsset = (raw,alt="") => {
+    if (!raw || assetCandidates.length >= 10) return;
+    try {
+      const u = new URL(decode(raw),pageUrl);
+      if (!["http:","https:"].includes(u.protocol) || u.username || u.password || u.href.length > 2048) return;
+      if (/\.(?:svg|ico)(?:$|[?#])/i.test(u.href)) return;
+      if (!assetCandidates.some(item=>item.url===u.href)) assetCandidates.push({url:u.href,title:decode(alt).replace(/\s+/g," ").trim().slice(0,180)});
+    } catch {}
+  };
+  addAsset(metaValue("og:image"),metaValue("og:image:alt"));
+  addAsset(metaValue("twitter:image"),metaValue("twitter:image:alt"));
+  const imageSource = html.match(/<link\s+[^>]*rel=['"]image_src['"][^>]*href=['"]([^'"]+)['"][^>]*>/i)?.[1]
+    || html.match(/<link\s+[^>]*href=['"]([^'"]+)['"][^>]*rel=['"]image_src['"][^>]*>/i)?.[1];
+  addAsset(imageSource,title);
+  const imageTags = html.match(/<img\b[^>]*>/gi) || [];
+  for (const tag of imageTags) {
+    const raw = tag.match(/\b(?:src|data-src)=['"]([^'"]+)['"]/i)?.[1];
+    const alt = tag.match(/\balt=['"]([^'"]*)['"]/i)?.[1] || title;
+    addAsset(raw,alt);
+    if (assetCandidates.length >= 10) break;
+  }
+  const articleType = (metaValue("og:type") + " " + metaValue("article:section") + " " + (html.match(/"@type"\s*:\s*"(NewsArticle|Article|BlogPosting)"/i)?.[1] || "")).toLowerCase();
+  const article = /article|news|blogposting/.test(articleType);
+  const dateRaw = metaValue("article:published_time") || metaValue("datepublished") || metaValue("date");
+  let publishedAt = null;
+  if (dateRaw && Number.isFinite(Date.parse(dateRaw))) publishedAt = new Date(dateRaw).toISOString();
+  return {title,description,canonicalUrl,bodyText,links,noindex,nofollow,assets:assetCandidates,article,publishedAt};
 }
 function allows(robots,url) {
   let applies = false;
@@ -161,6 +196,17 @@ async function crawl(env,item) {
   const hash = await digest(doc.title+"\n"+doc.description+"\n"+doc.bodyText);
   await env.DB.prepare("INSERT INTO search_pages(url,canonical_url,hostname,title,description,body_text,http_status,content_hash,fetched_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(canonical_url) DO UPDATE SET url=excluded.url,hostname=excluded.hostname,title=excluded.title,description=excluded.description,body_text=excluded.body_text,http_status=excluded.http_status,content_hash=excluded.content_hash,fetched_at=excluded.fetched_at")
     .bind(finalUrl,doc.canonicalUrl,hostname,doc.title,doc.description,doc.bodyText,response.status,hash,new Date().toISOString()).run();
+  await env.DB.prepare("DELETE FROM search_assets WHERE page_url=?").bind(doc.canonicalUrl).run();
+  for (const asset of doc.assets) {
+    await env.DB.prepare("INSERT OR IGNORE INTO search_assets(image_url,page_url,hostname,title,description,fetched_at) VALUES(?,?,?,?,?,?)")
+      .bind(asset.url,doc.canonicalUrl,hostname,asset.title || doc.title,doc.description,new Date().toISOString()).run();
+  }
+  if (doc.article) {
+    await env.DB.prepare("INSERT INTO search_news(page_url,hostname,title,description,published_at,fetched_at) VALUES(?,?,?,?,?,?) ON CONFLICT(page_url) DO UPDATE SET hostname=excluded.hostname,title=excluded.title,description=excluded.description,published_at=excluded.published_at,fetched_at=excluded.fetched_at")
+      .bind(doc.canonicalUrl,hostname,doc.title,doc.description,doc.publishedAt,new Date().toISOString()).run();
+  } else {
+    await env.DB.prepare("DELETE FROM search_news WHERE page_url=?").bind(doc.canonicalUrl).run();
+  }
   // Follow links only when their destination host has been explicitly approved.
   // This allows a reviewed multi-domain frontier without silently expanding the crawl.
   if (!doc.nofollow) for (const link of doc.links.slice(0,40)) {
