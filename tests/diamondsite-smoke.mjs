@@ -53,14 +53,50 @@ try {
         }
       }
     }
+    if (item.kind === 'shopping') {
+      for (const result of data.results.filter(entry => entry.product)) {
+        assert(/^https:\/\//i.test(result.url), 'Product listing must use HTTPS');
+        assert(typeof result.product.currency === 'string' && result.product.currency.length === 3, 'Structured product is missing ISO currency');
+        if (result.product.price !== null && result.product.price !== undefined && result.product.price !== '') {
+          const numericPrice = Number(String(result.product.price).replace(/[^0-9.]/g, ''));
+          assert(Number.isFinite(numericPrice) && numericPrice > 0, 'Structured product price must be a positive numeric amount');
+        }
+      }
+    }
     report.checks.push({
       name: `${item.kind} search API`,
       status: count > 0 ? 'passed' : 'responded-empty',
       count,
-      ...(item.kind === 'shopping' ? { structuredProducts, discoveryLinks, notice: data.notice } : {}),
+      ...(item.kind === 'shopping' ? {
+        structuredProducts,
+        discoveryLinks,
+        merchantCount: new Set(data.results.filter(entry => entry.product?.merchant).map(entry => entry.product.merchant)).size,
+        currencies: [...new Set(data.results.filter(entry => entry.product?.currency).map(entry => entry.product.currency))],
+        notice: data.notice
+      } : {}),
       sources,
       errors: Array.isArray(data.errors) ? data.errors : []
     });
+  }
+
+  // Exercise provider pagination and make sure later pages remain valid, deduplicated result sets.
+  for (const item of [
+    { kind: 'web', q: 'artificial intelligence research' },
+    { kind: 'images', q: 'moon landscape' },
+    { kind: 'videos', q: 'artificial intelligence explainers' },
+    { kind: 'news', q: 'artificial intelligence news' }
+  ]) {
+    const url = new URL('/api/search', base);
+    url.searchParams.set('q', item.q);
+    url.searchParams.set('kind', item.kind);
+    url.searchParams.set('page', '1');
+    const response = await page.request.get(url.toString(), { timeout: 60000 });
+    assert(response.ok(), item.kind + ' page 2 API returned HTTP ' + response.status());
+    const data = await response.json();
+    assert(Array.isArray(data.results), item.kind + ' page 2 did not return a results array');
+    const urls = data.results.map(result => result.url).filter(Boolean);
+    assert.equal(new Set(urls).size, urls.length, item.kind + ' page 2 contains duplicate URLs');
+    report.checks.push({ name: item.kind + ' pagination API', status: 'passed', count: data.results.length, hasMore: Boolean(data.hasMore), sources: data.sources || [] });
   }
 
   // Verify the public reader returns usable article text and metadata.
