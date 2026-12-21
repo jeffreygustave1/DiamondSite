@@ -963,8 +963,8 @@ export async function onRequestGet({ request, env }) {
             const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
             // Never surface paid-ad click trackers as if they were merchant product pages.
             if (host === "duckduckgo.com" || host.endsWith(".duckduckgo.com")) return false;
-            if (host === "bing.com" && /\\/aclick/i.test(parsed.pathname)) return false;
-            if (host === "search.yahoo.com" && /\\/RU=/i.test(parsed.pathname)) return false;
+            if (host === "bing.com" && /\/aclick/i.test(parsed.pathname)) return false;
+            if (host === "search.yahoo.com" && /\/RU=/i.test(parsed.pathname)) return false;
             return true;
           } catch { return false; }
         });
