@@ -28,10 +28,7 @@ export async function onRequestPost({ request, env }) {
     creative: "RESPONSE MODE: CREATIVE. Explore original ideas, useful alternatives, and engaging approaches while keeping factual claims accurate and clearly distinguished from invention.",
     precise: "RESPONSE MODE: PRECISE. Be exact, direct, and evidence-conscious. Separate known facts from uncertainty, avoid speculation, and use specific steps or definitions where helpful."
   };
-  const guidedMessage = modeGuidance[mode] + "\\n\\nMember request:\\n" + message;
-\
-Member request:\
-" + message;
+  const guidedMessage = modeGuidance[mode] + "\n\nMember request:\n" + message;
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 4,000 characters." }, 413);
   const screenShareActive = body?.screenShareActive === true;
