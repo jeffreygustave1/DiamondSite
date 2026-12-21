@@ -201,7 +201,7 @@ async function fetchYahooSearch(query,kind,page=0) {
       if (results.length >= MAX_RESULTS) break;
     }
     if (!results.length) {
-      const pageTitle = cleanText(html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "unknown page").slice(0, 90);
+      const pageTitle = cleanText(html.split("<title")[1]?.split("</title>")[0]?.replace(/^.*?>/, "") || "unknown page").slice(0, 90);
       throw new Error("Yahoo News returned no parseable article cards (" + html.length + " bytes; " + pageTitle + ").");
     }
     return results;
@@ -226,8 +226,8 @@ async function fetchGoogleNews(query){
   return blocks.slice(0,MAX_RESULTS).map(block=>{
     const url=safeHttpUrl(xmlValue(block,"link"));
     if(!url)return null;
-    const sourceMatch=block.match(/<source\\b([^>]*)>([\\s\\S]*?)<\\/source>/i);
-    const sourceUrl=safeHttpUrl(sourceMatch?.[1]?.match(/\\burl=["']([^"']+)["']/i)?.[1]||"");
+    const sourceMatch=block.match(/<source\b([^>]*)>([\s\S]*?)<\/source>/i);
+    const sourceUrl=safeHttpUrl(sourceMatch?.[1]?.match(/\burl=["']([^"']+)["']/i)?.[1]||"");
     const publisher=cleanText(sourceMatch?.[2]||"");
     return {
       title:xmlValue(block,"title")||new URL(url).hostname,
