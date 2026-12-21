@@ -191,7 +191,7 @@ async function fetchAdoramaShopping(query, page=0) {
   const url = new URL("https://www.adorama.com/l/");
   url.searchParams.set("searchinfo", query);
   const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9", "Referer": "https://www.adorama.com/" },
     signal: AbortSignal.timeout(9000)
   });
   if (!response.ok) throw new Error("Adorama product search returned " + response.status);
