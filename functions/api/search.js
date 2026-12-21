@@ -422,7 +422,7 @@ export async function onRequestGet({ request, env }) {
   if (kind === "maps") {
     try {
       const categoryRules = [
-        { pattern: /\b(coffee shops?|cafes?|coffeehouses?)\b/i, label: "Coffee shop", searchTerm: "cafe", filters: ['["amenity"="cafe"]', '["shop"="coffee"]'] },
+        { pattern: /\b(coffee shops?|cafes?|coffeehouses?)\b/i, label: "Coffee shop", searchTerm: "coffee", filters: ['["amenity"="cafe"]', '["shop"="coffee"]'] },
         { pattern: /\b(restaurants?|dining)\b/i, label: "Restaurant", searchTerm: "restaurant", filters: ['["amenity"="restaurant"]'] },
         { pattern: /\b(bars?|pubs?)\b/i, label: "Bar", searchTerm: "bar", filters: ['["amenity"="bar"]', '["amenity"="pub"]'] },
         { pattern: /\b(hotels?|motels?|lodging)\b/i, label: "Hotel", searchTerm: "hotel", filters: ['["tourism"="hotel"]', '["tourism"="motel"]'] },
