@@ -284,7 +284,14 @@ async function fetchBing(query, kind, page=0) {
   const xml = await response.text();
   const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
   const parsed = items.slice(0, MAX_RESULTS).map(item => {
-    const rawUrl = xmlValue(item, "link");
+    let rawUrl = xmlValue(item, "link");
+    if (kind === "news" && rawUrl) {
+      try {
+        const clickUrl = new URL(rawUrl);
+        const publisherUrl = clickUrl.searchParams.get("url") || clickUrl.searchParams.get("u");
+        if (publisherUrl) rawUrl = publisherUrl;
+      } catch {}
+    }
     const url = safeHttpUrl(rawUrl);
     if (!url) return null;
     return {
@@ -1062,5 +1069,16 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
+  const providerDiagnostics = kind === "news" ? [
+    ["DuckDuckGo News", duckResult],
+    ["Bing News", bingResult],
+    ["Brave News", braveResult],
+    ["Yahoo News", yahooResult],
+    ["Google News", googleNewsResult]
+  ].map(([name, outcome]) => ({
+    name, status: outcome.status,
+    count: outcome.status === "fulfilled" ? outcome.value.length : 0,
+    error: outcome.status === "rejected" ? String(outcome.reason?.message || "request failed").slice(0, 120) : null
+  })) : undefined;
+  return Response.json({ results, sources, notice, providerDiagnostics }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
