@@ -57,6 +57,8 @@ try {
 
   // Exercise the actual search form and category-tab event handlers without opening external sites.
   await page.locator('#query').fill('artificial intelligence research');
+  await page.locator('#query').press('Enter');
+  await page.locator('.tab[data-kind="web"]').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('.tab[data-kind="web"]').click();
   await page.waitForFunction(() => {
     const status = document.querySelector('#status')?.textContent || '';
