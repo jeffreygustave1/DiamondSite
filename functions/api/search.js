@@ -151,10 +151,11 @@ async function fetchLocalNews(env,query) {
   try {
     const found=await env.DB.prepare(
       "SELECT n.title,n.page_url,n.hostname,n.published_at," +
-      "snippet(search_news_fts,1,'','',' … ',22) AS excerpt " +
-      "FROM search_news_fts JOIN search_news n ON n.id=search_news_fts.rowid " +
-      "WHERE search_news_fts MATCH ? " +
-      "ORDER BY bm25(search_news_fts,8.0,3.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ?"
+      "snippet(search_pages_fts,2,'','',' … ',22) AS excerpt " +
+      "FROM search_pages_fts JOIN search_pages p ON p.id=search_pages_fts.rowid " +
+      "JOIN search_news n ON n.page_url=p.canonical_url " +
+      "WHERE search_pages_fts MATCH ? " +
+      "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ?"
     ).bind(matchQuery,MAX_RESULTS).all();
     return (found.results||[]).map(item=>({
       title:cleanText(item.title)||item.hostname,
