@@ -23,6 +23,31 @@ function cleanText(value = "") {
   return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 }
 
+function rankAndDedupeImages(items, query) {
+  const terms = (String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((term, index, all) => all.indexOf(term) === index);
+  const score = item => {
+    const title = cleanText(item?.title || "").toLowerCase();
+    const context = title + " " + cleanText(item?.snippet || "").toLowerCase();
+    const hits = terms.filter(term => context.includes(term)).length;
+    return hits * 3 + (terms.length > 1 && terms.every(term => title.includes(term)) ? 4 : 0);
+  };
+  const sorted = [...(items || [])].sort((a, b) => score(b) - score(a));
+  const seenThumbnails = new Set(), seenPages = new Set(), seenTitles = new Set();
+  const unique = sorted.filter(item => {
+    if (!item?.thumbnail) return false;
+    const thumbnail = String(item.thumbnail);
+    const page = String(item.pageUrl || item.url || "");
+    const title = cleanText(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (seenThumbnails.has(thumbnail) || (page && seenPages.has(page)) || (title.length >= 18 && seenTitles.has(title))) return false;
+    seenThumbnails.add(thumbnail);
+    if (page) seenPages.add(page);
+    if (title.length >= 18) seenTitles.add(title);
+    return true;
+  });
+  const strongMatches = unique.filter(item => score(item) >= (terms.length > 1 ? 6 : 3));
+  return (strongMatches.length >= 6 ? strongMatches : unique).slice(0, MAX_RESULTS);
+}
+
 function safeHttpUrl(value) {
   try {
     const url = new URL(value);
@@ -542,8 +567,7 @@ export async function onRequestGet({ request, env }) {
         ...(nasaResult.status === "fulfilled" ? nasaResult.value : []),
         ...(bingResult.status === "fulfilled" ? bingResult.value : [])
       ];
-      const seen = new Set();
-      const results = candidates.filter(item => item?.thumbnail && !seen.has(item.thumbnail) && seen.add(item.thumbnail));
+      const results = rankAndDedupeImages(candidates, query);
       if (nasaResult.status === "fulfilled" && nasaResult.value.length) sources.push("NASA Images");
       if (bingResult.status === "fulfilled" && bingResult.value.length) sources.push("Bing Images");
       return Response.json({results,sources,hasMore:results.length>0,notice:results.length+" additional image results · "+(sources.join(" + ")||"No more paged image results available")},{headers:{"Cache-Control":"public, max-age=120"}});
@@ -580,7 +604,7 @@ export async function onRequestGet({ request, env }) {
         }
       }
     }
-    results = results.slice(0,MAX_RESULTS);
+    results = rankAndDedupeImages(results, query);
     return Response.json({results,sources,notice:results.length+" image results · "+(sources.join(" + ")||"No image matches in DiamondSite's index yet")},{headers:{"Cache-Control":"public, max-age=120"}});
   }
 
