@@ -46,6 +46,15 @@ try {
     });
   }
 
+  // Verify the public reader returns usable article text and metadata.
+  const readUrl = new URL('/api/read', base);
+  readUrl.searchParams.set('url', 'https://www.nasa.gov/');
+  const readResponse = await page.request.get(readUrl.toString(), { timeout: 60000 });
+  assert(readResponse.ok(), `Reader API returned HTTP ${readResponse.status()}`);
+  const readData = await readResponse.json();
+  assert(typeof readData.text === 'string' && readData.text.length > 100, 'Reader returned no meaningful page text');
+  report.checks.push({ name: 'public page reader', status: 'passed', title: readData.title, textLength: readData.text.length, hasDescription: Boolean(readData.description) });
+
   // Exercise the actual search form and category-tab event handlers without opening external sites.
   await page.locator('#query').fill('artificial intelligence research');
   await page.locator('.tab[data-kind="web"]').click();
@@ -58,6 +67,11 @@ try {
   await page.locator('.tab[data-kind="news"]').click();
   assert.equal(await page.locator('.tab[data-kind="news"]').getAttribute('aria-pressed'), 'true');
   report.checks.push({ name: 'category tab selection', status: 'passed' });
+
+  await page.locator('#aiLaunch').click();
+  await page.locator('#aiPanel').waitFor({ state: 'visible' });
+  await page.locator('#aiPrompt').waitFor({ state: 'visible' });
+  report.checks.push({ name: 'DIAMOND assistant panel and composer', status: 'passed' });
 
   if (consoleErrors.length) report.errors.push(...consoleErrors.map(message => `Browser page error: ${message}`));
   assert.equal(consoleErrors.length, 0, 'Browser JavaScript errors were reported');
