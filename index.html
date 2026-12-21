@@ -682,6 +682,20 @@
     browserAddress.addEventListener('keydown',event=>{if(event.key==='Enter')submitBrowserAddress()});
     document.getElementById('browserOpenOriginal').addEventListener('click',()=>{if(currentBrowserUrl)openInDiamondBrowser(currentBrowserUrl,'Website',false)});
     document.getElementById('browserReload').addEventListener('click',()=>{if(currentBrowserUrl)browserFrame.src=currentBrowserUrl});
+    // Treat Ctrl/Cmd+Shift+R as a reload of the selected DiamondSite browser tab,
+    // not a hard refresh of the entire DiamondSite shell and every embedded page.
+    document.addEventListener('keydown',event=>{
+      if(!(event.ctrlKey||event.metaKey)||!event.shiftKey||String(event.key).toLowerCase()!=='r')return;
+      const tab=activeTab();
+      if(tab?.viewType==='website'&&tab.url){
+        const frame=frameForTab(tab);
+        frame.src=tab.url;
+      }else if(tab?.viewType==='search'){
+        showBrowserTab(tab,false);
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },true);
     document.getElementById('browserBack').addEventListener('click',()=>{const tab=activeTab();if(tab.index>0){tab.index--;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||'New tab';tab.viewType=page.type|| (page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
     document.getElementById('browserForward').addEventListener('click',()=>{const tab=activeTab();if(tab.index<tab.history.length-1){tab.index++;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||'New tab';tab.viewType=page.type||(page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
     renderBrowserTabs();updateBrowserControls();
