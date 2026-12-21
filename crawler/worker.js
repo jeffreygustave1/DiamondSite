@@ -57,10 +57,10 @@ function extract(html, pageUrl) {
   const descriptionRaw = html.match(/<meta\s+[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1]
     || html.match(/<meta\s+[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] || "";
   const description = decode(descriptionRaw).replace(/\s+/g," ").trim().slice(0,600);
-  const robotsMeta = html.match(/<meta\\s+[^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*content=["']([^"']*)["'][^>]*>/i)?.[1]
-    || html.match(/<meta\\s+[^>]*content=["']([^"']*)["'][^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*>/i)?.[1] || "";
-  const noindex = /(?:^|[,;\\s])noindex(?:$|[,;\\s])/i.test(robotsMeta);
-  const nofollow = /(?:^|[,;\\s])nofollow(?:$|[,;\\s])/i.test(robotsMeta);
+  const robotsMeta = html.match(/<meta\s+[^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*content=["']([^"']*)["'][^>]*>/i)?.[1]
+    || html.match(/<meta\s+[^>]*content=["']([^"']*)["'][^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*>/i)?.[1] || "";
+  const noindex = /(?:^|[,;\s])noindex(?:$|[,;\s])/i.test(robotsMeta);
+  const nofollow = /(?:^|[,;\s])nofollow(?:$|[,;\s])/i.test(robotsMeta);
   const canonicalRaw = html.match(/<link\s+[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']/i)?.[1]
     || html.match(/<link\s+[^>]*href=["']([^"']+)["'][^>]*rel=["']canonical["']/i)?.[1];
   const canonicalCandidate = normalize(canonicalRaw || pageUrl,pageUrl) || pageUrl;
@@ -146,7 +146,7 @@ async function crawl(env,item) {
   const finalUrl = normalize(response.url || url);
   if (!finalUrl || host(finalUrl)!==hostname) throw Error("cross_host_redirect_blocked");
   if (!response.ok) throw Error("http_"+response.status);
-  if (/\\bnoindex\\b/i.test(response.headers.get("x-robots-tag") || "")) {
+  if (/\bnoindex\b/i.test(response.headers.get("x-robots-tag") || "")) {
     await env.DB.prepare("UPDATE crawl_queue SET status='skipped',last_error='blocked_by_x_robots_tag',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
     return;
   }
