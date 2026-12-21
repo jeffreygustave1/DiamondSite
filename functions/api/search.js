@@ -84,6 +84,101 @@ function parseDuckDuckGo(html, source) {
   return results;
 }
 
+function shoppingRelevance(item, query) {
+  const terms = (String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((term,index,all)=>all.indexOf(term)===index);
+  const title = cleanText(item?.title || "").toLowerCase();
+  const context = (title + " " + cleanText(item?.snippet || "")).toLowerCase();
+  const hits = terms.filter(term => context.includes(term)).length;
+  const compactQuery = String(query || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const compactTitle = title.replace(/[^a-z0-9]/g, "");
+  let score = hits * 3 + (compactQuery.length >= 6 && compactTitle.includes(compactQuery) ? 8 : 0);
+  if (/\b(parts|replacement|repair|earpads|ear pads|hinge|cable|case|cover|accessory|accessories)\b/i.test(title)) score -= 8;
+  return score;
+}
+
+async function fetchNeweggShopping(query, page=0) {
+  const url = new URL("https://www.newegg.com/p/pl");
+  url.searchParams.set("d", query);
+  if (page > 0) url.searchParams.set("page", String(page + 1));
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!response.ok) throw new Error("Newegg product search returned " + response.status);
+  const html = await response.text();
+  const starts = [...html.matchAll(/<div\b[^>]*data-itemnumber=["'][^"']+["'][^>]*class=["']goods-container["'][^>]*>/gi)];
+  const results = [];
+  for (let index = 0; index < starts.length; index++) {
+    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
+    const href = block.match(/<a\b[^>]*class=["']goods-img["'][^>]*href=["']([^"']+)["']/i)?.[1] ||
+      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["']goods-img["']/i)?.[1];
+    const title = block.match(/<a\b[^>]*class=["']goods-title["'][^>]*title=["']([^"']+)["']/i)?.[1] ||
+      block.match(/<a\b[^>]*class=["']goods-title["'][^>]*>([\s\S]*?)<\/a>/i)?.[1];
+    const image = block.match(/<a\b[^>]*class=["']goods-img["'][\s\S]*?<img\b[^>]*src=["']([^"']+)["']/i)?.[1];
+    const priceBlock = block.match(/<div\b[^>]*class=["']goods-price-current["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
+    const symbol = priceBlock.match(/class=["']goods-price-symbol["'][^>]*>([^<]+)/i)?.[1] || "$";
+    const whole = priceBlock.match(/<strong>([^<]+)<\/strong>/i)?.[1] || "";
+    const cents = priceBlock.match(/<sup>([^<]+)<\/sup>/i)?.[1] || "00";
+    const seller = block.match(/class=["']goods-sold-by["'][\s\S]*?<strong[^>]*><span>([\s\S]*?)<\/span><\/strong>/i)?.[1] || "";
+    const rating = block.match(/aria-label=["']rated ([0-9.]+) out of 5["']/i)?.[1] || "";
+    const stock = block.match(/class=["']item-stock["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
+    const productUrl = safeHttpUrl(href || "");
+    if (!productUrl || !title) continue;
+    const productImage = image ? safeHttpUrl(image) : null;
+    const cleanTitle = cleanText(title);
+    const price = whole ? (symbol === "$" ? "$" : symbol) + cleanText(whole) + cleanText(cents).slice(0,2) : "";
+    results.push({
+      title: cleanTitle, url: productUrl, displayUrl: "Newegg",
+      snippet: [cleanText(seller), "Newegg product listing"].filter(Boolean).join(" · "),
+      source: "Newegg", product: {
+        title: cleanTitle, image: productImage, price: price.replace(/^[^0-9]*/, ""),
+        currency: symbol === "$" ? "USD" : "", availability: cleanText(stock) || "Check merchant",
+        brand: "", merchant: cleanText(seller) || "Newegg", rating
+      }
+    });
+  }
+  return results;
+}
+
+async function fetchBHShopping(query, page=0) {
+  const url = new URL("https://www.bhphotovideo.com/c/search");
+  url.searchParams.set("q", query);
+  if (page > 0) url.searchParams.set("page", String(page + 1));
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!response.ok) throw new Error("B&H product search returned " + response.status);
+  const html = await response.text();
+  const starts = [...html.matchAll(/<div\b[^>]*data-selenium=["']miniProductPage["'][^>]*>/gi)];
+  const results = [];
+  for (let index = 0; index < starts.length; index++) {
+    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
+    const title = block.match(/data-selenium=["']miniProductPageProductName["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
+    const href = block.match(/<a\b[^>]*data-selenium=["']miniProductPageProductNameLink["'][^>]*href=["']([^"']+)["']/i)?.[1] ||
+      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-selenium=["']miniProductPageProductNameLink["']/i)?.[1];
+    const image = block.match(/<img\b[^>]*data-selenium=["']miniProductPageImg["'][^>]*src=["']([^"']+)["']/i)?.[1];
+    const whole = block.match(/data-selenium=["']uppedDecimalPriceFirst["'][^>]*>([^<]+)/i)?.[1] || "";
+    const cents = block.match(/data-selenium=["']uppedDecimalPriceSecond["'][^>]*>([^<]+)/i)?.[1] || "";
+    const stock = block.match(/data-selenium=["']stockStatus["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
+    const productUrl = safeHttpUrl(href || "");
+    if (!productUrl || !title) continue;
+    const cleanTitle = cleanText(title);
+    const productImage = image ? safeHttpUrl(image) : null;
+    results.push({
+      title: cleanTitle, url: productUrl, displayUrl: "B&H Photo",
+      snippet: cleanText(stock) || "B&H Photo product listing",
+      source: "B&H Photo", product: {
+        title: cleanTitle, image: productImage,
+        price: whole ? cleanText(whole) + "." + cleanText(cents).padEnd(2,"0").slice(0,2) : "",
+        currency: whole ? "USD" : "", availability: cleanText(stock) || "Check merchant",
+        merchant: "B&H Photo Video"
+      }
+    });
+  }
+  return results;
+}
+
 async function fetchYahooSearch(query,kind,page=0) {
   const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
   const response=await fetch(endpoint+encodeURIComponent(query)+"&b="+String(page*30+1),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
@@ -649,13 +744,15 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult] = await Promise.allSettled([
     fetchDuckDuckGo(providerQuery,kind,page),
     fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
-    kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
+    kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
+    kind==="shopping"?fetchNeweggShopping(query,page):Promise.resolve([]),
+    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
     duckResult.status==="fulfilled"?duckResult.value:[],
@@ -663,14 +760,16 @@ export async function onRequestGet({ request, env }) {
     braveResult.status==="fulfilled"?braveResult.value:[],
     yahooResult.status==="fulfilled"?yahooResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
-    youtubeResult.status==="fulfilled"?youtubeResult.value:[]
+    youtubeResult.status==="fulfilled"?youtubeResult.value:[],
+    neweggResult.status==="fulfilled"?neweggResult.value:[],
+    bhResult.status==="fulfilled"?bhResult.value:[]
   ];
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? ["DuckDuckGo Web","Bing Web","Brave Web Search","Yahoo Web Search"]
+        ? ["DuckDuckGo Web","Bing Web","Brave Web Search","Yahoo Web Search",null,null,"Newegg","B&H Photo"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
@@ -686,6 +785,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "shopping") {
+    results = results.filter(item => shoppingRelevance(item, query) >= (query.match(/[a-z0-9]{3,}/gi)?.length >= 3 ? 6 : 3));
     const commerceScore = item => {
       const haystack = (item.url + " " + item.title + " " + item.snippet).toLowerCase();
       let score = 0;
