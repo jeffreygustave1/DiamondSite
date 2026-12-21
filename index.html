@@ -494,6 +494,22 @@
       .apps-launch span{width:6px!important;height:6px!important}
       .apps-popover{width:230px!important}
     }
+
+    /* Browser tabs must always sit above the animated site branding. */
+    body.browser-newtab-mode>header .brand,
+    body.browser-search-mode>header .brand,
+    body.browser-mode>header .brand,
+    body.browser-newtab-mode>header .header-actions,
+    body.browser-search-mode>header .header-actions,
+    body.browser-mode>header .header-actions{
+      display:none!important;visibility:hidden!important;pointer-events:none!important;z-index:0!important;
+    }
+    body.browser-newtab-mode #browserShell,
+    body.browser-search-mode #browserShell,
+    body.browser-mode #browserShell{z-index:2147483646!important;isolation:isolate!important;}
+    body.browser-newtab-mode #browserTabs,
+    body.browser-search-mode #browserTabs,
+    body.browser-mode #browserTabs{position:relative!important;z-index:2147483647!important;pointer-events:auto!important;}
 </style>
 </head>
 <body>
