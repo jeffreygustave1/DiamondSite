@@ -461,14 +461,19 @@
     .screen-share-btn.active{background:rgba(89,153,103,.25)!important;border-color:#8cc69a!important}
     @media(max-width:520px){.global-controls{top:8px!important;left:9px!important;right:9px!important}.member-avatar,.apps-launch{width:25px!important;height:25px!important;min-width:25px!important}.global-popover{top:31px}.global-controls>.ai-launch{top:7px!important;right:9px!important;width:38px!important;height:38px!important}.global-controls>.ai-launch img{width:33px!important;height:33px!important}.apps-popover{width:230px}}
 
-  </style>
+  
+    /* Keep the compact member controls vertically stacked beneath the site mark. */
+    .global-controls{top:78px!important;left:12px!important;right:auto!important;flex-direction:column!important;justify-content:flex-start!important;gap:5px!important}
+    body.browser-search-mode .global-controls,body.browser-mode .global-controls{top:10px!important;left:10px!important}
+    @media(max-width:520px){.global-controls{top:74px!important;left:9px!important;gap:4px!important}.global-controls>.ai-launch{top:7px!important;right:9px!important}}
+</style>
 </head>
 <body>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
   <div class="global-controls" aria-label="Diamond account and apps">
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>Guest profile</strong><span>Member sign-in is not connected yet.</span></section></div>
     <div class="global-control-wrap"><button class="apps-launch" id="appsLaunch" type="button" aria-label="Open Diamond apps" aria-expanded="false"><span></span><span></span><span></span><span></span></button><section class="global-popover apps-popover" id="appsPopover" hidden><strong>Diamond apps</strong><div class="diamond-app-grid">
-      <button type="button" data-app-url="https://diamondlounge.pages.dev" data-app-title="Diamond Lounge"><span class="app-gem">💎</span><small>Diamond Lounge</small></button>
+      <button type="button" data-app-url="https://diamond-lounge.pages.dev" data-app-title="Diamond Lounge"><span class="app-gem">💎</span><small>Diamond Lounge</small></button>
       <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><span class="app-gem">◇</span><small>DiamondChat</small></button>
       <button type="button" data-app-url="https://diamond-bot.pages.dev" data-app-title="Diamond Bot"><span class="app-gem">✧</span><small>Diamond Bot</small></button>
       <button type="button" data-app-url="https://diamondsite.pages.dev" data-app-title="DiamondSite"><span class="app-gem">⌕</span><small>DiamondSite</small></button>
