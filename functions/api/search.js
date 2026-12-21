@@ -172,44 +172,6 @@ async function fetchNasaImages(query) {
 }
 
 
-function isArchivalImageQuery(query) {
-  return /\b(vintage|historical|historic|antique|archival|archive|old photos?|old photographs?|historic photos?|historical photos?|archival photos?|archival photographs?)\b/i.test(query);
-}
-
-async function fetchLibraryOfCongressImages(query) {
-  const url = new URL("https://www.loc.gov/photos/");
-  url.search = new URLSearchParams({ fo: "json", q: query, c: String(MAX_RESULTS) }).toString();
-  const response = await fetch(url, {
-    headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public image search; contact via website)" },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("Library of Congress returned " + response.status);
-  const data = await response.json();
-  return (data.content?.results || []).map(item => {
-    if (item.access_restricted === true || item.digitized !== true) return null;
-    const urls = Array.isArray(item.image_url) ? item.image_url : [];
-    const image = urls.find(value => /r\.jpg(?:#|$)|pct:25(?:\.0)?\/0\/default\.jpg/i.test(value)) || urls[urls.length - 1] || urls[0];
-    const thumbnail = safeHttpUrl(image);
-    const pageUrl = safeHttpUrl(item.url || item.id);
-    if (!thumbnail || !pageUrl) return null;
-    const title = cleanText(item.title || item.item?.title || "Library of Congress image");
-    const description = cleanText(Array.isArray(item.description) ? item.description.join(" ") : item.description || item.summary || "");
-    const searchable = (title + " " + description + " " + (item.subject || []).join(" ") + " " + (item.location || []).join(" ")).toLowerCase();
-    const requestedTerms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-    const terms = requestedTerms.filter(term => !["vintage","historical","historic","antique","archival","archive","old","photo","photos","photograph","photographs","image","images","picture","pictures","of","the","and","in","for"].includes(term));
-    if (terms.length && !terms.some(term => searchable.includes(term))) return null;
-    return {
-      title,
-      thumbnail,
-      pageUrl,
-      source: "Library of Congress",
-      description,
-      date: item.date || null,
-      rights: cleanText(item.item?.rights_advisory || item.item?.rights_information || "")
-    };
-  }).filter(Boolean);
-}
-
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
@@ -308,7 +270,7 @@ async function fetchLocalImages(env,query) {
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
   const relevanceFilters = terms.map(() =>
-    "lower(COALESCE(a.title,'') || ' ' || COALESCE(p.title,'') || ' ' || COALESCE(a.description,'')) LIKE ?"
+    "lower(COALESCE(a.title,'') || ' ' || COALESCE(p.title,'')) LIKE ?"
   ).join(" AND ");
   try {
     const found=await env.DB.prepare(
@@ -342,23 +304,19 @@ export async function onRequestGet({ request, env }) {
     // timeouts/5xx responses from server environments. Keep it out of the
     // request path until its availability is reliable; no paid key required.
     const nasaEnabled = isNasaRelatedQuery(query);
-    const locEnabled = isArchivalImageQuery(query);
-    const [commonsResult, nasaResult, locResult, braveImagesResult] = await Promise.allSettled([
+    const [commonsResult, nasaResult, braveImagesResult] = await Promise.allSettled([
       fetchCommons(query),
       nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
-      locEnabled ? fetchLibraryOfCongressImages(query) : Promise.resolve([]),
       fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY)
     ]);
     const externalProviders = [
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
       nasaResult.status === "fulfilled" ? nasaResult.value : [],
-      locResult.status === "fulfilled" ? locResult.value : [],
       braveImagesResult.status === "fulfilled" ? braveImagesResult.value : []
     ];
     if (externalProviders[0].length) sources.push("Wikimedia Commons");
     if (externalProviders[1].length) sources.push("NASA Images");
-    if (externalProviders[2].length) sources.push("Library of Congress");
-    if (externalProviders[3].length) sources.push("Brave Images");
+    if (externalProviders[2].length) sources.push("Brave Images");
     const seen = new Set(results.map(item => item.thumbnail));
     for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
       for (const items of externalProviders) {
