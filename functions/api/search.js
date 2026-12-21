@@ -138,28 +138,6 @@ async function fetchBraveImages(query, apiKey) {
 }
 
 
-async function fetchOpenverse(query) {
-  const url = new URL("https://api.openverse.org/v1/images/");
-  url.searchParams.set("q", query);
-  url.searchParams.set("page_size", String(MAX_RESULTS));
-  url.searchParams.set("mature", "false");
-  const response = await fetch(url, {
-    headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public image discovery)" },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("Openverse returned " + response.status);
-  const data = await response.json();
-  return (data.results || []).slice(0, MAX_RESULTS).map(item => ({
-    title: cleanText(item.title || "Image"),
-    thumbnail: safeHttpUrl(item.thumbnail || item.url),
-    pageUrl: safeHttpUrl(item.foreign_landing_url || item.detail_url),
-    source: "Openverse",
-    creator: cleanText(item.creator || ""),
-    license: cleanText(item.license || "").toUpperCase(),
-    licenseUrl: safeHttpUrl(item.license_url)
-  })).filter(item => item.thumbnail && item.pageUrl);
-}
-
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
@@ -277,19 +255,19 @@ export async function onRequestGet({ request, env }) {
     const sources = [];
     let results = await fetchLocalImages(env,query);
     if (results.length) sources.push("DiamondSite Image Index");
-    const [openverseResult, commonsResult, braveImagesResult] = await Promise.allSettled([
-      fetchOpenverse(query),
+    // Openverse's public search endpoint has recently exhibited widespread
+    // timeouts/5xx responses from server environments. Keep it out of the
+    // request path until its availability is reliable; no paid key required.
+    const [commonsResult, braveImagesResult] = await Promise.allSettled([
       fetchCommons(query),
       fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY)
     ]);
     const externalProviders = [
-      openverseResult.status === "fulfilled" ? openverseResult.value : [],
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
       braveImagesResult.status === "fulfilled" ? braveImagesResult.value : []
     ];
-    if (externalProviders[0].length) sources.push("Openverse");
-    if (externalProviders[1].length) sources.push("Wikimedia Commons");
-    if (externalProviders[2].length) sources.push("Brave Images");
+    if (externalProviders[0].length) sources.push("Wikimedia Commons");
+    if (externalProviders[1].length) sources.push("Brave Images");
     const seen = new Set(results.map(item => item.thumbnail));
     for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
       for (const items of externalProviders) {
