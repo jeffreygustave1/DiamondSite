@@ -76,7 +76,7 @@ async function fetchBing(query, kind) {
   });
   if (!response.ok) throw new Error("Bing search returned " + response.status);
   const xml = await response.text();
-  const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+  const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
   const parsed = items.slice(0, MAX_RESULTS).map(item => {
     const rawUrl = xmlValue(item, "link");
     const url = safeHttpUrl(rawUrl);
