@@ -37,6 +37,12 @@ try {
     const count = data.results.length;
     const sources = Array.isArray(data.sources) ? data.sources : [];
     if (item.expectResults) assert(count > 0, `${item.kind} returned zero results`);
+    if (item.kind === 'news') {
+      const dated = data.results.filter(result => result.publishedAt);
+      const timestamps = dated.map(result => Date.parse(result.publishedAt));
+      assert(timestamps.every(Number.isFinite), 'News publication dates must be normalized ISO-compatible timestamps');
+      assert(timestamps.every((value, index) => index === 0 || timestamps[index - 1] >= value), 'Dated news results must be ordered newest first');
+    }
     let structuredProducts = 0;
     let discoveryLinks = 0;
     if (item.kind === 'shopping') {
@@ -77,6 +83,7 @@ try {
         notice: data.notice
       } : {}),
       sources,
+      ...(item.kind === 'news' ? { datedResults: data.results.filter(result => result.publishedAt).length } : {}),
       errors: Array.isArray(data.errors) ? data.errors : []
     });
   }
