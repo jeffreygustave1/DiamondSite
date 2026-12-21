@@ -1,6 +1,30 @@
 const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
 
+
+function webResultRank(item, query) {
+  const title = cleanText(item?.title || "").toLowerCase();
+  const snippet = cleanText(item?.snippet || "").toLowerCase();
+  const text = title + " " + snippet;
+  const host = (() => { try { return new URL(item.url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } })();
+  const terms = [...new Set(String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [])];
+  let score = 0;
+  for (const term of terms) {
+    if (title.includes(term)) score += 3;
+    if (snippet.includes(term)) score += 1;
+  }
+  if (terms.length > 1 && terms.every(term => title.includes(term))) score += 3;
+  if (/\.gov$/.test(host)) score += 5;
+  else if (/\.edu$/.test(host)) score += 4;
+  if (/who\.int|un\.org|europa\.eu|nasa\.gov|noaa\.gov|cdc\.gov|nih\.gov|nationalacademies\.org|congress\.gov|sec\.gov|federalreserve\.gov/.test(host)) score += 3;
+  if (/wikipedia\.org$/.test(host) && !/\bwikipedia\b/i.test(query)) score -= 9;
+  if (/britannica\.com$/.test(host) && !/\bencyclopedia\b/i.test(query)) score -= 3;
+  if (/dictionary\.com$|merriam-webster\.com$|cambridge\.org/.test(host) && !/\b(definition|meaning|dictionary)\b/i.test(query)) score -= 4;
+  if (/press release|official statement|technical documentation|research paper|dataset|annual report/.test(text)) score += 2;
+  if (/sponsored|affiliate|coupon|promo code/.test(text)) score -= 3;
+  return score;
+}
+
 function diversifyByDomain(items, perDomain = 3) {
   const counts = new Map();
   const primary = [];
@@ -1029,8 +1053,11 @@ export async function onRequestGet({ request, env }) {
     // broad shopping searches to a single retailer result.
   }
 
+  // Rank broad Web results toward query relevance and primary sources.
+  // Encyclopedias remain available, but should not dominate ordinary searches.
+  if (kind === "web") results.sort((a, b) => webResultRank(b, query) - webResultRank(a, query));
   // Keep a few strong pages from each publisher near the top instead of
-  // allowing one indexed domain (including Wikipedia) to crowd out discovery.
+  // allowing one indexed domain to crowd out discovery.
   results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
