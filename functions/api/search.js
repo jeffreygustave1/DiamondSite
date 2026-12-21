@@ -260,20 +260,31 @@ async function fetchLocalFeedNews(env,query) {
 }
 async function fetchLocalImages(env,query) {
   if (!env?.DB) return [];
-  const matchQuery=makeMatchQuery(query);
-  if (!matchQuery) return [];
+  const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
+  const allTerms = [...new Set(query.toLowerCase().match(/[\\p{L}\\p{N}_-]+/gu) || [])];
+  const terms = (allTerms.filter(term => !stopWords.has(term)).length
+    ? allTerms.filter(term => !stopWords.has(term))
+    : allTerms).slice(0, 8);
+  if (!terms.length) return [];
+  const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
+  const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
+  const relevanceFilters = terms.map(() =>
+    "lower(COALESCE(a.title,'') || ' ' || COALESCE(p.title,'') || ' ' || COALESCE(a.description,'') || ' ' || COALESCE(p.description,'')) LIKE ?"
+  ).join(" AND ");
   try {
     const found=await env.DB.prepare(
       "SELECT a.title,p.title AS page_title,a.image_url,a.page_url " +
       "FROM search_pages_fts JOIN search_pages p ON p.id=search_pages_fts.rowid " +
       "JOIN search_assets a ON a.page_url=p.canonical_url " +
-      "WHERE search_pages_fts MATCH ? " +
-      "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),a.fetched_at DESC LIMIT ?"
-    ).bind(matchQuery,MAX_RESULTS).all();
+      "WHERE search_pages_fts MATCH ? AND " + relevanceFilters + " " +
+      "ORDER BY CASE WHEN lower(a.title) LIKE ? THEN 0 WHEN lower(p.title) LIKE ? THEN 1 ELSE 2 END, " +
+      "bm25(search_pages_fts,8.0,4.0,1.0),a.fetched_at DESC LIMIT ?"
+    ).bind(matchQuery,...terms.map(term => "%" + term + "%"),phrase,phrase,MAX_RESULTS).all();
     return (found.results||[]).map(item=>({
       title:cleanText(item.title||item.page_title||"Image"),
       thumbnail:safeHttpUrl(item.image_url),
-      pageUrl:safeHttpUrl(item.page_url)
+      pageUrl:safeHttpUrl(item.page_url),
+      source:"DiamondSite Image Index"
     })).filter(item=>item.thumbnail&&item.pageUrl);
   } catch { return []; }
 }
