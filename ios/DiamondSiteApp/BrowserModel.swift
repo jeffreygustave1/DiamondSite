@@ -69,14 +69,27 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
             decisionHandler(.cancel)
             return
         }
+        let sourceHost = navigationAction.sourceFrame.securityOrigin.host.lowercased()
+        let originatedInDiamondSite = sourceHost == "diamondsite.pages.dev"
+
         if let target = navigationAction.targetFrame, !target.isMainFrame {
+            // Only promote navigations from DiamondSite's own embedded browser.
+            // Do not hijack unrelated frames belonging to third-party websites.
+            guard originatedInDiamondSite else {
+                decisionHandler(.allow)
+                return
+            }
             decisionHandler(.cancel)
             load(url)
             return
         }
         if navigationAction.targetFrame == nil {
             decisionHandler(.cancel)
-            load(url)
+            if originatedInDiamondSite {
+                load(url)
+            } else {
+                load(url)
+            }
             return
         }
         decisionHandler(.allow)
@@ -95,7 +108,7 @@ final class BrowserModel: ObservableObject {
     @Published var tabs: [BrowserTab] = [BrowserTab()]
     @Published var activeTabID: UUID?
     @Published var addressDraft = ""
-    private var tabSubscriptions = Set<AnyCancellable>()
+    private var tabSubscriptions: [UUID: AnyCancellable] = [:]
 
     init() {
         activeTabID = tabs.first?.id
@@ -103,10 +116,15 @@ final class BrowserModel: ObservableObject {
     }
 
     private func observe(_ tab: BrowserTab) {
-        tab.objectWillChange
+        tabSubscriptions[tab.id] = tab.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &tabSubscriptions)
+            .sink { [weak self, weak tab] _ in
+                guard let self else { return }
+                self.objectWillChange.send()
+                if let tab, self.activeTabID == tab.id {
+                    self.addressDraft = tab.address
+                }
+            }
     }
 
     var activeTab: BrowserTab? { tabs.first(where: { $0.id == activeTabID }) }
@@ -132,6 +150,10 @@ final class BrowserModel: ObservableObject {
             return
         }
         let wasActive = activeTabID == tab.id
+        tabSubscriptions[tab.id] = nil
+        tab.webView.stopLoading()
+        tab.webView.navigationDelegate = nil
+        tab.webView.uiDelegate = nil
         tabs.removeAll { $0.id == tab.id }
         if wasActive, let next = tabs.last { select(next) }
     }
