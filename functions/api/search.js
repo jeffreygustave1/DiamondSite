@@ -956,7 +956,18 @@ export async function onRequestGet({ request, env }) {
       const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
       const fallbackSeen = new Set();
       for (const provider of fallbacks) {
-        const matches = provider.items.filter(item => shoppingRelevance(item, query) >= minimumShoppingScore);
+        const matches = provider.items.filter(item => {
+          if (shoppingRelevance(item, query) < minimumShoppingScore) return false;
+          try {
+            const parsed = new URL(item.url);
+            const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+            // Never surface paid-ad click trackers as if they were merchant product pages.
+            if (host === "duckduckgo.com" || host.endsWith(".duckduckgo.com")) return false;
+            if (host === "bing.com" && /\\/aclick/i.test(parsed.pathname)) return false;
+            if (host === "search.yahoo.com" && /\\/RU=/i.test(parsed.pathname)) return false;
+            return true;
+          } catch { return false; }
+        });
         if (!matches.length) continue;
         sources.push(provider.name);
         for (const item of matches) {
