@@ -57,6 +57,8 @@ try {
       for (const result of data.results.filter(entry => entry.product)) {
         assert(/^https:\/\//i.test(result.url), 'Product listing must use HTTPS');
         assert(typeof result.product.currency === 'string' && result.product.currency.length === 3, 'Structured product is missing ISO currency');
+        const normalizedTitle = String(result.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        assert(normalizedTitle.includes('sony') && normalizedTitle.includes('1000xm6'), 'Exact-model Shopping query returned an unrelated structured product');
         if (result.product.price !== null && result.product.price !== undefined && result.product.price !== '') {
           const numericPrice = Number(String(result.product.price).replace(/[^0-9.]/g, ''));
           assert(Number.isFinite(numericPrice) && numericPrice > 0, 'Structured product price must be a positive numeric amount');
@@ -109,6 +111,7 @@ try {
   assert(filteredResponse.ok(), 'Filtered image search returned HTTP ' + filteredResponse.status());
   const filteredData = await filteredResponse.json();
   assert(Array.isArray(filteredData.results), 'Filtered image search did not return a results array');
+  assert((filteredData.sources || []).every(source => source === 'Bing Images'), 'Filtered image search included a provider that cannot guarantee the selected filters');
   report.checks.push({ name: 'image filters API', status: 'passed', count: filteredData.results.length, sources: filteredData.sources || [] });
 
   // Verify the public page reader rejects private-network targets.
