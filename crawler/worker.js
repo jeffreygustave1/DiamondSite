@@ -305,7 +305,7 @@ async function runFeedBatch(env) {
         if(queue.meta?.changes) discovered++;
       }
       await env.DB.prepare("UPDATE rss_feeds SET etag=?,last_modified=?,next_fetch_at=?,last_fetched_at=?,last_error=NULL WHERE feed_url=?")
-        .bind(response.headers.get("etag"),response.headers.get("last-modified"),new Date(Date.now()+900000).toISOString(),new Date().toISOString(),feed.feed_url).run();
+        .bind(response.headers.get("etag"),response.headers.get("last-modified"),sqliteTime(Date.now()+900000),new Date().toISOString(),feed.feed_url).run();
       fetched++;
     } catch(error) {
       await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error=? WHERE feed_url=?").bind(sqliteTime(Date.now()+3600000),String(error?.message||"feed_failed").slice(0,180),feed.feed_url).run();
