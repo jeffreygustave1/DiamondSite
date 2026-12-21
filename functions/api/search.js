@@ -502,6 +502,11 @@ export async function onRequestGet({ request, env }) {
     return Response.json({results,sources,notice:results.length+" image results · "+(sources.join(" + ")||"No image matches in DiamondSite's index yet")},{headers:{"Cache-Control":"public, max-age=120"}});
   }
 
+  if (kind === "videos" && page > 0) {
+    const results = await fetchBing(query, "videos", page).catch(() => []);
+    return Response.json({results,sources:results.length?["Bing Video Search"]:[],hasMore:results.length>0,notice:results.length+" additional video results · "+(results.length?"Bing Video Search":"No more paged video results available")},{headers:{"Cache-Control":"public, max-age=120"}});
+  }
+
   const sources = [];
   let results = [];
   const appendUnique = items => {
