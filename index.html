@@ -584,17 +584,16 @@
     @media(max-width:760px){.home-discovery{width:calc(100% - 22px);margin-top:28px}.discovery-grid{grid-template-columns:1fr}.discovery-side{position:static;grid-template-columns:1fr}.news-item.featured{grid-template-columns:1fr;min-height:0}.news-item.featured .news-image{height:190px;min-height:190px}.news-item.featured .news-copy{padding:14px}.news-item.featured .news-copy strong{font-size:17px}}
     @media(max-width:460px){.news-feed{grid-template-columns:1fr}.news-item:not(.featured){display:grid;grid-template-columns:112px minmax(0,1fr);min-height:116px}.news-item:not(.featured) .news-image{height:100%;min-height:116px}.news-item:not(.featured) .news-copy{padding:10px}.news-item:not(.featured) .news-copy strong{font-size:12px}.news-item:not(.featured) .news-copy p{display:none}}
 
-    /* Developer tools workspace: keep the dock above page content and reserve the right rail for DIAMOND. */
-    body.devtools-open .devtools-dock{z-index:2147483646!important}
-    body.devtools-open header .brand{z-index:2147483638!important}
-    body.devtools-open .global-controls{z-index:2147483639!important}
+    /* Dock controls stay above browser chrome. Position choices remain true physical dock positions. */
+    body.devtools-open #devtoolsDock{z-index:2147483646!important}
+    body.devtools-open.devtools-position-right #devtoolsDock{left:auto!important;right:0!important;top:0!important;bottom:0!important;width:min(44vw,620px)!important;min-width:320px!important}
+    body.devtools-open.devtools-position-left #devtoolsDock{left:0!important;right:auto!important;top:0!important;bottom:0!important;width:min(44vw,620px)!important;min-width:320px!important}
     body.devtools-open .global-controls>.global-control-wrap:nth-child(2){display:none!important}
-    body.devtools-open.devtools-position-right .devtools-dock{left:0!important;right:min(410px,36vw)!important;width:auto!important;min-width:320px!important}
-    body.devtools-open.devtools-position-left .devtools-dock{left:0!important;right:auto!important;width:min(44vw,620px)!important}
     body.devtools-open .ai-panel.open{right:0!important;z-index:2147483647!important}
     body.devtools-open .global-controls>.ai-launch{z-index:2147483647!important}
     @media(max-width:600px){
-      body.devtools-open.devtools-position-right .devtools-dock{left:0!important;right:0!important;width:100%!important;min-width:0!important}
+      body.devtools-open.devtools-position-right #devtoolsDock,
+      body.devtools-open.devtools-position-left #devtoolsDock{width:100%!important;min-width:0!important}
       body.devtools-open .ai-panel.open{width:100vw!important}
     }
   </style>
