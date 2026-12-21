@@ -1,16 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b281c"/>
-      <stop offset="1" stop-color="#17100c"/>
-    </linearGradient>
-    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fff0d8"/>
-      <stop offset=".48" stop-color="#c99c70"/>
-      <stop offset="1" stop-color="#805536"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <path d="M145 105h222l92 115-203 222L53 220z" fill="url(#gem)" stroke="#f6dfbf" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M145 105l111 337 111-337M53 220h406M145 105l-34 115m256-115 34 115" fill="none" stroke="#fff2df" stroke-opacity=".58" stroke-width="9" stroke-linejoin="round"/>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#493222"/><stop offset=".55" stop-color="#2b1b12"/><stop offset="1" stop-color="#160e09"/></linearGradient>
+ <linearGradient id="gem" x1=".12" y1="0" x2=".9" y2="1"><stop stop-color="#f4d8b4"/><stop offset=".38" stop-color="#c18d5d"/><stop offset=".72" stop-color="#8d5e3b"/><stop offset="1" stop-color="#e8c49a"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="#c9a37b" stroke-opacity=".32" stroke-width="2"/>
+<path d="M142 116h228l88 112-202 216L54 228z" fill="url(#gem)" stroke="#f3d8b6" stroke-width="9" stroke-linejoin="round"/>
+<path d="M142 116 256 444 370 116M54 228h404M142 116l-31 112m259-112 31 112" fill="none" stroke="#fff0dc" stroke-opacity=".72" stroke-width="8" stroke-linejoin="round"/>
+<path d="M142 116 256 228 370 116M54 228l202 216 202-216" fill="none" stroke="#70482d" stroke-opacity=".38" stroke-width="5"/>
+<path d="m395 82 8 24 24 8-24 8-8 24-8-24-24-8 24-8z" fill="#f7e4c9" opacity=".95"/>
 </svg>
