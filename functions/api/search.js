@@ -198,10 +198,40 @@ async function fetchCommons(query) {
   }).filter(item => item.thumbnail && item.pageUrl);
 }
 
+async function fetchBingImages(query) {
+  const url = new URL("https://www.bing.com/images/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("form", "HDRSC3");
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Bing Images returned " + response.status);
+  const html = await response.text();
+  const matches = [...html.matchAll(/"murl":"((?:\\\\.|[^"\\\\])*)"/g)];
+  const results = [];
+  const seen = new Set();
+  for (const match of matches) {
+    let imageUrl = "";
+    try { imageUrl = JSON.parse('"'+match[1]+'"'); } catch { continue; }
+    const thumbnail = safeHttpUrl(imageUrl);
+    if (!thumbnail || seen.has(thumbnail)) continue;
+    seen.add(thumbnail);
+    results.push({
+      title: "Image result",
+      thumbnail,
+      pageUrl: "https://www.bing.com/images/search?q=" + encodeURIComponent(query),
+      source: "Bing Images"
+    });
+    if (results.length >= MAX_RESULTS) break;
+  }
+  return results;
+}
+
 async function fetchLocalIndex(env, query) {
   if (!env?.DB) return [];
   const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
-  const allTerms = [...new Set(query.match(/[\p{L}\p{N}_-]+/gu) || [])];
+  const allTerms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
   const terms = (allTerms.filter(term => !stopWords.has(term.toLowerCase())).length
     ? allTerms.filter(term => !stopWords.has(term.toLowerCase()))
     : allTerms).slice(0, 10);
@@ -348,19 +378,22 @@ export async function onRequestGet({ request, env }) {
     // timeouts/5xx responses from server environments. Keep it out of the
     // request path until its availability is reliable; no paid key required.
     const nasaEnabled = isNasaRelatedQuery(query);
-    const [commonsResult, nasaResult, braveImagesResult] = await Promise.allSettled([
+    const [commonsResult, nasaResult, braveImagesResult, bingImagesResult] = await Promise.allSettled([
       fetchCommons(query),
       nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
-      fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY)
+      fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
+      fetchBingImages(query)
     ]);
     const externalProviders = [
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
       nasaResult.status === "fulfilled" ? nasaResult.value : [],
-      braveImagesResult.status === "fulfilled" ? braveImagesResult.value : []
+      braveImagesResult.status === "fulfilled" ? braveImagesResult.value : [],
+      bingImagesResult.status === "fulfilled" ? bingImagesResult.value : []
     ];
     if (externalProviders[0].length) sources.push("Wikimedia Commons");
     if (externalProviders[1].length) sources.push("NASA Images");
     if (externalProviders[2].length) sources.push("Brave Images");
+    if (externalProviders[3].length) sources.push("Bing Images");
     const seen = new Set(results.map(item => item.thumbnail));
     for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
       for (const items of externalProviders) {
