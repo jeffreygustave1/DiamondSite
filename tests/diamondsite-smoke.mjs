@@ -123,11 +123,31 @@ try {
   report.checks.push({ name: 'image filters API', status: 'passed', count: filteredData.results.length, sources: filteredData.sources || [] });
 
   // Verify the public page reader rejects private-network targets.
-  const privateReadUrl = new URL('/api/read', base);
-  privateReadUrl.searchParams.set('url', 'https://127.0.0.1/');
-  const privateReadResponse = await page.request.get(privateReadUrl.toString(), { timeout: 15000 });
-  assert([400, 403].includes(privateReadResponse.status()), 'Reader must reject private IP targets');
-  report.checks.push({ name: 'reader private-network protection', status: 'passed', statusCode: privateReadResponse.status() });
+  const blockedReaderTargets = [
+    'https://127.0.0.1/',
+    'https://2130706433/',
+    'https://0x7f000001/',
+    'https://0177.0.0.1/',
+    'https://10.0.0.1/',
+    'https://192.168.1.1/',
+    'https://169.254.169.254/',
+    'https://100.64.0.1/',
+    'https://router.local/',
+    'https://service.internal/',
+    'https://router.home.arpa/',
+    'https://device.lan/',
+    'https://host.intranet/',
+    'https://service.private/'
+  ];
+  const blockedReaderStatuses = [];
+  for (const target of blockedReaderTargets) {
+    const privateReadUrl = new URL('/api/read', base);
+    privateReadUrl.searchParams.set('url', target);
+    const privateReadResponse = await page.request.get(privateReadUrl.toString(), { timeout: 15000 });
+    assert([400, 403].includes(privateReadResponse.status()), 'Reader must reject private or reserved target: ' + target);
+    blockedReaderStatuses.push(privateReadResponse.status());
+  }
+  report.checks.push({ name: 'reader private and reserved destination protection', status: 'passed', blockedTargets: blockedReaderTargets.length, statuses: [...new Set(blockedReaderStatuses)] });
 
   // Verify the public reader returns usable article text and metadata.
   const readUrl = new URL('/api/read', base);
