@@ -13,7 +13,7 @@ export async function onRequestPost({ request, env }) {
   const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...headers, ...extra } });
   const origin = request.headers.get("Origin");
   if (!origin || origin !== new URL(request.url).origin) return json({ error: "Request origin could not be verified." }, 403);
-  if (!env.ASSISTANT || typeof env.ASSISTANT.fetch !== "function") return json({ error: "DiamondChat AI is not connected to this environment yet." }, 503);
+  if (!env.ASSISTANT || typeof env.ASSISTANT.fetch !== "function") return json({ error: "DIAMOND is not connected to this environment yet." }, 503);
 
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid request body." }, 400); }
@@ -50,13 +50,13 @@ export async function onRequestPost({ request, env }) {
       body: JSON.stringify({ message, history, memory: memories, screenImage, screenShareActive: screenShareActive && Boolean(screenImage), screenshotAttached: screenshotAttached && Boolean(screenImage), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
     const data = await upstream.json();
-    if (!upstream.ok) return json({ error: data?.error || "DiamondChat is temporarily unavailable." }, upstream.status);
+    if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
     const answer = String(data?.answer || "").trim();
-    if (!answer) return json({ error: "DiamondChat returned an empty response." }, 502);
+    if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
     return json({ answer, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
       "set-cookie": "ds_session=" + sessionId + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
     });
   } catch {
-    return json({ error: "DiamondChat is temporarily unavailable. Please try again shortly." }, 503);
+    return json({ error: "DIAMOND is temporarily unavailable. Please try again shortly." }, 503);
   }
 }
