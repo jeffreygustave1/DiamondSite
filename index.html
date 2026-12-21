@@ -686,11 +686,108 @@
       body.browser-search-mode .browser-menu{top:112px!important;right:7px!important;width:min(278px,calc(100vw - 14px))!important}
     }
 
+  
+    /* Edge-style browser chrome: controls belong inside the address toolbar, never in a floating left rail. */
+    body.browser-search-mode #browserShell .browser-toolbar{
+      display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;
+      width:100%!important;box-sizing:border-box!important;padding:7px 12px!important;
+    }
+    body.browser-search-mode #browserShell .browser-address{flex:1 1 auto!important;width:auto!important;min-width:80px!important}
+    body.browser-search-mode #browserShell .global-controls{
+      position:static!important;inset:auto!important;transform:none!important;width:auto!important;height:auto!important;
+      display:flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;
+      justify-content:flex-end!important;gap:8px!important;margin:0 0 0 4px!important;padding:0!important;
+      z-index:1000000!important;pointer-events:auto!important;
+    }
+    body.browser-search-mode #browserShell .global-control-wrap,
+    body.browser-search-mode #browserShell .ai-launch{position:relative!important;inset:auto!important;display:flex!important;flex:0 0 auto!important;order:initial!important;transform:none!important;pointer-events:auto!important}
+    body.browser-search-mode #browserShell .member-avatar{width:34px!important;height:34px!important;min-width:34px!important;border-radius:50%!important}
+    body.browser-search-mode #browserShell .ai-launch{width:40px!important;height:40px!important;min-width:40px!important;padding:2px!important;border-radius:50%!important;background:transparent!important;border:0!important;box-shadow:none!important}
+    body.browser-search-mode #browserShell .ai-launch img{width:32px!important;height:32px!important;max-width:32px!important;max-height:32px!important}
+    body.browser-search-mode #browserShell .ai-launch-label{display:none!important}
+    body.browser-search-mode #browserShell .browser-menu-launch{
+      display:flex!important;align-items:center!important;justify-content:center!important;gap:3px!important;
+      flex-direction:row!important;width:36px!important;height:36px!important;min-width:36px!important;
+      padding:0!important;border-radius:50%!important;background:transparent!important;border:0!important;box-shadow:none!important;
+    }
+    body.browser-search-mode #browserShell .browser-menu-launch span{
+      display:block!important;width:3px!important;height:3px!important;border-radius:50%!important;
+      background:#ead7c4!important;flex:0 0 3px!important;
+    }
+    body.browser-search-mode #browserShell .browser-menu{top:43px!important;right:0!important;left:auto!important}
+    body.browser-search-mode #browserShell .profile-popover{top:43px!important;right:0!important;left:auto!important}
+    body.browser-search-mode #browserShell .apps-popover{top:43px!important;right:0!important;left:auto!important}
+    .browser-brand{display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 30px!important;width:30px!important;height:30px!important;margin-right:5px!important}
+    .browser-brand img{display:block!important;width:28px!important;height:28px!important;object-fit:contain!important}
+    body.browser-search-mode .global-controls{top:auto!important;right:auto!important;left:auto!important}
+    @media(max-width:600px){
+      body.browser-search-mode #browserShell .browser-toolbar{gap:4px!important;padding:6px!important}
+      body.browser-search-mode #browserShell .global-controls{gap:3px!important;margin-left:2px!important}
+      body.browser-search-mode #browserShell .member-avatar{width:30px!important;height:30px!important;min-width:30px!important}
+      body.browser-search-mode #browserShell .ai-launch{width:32px!important;height:32px!important;min-width:32px!important}
+      body.browser-search-mode #browserShell .ai-launch img{width:27px!important;height:27px!important}
+      body.browser-search-mode #browserShell .browser-menu-launch{width:28px!important;height:30px!important;min-width:28px!important}
+      .browser-brand{flex-basis:24px!important;width:24px!important;height:24px!important;margin-right:2px!important}
+      .browser-brand img{width:23px!important;height:23px!important}
+    }
+
   </style>
 </head>
 <body>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
-  <div class="global-controls" aria-label="DiamondSite browser controls">
+  <main>
+    <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
+    <form class="search-shell" id="searchForm">
+      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"></div>
+    </form>
+    <nav class="tabs" aria-label="Search category">
+      <button class="tab" type="button" data-kind="ai">AI Mode</button>
+      <button class="tab" type="button" data-kind="web" aria-pressed="true">All</button>
+      <button class="tab" type="button" data-kind="images">Images</button>
+      <button class="tab" type="button" data-kind="videos">Videos</button>
+      <button class="tab" type="button" data-kind="maps">Maps</button>
+      <button class="tab" type="button" data-kind="news">News</button>
+      <button class="tab" type="button" data-kind="shopping">Shopping</button>
+      <button class="tab" type="button" data-kind="more" id="moreTab" aria-expanded="false" aria-controls="moreMenu">More</button>
+      <div class="more-menu" id="moreMenu" hidden><div class="more-menu-heading">Tools</div><button type="button" data-more-action="microsoft-search">Microsoft Search</button><button type="button" data-more-action="microsoft-copilot">Microsoft Copilot</button><button type="button" data-more-action="visit-website">Visit other website</button></div>
+    </nav>
+    <section class="home-discovery" id="homeDiscovery" aria-label="News and discovery">
+      <div class="home-discovery-head"><div><div class="home-discovery-kicker">Live news &amp; discovery</div><h2>A world of stories, in motion.</h2></div><div class="feed-updated" id="feedUpdated">Updating live headlines…</div></div>
+      <div class="discovery-grid">
+        <section class="discovery-panel"><div class="discovery-panel-title"><span>Top stories</span><span>LIVE FROM PUBLISHERS</span></div><div class="news-feed" id="newsFeed"><div class="news-loading">Gathering current stories from public sources…</div></div></section>
+        <div class="discovery-side">
+          <section class="discovery-panel"><div class="discovery-panel-title"><span>Explore a topic</span><span>QUICK SEARCH</span></div><div class="topic-chips">
+            <button class="topic-chip" type="button" data-query="Artificial intelligence breakthroughs">Artificial intelligence</button>
+            <button class="topic-chip" type="button" data-query="Space exploration discoveries">Space &amp; science</button>
+            <button class="topic-chip" type="button" data-query="Global business and markets">Business</button>
+            <button class="topic-chip" type="button" data-query="Technology and innovation">Technology</button>
+            <button class="topic-chip" type="button" data-query="Climate and environment">Environment</button>
+            <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
+          </div></section>
+          <section class="discovery-panel"><div class="discovery-panel-title"><span>A quieter kind of search</span><span>DIAMONDSITE</span></div><p class="discover-note">Explore real websites, follow a story, and move between search and browsing without losing your place. Your search stays on this page.</p></section>
+        </div>
+      </div>
+    </section>
+    <div class="status" id="status" role="status" aria-live="polite">Search results are gathered from public sources. Your searches are not saved by this site.</div>
+    <section class="results" id="results" aria-label="Search results"></section>
+    <section class="browser-shell" id="browserShell" aria-label="DiamondSite browser">
+      <div class="browser-tabs" id="browserTabs" role="tablist" aria-label="Browser tabs">
+        <a class="browser-brand" href="/" aria-label="DiamondSite home"><img src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="DiamondSite"></a><button class="browser-tab" type="button" id="browserNewTab" aria-label="New tab" title="New tab">＋</button></div>
+      <div class="browser-tab-context" id="browserTabContext" role="menu" aria-label="New tab options" hidden>
+        <button type="button" data-tab-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+        <button type="button" data-tab-action="new-window">New window <kbd>Ctrl+N</kbd></button>
+        <button type="button" data-tab-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
+        <div class="browser-menu-separator"></div>
+        <button type="button" data-tab-action="tab-group">New tab in group</button>
+        <button type="button" data-tab-action="new-group">New group</button>
+        <button type="button" data-tab-action="split">New split view with current tab <kbd>Ctrl+Shift+2</kbd></button>
+      </div>
+      <div class="browser-toolbar">
+        <button type="button" id="browserBack" aria-label="Back" title="Back">‹</button>
+        <button type="button" id="browserForward" aria-label="Forward" title="Forward">›</button>
+        <button type="button" id="browserReload" aria-label="Reload" title="Reload">↻</button>
+        <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
+          <div class="global-controls" aria-label="DiamondSite browser controls">
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>Guest profile</strong><span>Member sign-in is not connected yet.</span></section></div>
     <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
     <div class="global-control-wrap browser-menu-wrap"><button class="browser-menu-launch" id="browserMenuButton" type="button" aria-label="Open DiamondSite menu" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -732,57 +829,6 @@
       <button type="button" data-app-url="https://diamondlux.pages.dev" data-app-title="DiamondLux"><span class="app-gem">🛍️</span><small>DiamondLux</small></button>
     </div></section>
   </div>
-  <main>
-    <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
-    <form class="search-shell" id="searchForm">
-      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"></div>
-    </form>
-    <nav class="tabs" aria-label="Search category">
-      <button class="tab" type="button" data-kind="ai">AI Mode</button>
-      <button class="tab" type="button" data-kind="web" aria-pressed="true">All</button>
-      <button class="tab" type="button" data-kind="images">Images</button>
-      <button class="tab" type="button" data-kind="videos">Videos</button>
-      <button class="tab" type="button" data-kind="maps">Maps</button>
-      <button class="tab" type="button" data-kind="news">News</button>
-      <button class="tab" type="button" data-kind="shopping">Shopping</button>
-      <button class="tab" type="button" data-kind="more" id="moreTab" aria-expanded="false" aria-controls="moreMenu">More</button>
-      <div class="more-menu" id="moreMenu" hidden><div class="more-menu-heading">Tools</div><button type="button" data-more-action="microsoft-search">Microsoft Search</button><button type="button" data-more-action="microsoft-copilot">Microsoft Copilot</button><button type="button" data-more-action="visit-website">Visit other website</button></div>
-    </nav>
-    <section class="home-discovery" id="homeDiscovery" aria-label="News and discovery">
-      <div class="home-discovery-head"><div><div class="home-discovery-kicker">Live news &amp; discovery</div><h2>A world of stories, in motion.</h2></div><div class="feed-updated" id="feedUpdated">Updating live headlines…</div></div>
-      <div class="discovery-grid">
-        <section class="discovery-panel"><div class="discovery-panel-title"><span>Top stories</span><span>LIVE FROM PUBLISHERS</span></div><div class="news-feed" id="newsFeed"><div class="news-loading">Gathering current stories from public sources…</div></div></section>
-        <div class="discovery-side">
-          <section class="discovery-panel"><div class="discovery-panel-title"><span>Explore a topic</span><span>QUICK SEARCH</span></div><div class="topic-chips">
-            <button class="topic-chip" type="button" data-query="Artificial intelligence breakthroughs">Artificial intelligence</button>
-            <button class="topic-chip" type="button" data-query="Space exploration discoveries">Space &amp; science</button>
-            <button class="topic-chip" type="button" data-query="Global business and markets">Business</button>
-            <button class="topic-chip" type="button" data-query="Technology and innovation">Technology</button>
-            <button class="topic-chip" type="button" data-query="Climate and environment">Environment</button>
-            <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
-          </div></section>
-          <section class="discovery-panel"><div class="discovery-panel-title"><span>A quieter kind of search</span><span>DIAMONDSITE</span></div><p class="discover-note">Explore real websites, follow a story, and move between search and browsing without losing your place. Your search stays on this page.</p></section>
-        </div>
-      </div>
-    </section>
-    <div class="status" id="status" role="status" aria-live="polite">Search results are gathered from public sources. Your searches are not saved by this site.</div>
-    <section class="results" id="results" aria-label="Search results"></section>
-    <section class="browser-shell" id="browserShell" aria-label="DiamondSite browser">
-      <div class="browser-tabs" id="browserTabs" role="tablist" aria-label="Browser tabs"><button class="browser-tab" type="button" id="browserNewTab" aria-label="New tab" title="New tab">＋</button></div>
-      <div class="browser-tab-context" id="browserTabContext" role="menu" aria-label="New tab options" hidden>
-        <button type="button" data-tab-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
-        <button type="button" data-tab-action="new-window">New window <kbd>Ctrl+N</kbd></button>
-        <button type="button" data-tab-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
-        <div class="browser-menu-separator"></div>
-        <button type="button" data-tab-action="tab-group">New tab in group</button>
-        <button type="button" data-tab-action="new-group">New group</button>
-        <button type="button" data-tab-action="split">New split view with current tab <kbd>Ctrl+Shift+2</kbd></button>
-      </div>
-      <div class="browser-toolbar">
-        <button type="button" id="browserBack" aria-label="Back" title="Back">‹</button>
-        <button type="button" id="browserForward" aria-label="Forward" title="Forward">›</button>
-        <button type="button" id="browserReload" aria-label="Reload" title="Reload">↻</button>
-        <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
       </div>
       <div class="browser-frame-wrap"><iframe class="browser-frame" id="browserFrame" title="Website viewer" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation" allow="accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe><div class="browser-frame-note" id="browserFrameNote">Some websites restrict embedded viewing or sign-in through their own security policies. DiamondSite keeps navigation and search results inside this workspace whenever the publisher permits it.</div></div>
       <div class="browser-footer"><span id="browserPageTitle">Ready to browse</span></div>
