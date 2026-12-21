@@ -41,9 +41,9 @@ function parseDuckDuckGo(html, source) {
   return results;
 }
 
-async function fetchYahooSearch(query,kind) {
+async function fetchYahooSearch(query,kind,page=0) {
   const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
-  const response=await fetch(endpoint+encodeURIComponent(query),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
+  const response=await fetch(endpoint+encodeURIComponent(query)+"&b="+String(page*30+1),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
   if(!response.ok)throw new Error("Yahoo Search returned "+response.status);
   const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:new URL(url).hostname,snippet:xmlValue(block,"description"),source:kind==="news"?"Yahoo News":"Yahoo Search"}}).filter(Boolean);
@@ -73,9 +73,10 @@ async function fetchWikipediaSearch(query){
   return Object.values(data.query?.pages||{}).map(page=>({title:cleanText(page.title),url:"https://en.wikipedia.org/?curid="+encodeURIComponent(page.pageid),displayUrl:"Wikipedia",snippet:cleanText(page.extract||""),source:"Wikipedia"})).filter(item=>item.title&&item.url);
 }
 
-async function fetchDuckDuckGo(query, kind) {
+async function fetchDuckDuckGo(query, kind, page=0) {
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
+  if (page > 0) url.searchParams.set("s", String(page * 30));
   if (kind === "news") {
     url.searchParams.set("iar", "news");
     url.searchParams.set("ia", "news");
@@ -95,13 +96,14 @@ function xmlValue(block, tag) {
   return cleanText(match[1].replace(/^<!\\[CDATA\\[|\\]\\]>$/g, ""));
 }
 
-async function fetchBing(query, kind) {
+async function fetchBing(query, kind, page=0) {
   const endpoint = kind === "news" ? "https://www.bing.com/news/search"
     : kind === "videos" ? "https://www.bing.com/videos/search"
     : "https://www.bing.com/search";
   const url = new URL(endpoint);
   url.searchParams.set("format", "rss");
   url.searchParams.set("q", query);
+  if (page > 0) url.searchParams.set("first", String(page * 30 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
     signal: AbortSignal.timeout(7000)
@@ -130,12 +132,13 @@ async function fetchBing(query, kind) {
   return parsed;
 }
 
-async function fetchBraveSearch(query, kind, apiKey) {
+async function fetchBraveSearch(query, kind, apiKey, page=0) {
   if (!apiKey) return [];
   const endpoint = kind === "news" ? "https://api.search.brave.com/res/v1/news/search" : "https://api.search.brave.com/res/v1/web/search";
   const url = new URL(endpoint);
   url.searchParams.set("q", query);
-  url.searchParams.set("count", String(MAX_RESULTS));
+  url.searchParams.set("count", String(Math.min(20, MAX_RESULTS)));
+  if (page > 0) url.searchParams.set("offset", String(page * 20));
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "X-Subscription-Token": apiKey },
     signal: AbortSignal.timeout(7000)
@@ -392,6 +395,7 @@ export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
+  const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
@@ -498,10 +502,10 @@ export async function onRequestGet({ request, env }) {
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
   const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
-    fetchDuckDuckGo(providerQuery,kind),
-    fetchBing(providerQuery,kind),
-    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY),
-    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind),
+    fetchDuckDuckGo(providerQuery,kind,page),
+    fetchBing(providerQuery,kind,page),
+    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
+    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
   ]);
