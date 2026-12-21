@@ -42,14 +42,15 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         syncState()
-        if let query = pendingSearchQuery, webView.url?.host == "diamondsite.pages.dev" {
-            pendingSearchQuery = nil
-            if let data = try? JSONSerialization.data(withJSONObject: query, options: [.fragmentsAllowed]),
-               let safeQuery = String(data: data, encoding: .utf8) {
-                let script = "document.querySelector('#query').value = " + safeQuery + "; document.querySelector('#searchForm').requestSubmit();"
-                webView.evaluateJavaScript(script)
-            }
-        }
+        guard let query = pendingSearchQuery else { return }
+        // A redirect away from DiamondSite must not leave a stale search queued
+        // to run unexpectedly if the user later returns to the homepage.
+        pendingSearchQuery = nil
+        guard webView.url?.host?.lowercased() == "diamondsite.pages.dev" else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: query, options: [.fragmentsAllowed]),
+              let safeQuery = String(data: data, encoding: .utf8) else { return }
+        let script = "document.querySelector('#query').value = " + safeQuery + "; document.querySelector('#searchForm').requestSubmit();"
+        webView.evaluateJavaScript(script)
     }
 
     func searchDiamondSite(_ query: String) {
@@ -57,8 +58,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         load(URL(string: "https://diamondsite.pages.dev")!)
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { syncState() }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { syncState() }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { syncState() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        pendingSearchQuery = nil
+        syncState()
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        pendingSearchQuery = nil
+        syncState()
+    }
 
     // Promote links opened inside DiamondSite's embedded page viewer into this
     // tab's top-level WKWebView. This avoids relying on third-party iframe permission.
