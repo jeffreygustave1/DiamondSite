@@ -11,6 +11,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     @Published var canGoBack = false
     @Published var canGoForward = false
     @Published var isLoading = false
+    private var pendingSearchQuery: String?
 
     init(startURL: URL? = URL(string: "https://diamondsite.pages.dev")) {
         let configuration = WKWebViewConfiguration()
@@ -37,7 +38,22 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         isLoading = webView.isLoading
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { syncState() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        syncState()
+        if let query = pendingSearchQuery, webView.url?.host == "diamondsite.pages.dev" {
+            pendingSearchQuery = nil
+            if let data = try? JSONSerialization.data(withJSONObject: query),
+               let safeQuery = String(data: data, encoding: .utf8) {
+                let script = "document.querySelector('#query').value = " + safeQuery + "; document.querySelector('#searchForm').requestSubmit();"
+                webView.evaluateJavaScript(script)
+            }
+        }
+    }
+
+    func searchDiamondSite(_ query: String) {
+        pendingSearchQuery = query
+        load(URL(string: "https://diamondsite.pages.dev")!)
+    }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { syncState() }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { syncState() }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { syncState() }
@@ -112,6 +128,10 @@ final class BrowserModel: ObservableObject {
     func navigateDraft() {
         let raw = addressDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
+        if raw.contains(" ") || !raw.contains(".") {
+            activeTab?.searchDiamondSite(raw)
+            return
+        }
         let candidate = raw.contains("://") ? raw : "https://" + raw
         guard let url = URL(string: candidate), let host = url.host, host.contains(".") else { return }
         activeTab?.load(url)
