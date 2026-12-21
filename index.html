@@ -537,6 +537,9 @@
     .map-viewer-fullscreen{position:fixed!important;inset:0!important;z-index:2147483647!important;width:100vw!important;height:100dvh!important;margin:0!important;border:0!important;border-radius:0!important}
     .browser-frame[hidden]{display:none!important}@media(max-width:600px){.map-viewer{height:380px}.map-expand{top:9px;right:9px}}
 
+    /* Keep DIAMOND above the developer dock while it is open; its normal stacking order returns when the dock closes. */
+    body.devtools-open .ai-panel.open{z-index:2147483001}
+
     /* DiamondSite built-in developer workspace */
     .devtools-dock{position:fixed;z-index:2147483000;right:0;top:0;bottom:0;width:min( min(44vw,620px),100vw);min-width:320px;background:rgba(25,18,14,.97);color:#e9dfd5;border-left:1px solid rgba(196,151,111,.8);box-shadow:-14px 0 42px rgba(0,0,0,.38);display:flex;flex-direction:column;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
     body.devtools-position-left .devtools-dock{left:0;right:auto;border-left:0;border-right:1px solid rgba(196,151,111,.8);box-shadow:14px 0 42px rgba(0,0,0,.38)}
