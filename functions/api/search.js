@@ -173,7 +173,7 @@ async function fetchNasaImages(query) {
 
 
 function isArchivalImageQuery(query) {
-  return /\\b(vintage|historical|historic|antique|archival|archive|old photos?|old photographs?|historic photos?|historical photos?|archival photos?|archival photographs?)\\b/i.test(query);
+  return /\b(vintage|historical|historic|antique|archival|archive|old photos?|old photographs?|historic photos?|historical photos?|archival photos?|archival photographs?)\b/i.test(query);
 }
 
 async function fetchLibraryOfCongressImages(query) {
@@ -188,14 +188,14 @@ async function fetchLibraryOfCongressImages(query) {
   return (data.content?.results || []).map(item => {
     if (item.access_restricted === true || item.digitized !== true) return null;
     const urls = Array.isArray(item.image_url) ? item.image_url : [];
-    const image = urls.find(value => /r\\.jpg(?:#|$)|pct:25(?:\\.0)?\\/0\\/default\\.jpg/i.test(value)) || urls[0];
+    const image = urls.find(value => /r\.jpg(?:#|$)|pct:25(?:\.0)?\/0\/default\.jpg/i.test(value)) || urls[0];
     const thumbnail = safeHttpUrl(image);
     const pageUrl = safeHttpUrl(item.url || item.id);
     if (!thumbnail || !pageUrl) return null;
     const title = cleanText(item.title || item.item?.title || "Library of Congress image");
     const description = cleanText(Array.isArray(item.description) ? item.description.join(" ") : item.description || item.summary || "");
     const searchable = (title + " " + description + " " + (item.subject || []).join(" ") + " " + (item.location || []).join(" ")).toLowerCase();
-    const requestedTerms = query.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) || [];
+    const requestedTerms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
     const terms = requestedTerms.filter(term => !["vintage","historical","historic","antique","archival","archive","old","photo","photos","photograph","photographs","image","images","picture","pictures","of","the","and","in","for"].includes(term));
     if (terms.length && !terms.some(term => searchable.includes(term))) return null;
     return {
