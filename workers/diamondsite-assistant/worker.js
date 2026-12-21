@@ -1,4 +1,4 @@
-const MAX_MESSAGE=4000,MAX_HISTORY=8,MAX_SCREEN_IMAGE=4000000,TEXT_MODEL="@cf/zai-org/glm-4.7-flash",VISION_MODEL="@cf/mistralai/mistral-small-3.1-24b-instruct";
+const MAX_MESSAGE=4000,MAX_HISTORY=8,MAX_SCREEN_IMAGE=4000000,TEXT_MODEL="@cf/zai-org/glm-4.7-flash",FAST_TEXT_MODEL="@cf/ibm-granite/granite-4.0-h-micro",VISION_MODEL="@cf/mistralai/mistral-small-3.1-24b-instruct";
 const clean = value => typeof value === "string" ? value.trim() : "";
 const modelText = result => {
  let current=result;
@@ -67,7 +67,14 @@ export default { async fetch(request,env) {
      if(!answer) return unavailable("DIAMOND received the live frame, but the visual model returned no readable answer. Please try sharing again.",502);
    } else {
      const messages=[{role:"system",content:system+"\\nSCREEN ACCESS IS OFF. No screen image was supplied. Never claim that you can see the member's screen."},...history,{role:"user",content:message}];
-     const result=await env.AI.run(TEXT_MODEL,{messages,max_tokens:modeSettings[mode].max_tokens,temperature:modeSettings[mode].temperature});
+     const generationOptions={messages,max_tokens:modeSettings[mode].max_tokens,temperature:modeSettings[mode].temperature};
+     let result;
+     if(mode==="fast"){
+       try { result=await env.AI.run(FAST_TEXT_MODEL,generationOptions); }
+       catch { result=await env.AI.run(TEXT_MODEL,generationOptions); }
+     } else {
+       result=await env.AI.run(TEXT_MODEL,generationOptions);
+     }
      answer=modelText(result);
    }
    return answer?Response.json({answer,mode},{headers:{"Cache-Control":"no-store"}}):unavailable("DIAMOND's response service returned no text. Please try again.",502);
