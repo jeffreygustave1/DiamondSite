@@ -520,7 +520,7 @@ export async function onRequestGet({ request, env }) {
       }).filter(Boolean).sort((a,b) => b.importance - a.importance);
       return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore:false, notice: results.length + " map locations · OpenStreetMap · Up to 40 matches per search" }, { headers: { "Cache-Control": "public, max-age=300" } });
     } catch (error) {
-      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age":60 } });
+      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age=60" } });
     }
   }
 
