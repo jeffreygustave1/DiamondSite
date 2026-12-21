@@ -1,5 +1,5 @@
 const MAX_PAGE_BYTES = 900000;
-const MAX_TEXT = 3200;
+const MAX_TEXT = 7000;
 
 function safePublicUrl(value) {
   try {
@@ -21,12 +21,17 @@ function decodeEntities(value) {
 }
 
 function extractText(html) {
-  const title = decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
-  const body = html.replace(/<!--[\s\S]*?-->/g," ")
-    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside)[^>]*>[\s\S]*?<\/\1>/gi," ")
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)[^>]*>/gi,"\n")
-    .replace(/<[^>]+>/g," ");
-  const text = decodeEntities(body).replace(/[ \t]+/g," ").replace(/\n\s*/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+  const title = decodeEntities((html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "").replace(/<[^>]+>/g," ")).replace(/\\s+/g," ").trim();
+  const cleaned = html.replace(/<!--[\\s\\S]*?-->/g," ")
+    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside|dialog|template)[^>]*>[\\s\\S]*?<\\/\\1>/gi," ")
+    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/article|\\/section|\\/blockquote|\\/tr)[^>]*>/gi,"\\n");
+  const preferred = cleaned.match(/<(?:main|article)[^>]*>([\\s\\S]*?)<\\/(?:main|article)>/i)?.[1] || cleaned;
+  const blocks = preferred.replace(/<[^>]+>/g,"\\n").split(/\\n+/)
+    .map(line=>decodeEntities(line).replace(/[ \\t]+/g," ").trim())
+    .filter(line=>line.length>=35)
+    .filter(line=>!/^(accept all|cookie settings|privacy policy|sign in|subscribe now|advertisement)$/i.test(line));
+  const seen = new Set();
+  const text = blocks.filter(line=>{const key=line.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).join("\\n\\n");
   return { title, text: text.slice(0,MAX_TEXT) };
 }
 
