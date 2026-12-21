@@ -483,7 +483,7 @@ export async function onRequestGet({ request, env }) {
     fetchDuckDuckGo(providerQuery,kind),
     fetchBing(providerQuery,kind),
     fetchBraveSearch(providerQuery,kind==="videos"?"web":kind,env?.BRAVE_SEARCH_API_KEY),
-    kind==="videos"?Promise.resolve([]):fetchWikipediaSearch(query),
+    kind==="web"?fetchWikipediaSearch(query):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
   ]);
@@ -498,7 +498,7 @@ export async function onRequestGet({ request, env }) {
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Wikipedia","Google News"]
     : kind==="videos"
-      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","YouTube"]
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","Wikipedia","Google News","YouTube"]
       : kind==="shopping"
         ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Wikipedia"]
         : ["DuckDuckGo","Bing","Brave Search","Wikipedia"];
