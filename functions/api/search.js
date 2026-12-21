@@ -62,7 +62,7 @@ async function fetchGoogleNews(query){
   const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Google News returned "+response.status);
-  const xml=await response.text(),blocks=xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[];
+  const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:"Google News",snippet:xmlValue(block,"description"),source:"Google News",publishedAt:xmlValue(block,"pubDate")||null}}).filter(Boolean);
 }
 async function fetchWikipediaSearch(query){
