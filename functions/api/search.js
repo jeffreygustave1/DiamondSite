@@ -283,6 +283,9 @@ async function fetchLocalImages(env,query) {
     ).bind(matchQuery,...terms.map(term => "%" + term + "%"),phrase,phrase,MAX_RESULTS).all();
     return (found.results||[]).filter(item=>{
       const titleText = (String(item.title||"") + " " + String(item.page_title||"")).toLowerCase();
+      const pageUrl = safeHttpUrl(item.page_url);
+      if (!pageUrl) return false;
+      try { if (new URL(pageUrl).pathname === "/") return false; } catch { return false; }
       return terms.every(term=>titleText.includes(term));
     }).map(item=>({
       title:cleanText(item.title||item.page_title||"Image"),
