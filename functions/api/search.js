@@ -174,7 +174,38 @@ async function fetchWikipediaSearch(query){
   return Object.values(data.query?.pages||{}).map(page=>({title:cleanText(page.title),url:"https://en.wikipedia.org/?curid="+encodeURIComponent(page.pageid),displayUrl:"Wikipedia",snippet:cleanText(page.extract||""),source:"Wikipedia"})).filter(item=>item.title&&item.url);
 }
 
+function parseDuckDuckGoLite(html, source) {
+  if (!html || /anomaly-modal|challenge-form|bots use DuckDuckGo too/i.test(html)) return [];
+  const links = [...html.matchAll(/<a\\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\\s\\S]*?)<\\/a>/gi)];
+  const results = [];
+  const seen = new Set();
+  for (const match of links) {
+    const attrs = match[1] + " " + match[3];
+    if (!/class=["'][^"']*\\bresult-link\\b/i.test(attrs)) continue;
+    let href = match[2].replace(/&amp;/g, "&");
+    try {
+      const parsed = new URL(href, "https://lite.duckduckgo.com");
+      const redirect = parsed.searchParams.get("uddg");
+      if (redirect) href = redirect;
+    } catch {}
+    const url = safeHttpUrl(href);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const title = cleanText(match[4]);
+    if (!title) continue;
+    const after = html.slice(match.index + match[0].length, match.index + match[0].length + 1100);
+    const snippetMatch = after.match(/<td\\b[^>]*class=["'][^"']*\\bresult-snippet\\b[^"']*["'][^>]*>([\\s\\S]*?)<\\/td>/i);
+    results.push({
+      title, url, displayUrl: new URL(url).hostname,
+      snippet: cleanText(snippetMatch?.[1] || ""), source
+    });
+    if (results.length >= MAX_RESULTS) break;
+  }
+  return results;
+}
+
 async function fetchDuckDuckGo(query, kind, page=0) {
+  const source = kind === "news" ? "DuckDuckGo News" : "DuckDuckGo";
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
   if (page > 0) url.searchParams.set("s", String(page * 30));
@@ -182,12 +213,28 @@ async function fetchDuckDuckGo(query, kind, page=0) {
     url.searchParams.set("iar", "news");
     url.searchParams.set("ia", "news");
   }
-  const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+  let htmlResults = [];
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+      signal: AbortSignal.timeout(6500)
+    });
+    if (response.ok) htmlResults = parseDuckDuckGo(await response.text(), source);
+  } catch {}
+  if (htmlResults.length || kind === "news") return htmlResults;
+  const liteUrl = new URL("https://lite.duckduckgo.com/lite/");
+  liteUrl.searchParams.set("q", query);
+  if (page > 0) liteUrl.searchParams.set("s", String(page * 30));
+  const liteResponse = await fetch(liteUrl, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9"
+    },
     signal: AbortSignal.timeout(6500)
   });
-  if (!response.ok) throw new Error("Public web search returned " + response.status);
-  return parseDuckDuckGo(await response.text(), kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
+  if (!liteResponse.ok) throw new Error("DuckDuckGo HTML and Lite search returned " + liteResponse.status);
+  return parseDuckDuckGoLite(await liteResponse.text(), source);
 }
 
 
