@@ -151,6 +151,7 @@ async function fetchBHShopping(query, page=0) {
   if (!response.ok) throw new Error("B&H product search returned " + response.status);
   const html = await response.text();
   const starts = [...html.matchAll(/<div\b[^>]*data-selenium=["']miniProductPage["'][^>]*>/gi)];
+  if (!starts.length) throw new Error("B&H returned no product-card markup (" + html.length + " bytes; " + cleanText(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").slice(0,100) + ").");
   const results = [];
   for (let index = 0; index < starts.length; index++) {
     const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
