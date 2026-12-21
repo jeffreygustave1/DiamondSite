@@ -115,6 +115,28 @@ async function fetchBraveSearch(query, kind, apiKey) {
   }).filter(Boolean);
 }
 
+async function fetchBraveImages(query, apiKey) {
+  if (!apiKey) return [];
+  const url = new URL("https://api.search.brave.com/res/v1/images/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("count", String(MAX_RESULTS));
+  url.searchParams.set("country", "US");
+  url.searchParams.set("search_lang", "en");
+  url.searchParams.set("safesearch", "strict");
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json", "X-Subscription-Token": apiKey },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Brave Image Search returned " + response.status);
+  const data = await response.json();
+  return (data.results || []).slice(0, MAX_RESULTS).map(item => ({
+    title: cleanText(item.title || item.source || "Image"),
+    thumbnail: safeHttpUrl(item.thumbnail?.src || item.properties?.url),
+    pageUrl: safeHttpUrl(item.url),
+    source: "Brave Images"
+  })).filter(item => item.thumbnail && item.pageUrl);
+}
+
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
@@ -232,13 +254,25 @@ export async function onRequestGet({ request, env }) {
     const sources = [];
     let results = await fetchLocalImages(env,query);
     if (results.length) sources.push("DiamondSite Image Index");
-    if (results.length < MAX_RESULTS) {
-      try {
-        const external = await fetchCommons(query);
-        const seen = new Set(results.map(item=>item.thumbnail));
-        for (const item of external) if (!seen.has(item.thumbnail)) { seen.add(item.thumbnail); results.push(item); }
-        if (external.length) sources.push("Wikimedia Commons");
-      } catch {}
+    const [commonsResult, braveImagesResult] = await Promise.allSettled([
+      fetchCommons(query),
+      fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY)
+    ]);
+    const externalProviders = [
+      commonsResult.status === "fulfilled" ? commonsResult.value : [],
+      braveImagesResult.status === "fulfilled" ? braveImagesResult.value : []
+    ];
+    if (externalProviders[0].length) sources.push("Wikimedia Commons");
+    if (externalProviders[1].length) sources.push("Brave Images");
+    const seen = new Set(results.map(item => item.thumbnail));
+    for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
+      for (const items of externalProviders) {
+        const item = items[i];
+        if (item?.thumbnail && !seen.has(item.thumbnail) && results.length < MAX_RESULTS) {
+          seen.add(item.thumbnail);
+          results.push(item);
+        }
+      }
     }
     results = results.slice(0,MAX_RESULTS);
     return Response.json({results,sources,notice:results.length+" image results · "+(sources.join(" + ")||"No image matches in DiamondSite's index yet")},{headers:{"Cache-Control":"public, max-age=120"}});
