@@ -250,26 +250,28 @@ export async function onRequestGet({ request, env }) {
 
 
 
-  // Temporary coverage bridge: public providers supplement the first-party index
-  // while its independently crawled coverage expands. First-party results stay first.
-  if (results.length < 8) {
-    try {
-      const publicResults = await fetchDuckDuckGo(query, kind);
-      if (publicResults.length) {
-        sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
-        appendUnique(publicResults);
-      }
-    } catch {}
-  }
+  // Search multiple public-web indexes in parallel on every query. This broadens
+  // coverage even when DiamondSite already has local matches. Keep first-party
+  // results at the top, then blend external providers without duplicate URLs.
+  const [duckResult, bingResult] = await Promise.allSettled([
+    fetchDuckDuckGo(query, kind),
+    fetchBing(query, kind)
+  ]);
+  const duckResults = duckResult.status === "fulfilled" ? duckResult.value : [];
+  const bingResults = bingResult.status === "fulfilled" ? bingResult.value : [];
 
-  if (results.length < 8) {
-    try {
-      const bingResults = await fetchBing(query, kind);
-      if (bingResults.length) {
-        sources.push(kind === "news" ? "Bing News" : "Bing");
-        appendUnique(bingResults);
+  if (duckResults.length) sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
+  if (bingResults.length) sources.push(kind === "news" ? "Bing News" : "Bing");
+
+  const externalSeen = new Set(results.map(item => item.url));
+  const maxExternal = MAX_RESULTS - results.length;
+  for (let i = 0; i < Math.max(duckResults.length, bingResults.length) && results.length < MAX_RESULTS; i++) {
+    for (const item of [duckResults[i], bingResults[i]]) {
+      if (item?.url && !externalSeen.has(item.url) && results.length < MAX_RESULTS) {
+        externalSeen.add(item.url);
+        results.push(item);
       }
-    } catch {}
+    }
   }
 
   results = results.slice(0, MAX_RESULTS);
