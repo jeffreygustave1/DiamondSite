@@ -280,6 +280,35 @@ async function fetchBing(query, kind, page=0) {
   return parsed;
 }
 
+
+async function fetchMojeekSearch(query, page=0) {
+  const url = new URL("https://www.mojeek.com/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("s", String(page * 10));
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml"
+    },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Mojeek Search returned " + response.status);
+  const html = await response.text();
+  const blocks = [...html.matchAll(/<a\b[^>]*class=["'][^"']*\bob\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>([\s\S]*?)(?=<a\b[^>]*class=["'][^"']*\bob\b|$)/gi)];
+  const results = [];
+  const seen = new Set();
+  for (const match of blocks) {
+    const url = safeHttpUrl(match[1]);
+    const title = cleanText(match[2]);
+    if (!url || !title || seen.has(url) || /mojeek\.com/i.test(url)) continue;
+    seen.add(url);
+    const snippetMatch = match[3].match(/<p\b[^>]*class=["'][^"']*\bs\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+    results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source:"Mojeek"});
+    if (results.length >= MAX_RESULTS) break;
+  }
+  return results;
+}
+
 async function fetchBraveSearch(query, kind, apiKey, page=0) {
   if (!apiKey) return [];
   const endpoint = kind === "news" ? "https://api.search.brave.com/res/v1/news/search" : "https://api.search.brave.com/res/v1/web/search";
@@ -943,11 +972,12 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,bhResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,mojeekResult,googleNewsResult,youtubeResult,bhResult] = await Promise.allSettled([
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
+    kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
@@ -957,17 +987,18 @@ export async function onRequestGet({ request, env }) {
     bingResult.status==="fulfilled"?bingResult.value:[],
     braveResult.status==="fulfilled"?braveResult.value:[],
     yahooResult.status==="fulfilled"?yahooResult.value:[],
+    mojeekResult.status==="fulfilled"?mojeekResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[],
     bhResult.status==="fulfilled"?bhResult.value:[]
   ];
   const providerNames=kind==="news"
-    ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
+    ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News",null,"Google News",null,null]
     : kind==="videos"
-      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,null,"YouTube",null]
       : kind==="shopping"
-        ? [null,null,null,null,null,null,"B&H Photo"]
-        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
+        ? [null,null,null,null,null,null,null,"B&H Photo"]
+        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search","Mojeek",null,null,null];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
