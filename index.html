@@ -424,10 +424,10 @@
     }
 
   
-    /* Clean new-tab homepage: browser chrome belongs to search sessions, not the landing page. */
-    body:not(.browser-search-mode):not(.browser-mode) #browserShell,
+    /* Keep browser tabs visible on a newly created tab; hide browser chrome only on the untouched landing page. */
+    body:not(.browser-search-mode):not(.browser-mode):not(.browser-newtab-mode) #browserShell{display:none!important}
     body.browser-newtab-mode #browserShell,
-    body.browser-newtab-mode #browserShell.visible{display:none!important}
+    body.browser-newtab-mode #browserShell.visible{display:flex!important}
     body.browser-newtab-mode>header{margin-top:0!important;height:72px!important;flex-basis:72px!important;padding:0 clamp(18px,5vw,64px) 0 0!important}
     body.browser-newtab-mode>header .brand,
     body.browser-newtab-mode>header .header-actions{display:flex!important}
