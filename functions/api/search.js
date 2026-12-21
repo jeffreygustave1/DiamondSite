@@ -138,6 +138,39 @@ async function fetchBraveImages(query, apiKey) {
 }
 
 
+
+function isNasaRelatedQuery(query) {
+  return /\\b(nasa|space|astronom(y|ical)|planet(s|ary)?|mars|jupiter|saturn|moon|lunar|apollo|artemis|hubble|james webb|jwst|galaxy|galaxies|nebula|asteroid(s)?|comet(s)?|solar system|sunspot(s)?|eclipse|rocket(s)?|spacecraft|iss|international space station|earth observation|aurora|cosmos)\\b/i.test(query);
+}
+
+async function fetchNasaImages(query) {
+  const url = new URL("https://images-api.nasa.gov/search");
+  url.searchParams.set("q", query);
+  url.searchParams.set("media_type", "image");
+  url.searchParams.set("page_size", String(MAX_RESULTS));
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public NASA image search)" },
+    signal: AbortSignal.timeout(6500)
+  });
+  if (!response.ok) throw new Error("NASA Images returned " + response.status);
+  const data = await response.json();
+  return (data.collection?.items || []).slice(0, MAX_RESULTS).map(item => {
+    const metadata = item.data?.[0] || {};
+    const image = (item.links || []).find(link => link.render === "image" && link.href)?.href;
+    const nasaId = metadata.nasa_id;
+    const thumbnail = safeHttpUrl(image);
+    if (!thumbnail || !nasaId) return null;
+    return {
+      title: cleanText(metadata.title || "NASA image"),
+      thumbnail,
+      pageUrl: "https://images.nasa.gov/details/" + encodeURIComponent(nasaId),
+      source: "NASA Images",
+      description: cleanText(metadata.description || ""),
+      date: metadata.date_created || null
+    };
+  }).filter(Boolean);
+}
+
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
@@ -258,16 +291,20 @@ export async function onRequestGet({ request, env }) {
     // Openverse's public search endpoint has recently exhibited widespread
     // timeouts/5xx responses from server environments. Keep it out of the
     // request path until its availability is reliable; no paid key required.
-    const [commonsResult, braveImagesResult] = await Promise.allSettled([
+    const nasaEnabled = isNasaRelatedQuery(query);
+    const [commonsResult, nasaResult, braveImagesResult] = await Promise.allSettled([
       fetchCommons(query),
+      nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
       fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY)
     ]);
     const externalProviders = [
       commonsResult.status === "fulfilled" ? commonsResult.value : [],
+      nasaResult.status === "fulfilled" ? nasaResult.value : [],
       braveImagesResult.status === "fulfilled" ? braveImagesResult.value : []
     ];
     if (externalProviders[0].length) sources.push("Wikimedia Commons");
-    if (externalProviders[1].length) sources.push("Brave Images");
+    if (externalProviders[1].length) sources.push("NASA Images");
+    if (externalProviders[2].length) sources.push("Brave Images");
     const seen = new Set(results.map(item => item.thumbnail));
     for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
       for (const items of externalProviders) {
