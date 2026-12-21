@@ -1,6 +1,7 @@
 const MAX_MESSAGE = 20000;
 const MAX_HISTORY = 8;
-const MAX_SCREEN_IMAGE = 4000000;
+const MAX_SCREEN_IMAGE = 14000000;
+const MAX_IMAGES = 4;
 
 function sessionFrom(request) {
   const raw = request.headers.get("Cookie") || "";
@@ -25,9 +26,13 @@ export async function onRequestPost({ request, env }) {
   const screenShareActive = body?.screenShareActive === true;
   const screenshotAttached = body?.screenshotAttached === true;
   const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" ? body.screenImage : "";
-  if ((screenShareActive || screenshotAttached) && !screenImage) return json({ error: "Screen sharing is on, but DIAMOND did not receive a screenshot. Restart screen sharing and try again." }, 422);
-  if (screenImage.length > MAX_SCREEN_IMAGE) return json({ error: "The shared screen image is too large. Restart screen sharing and try again." }, 413);
-  if (screenImage && !/^data:image\/(?:jpeg|png|webp);base64,/i.test(screenImage)) return json({ error: "The shared screen image format is not supported. Restart screen sharing and try again." }, 422);
+  const images = Array.isArray(body?.images) ? body.images : [];
+  if (images.length > MAX_IMAGES) return json({ error: "Choose up to four images per message." }, 413);
+  const imageList = screenImage && !images.includes(screenImage) ? [screenImage, ...images] : images;
+  const totalImageChars = imageList.reduce((sum, image) => sum + (typeof image === "string" ? image.length : 0), 0);
+  if ((screenShareActive || screenshotAttached) && !screenImage && images.length === 0) return json({ error: "Screen sharing is on, but DIAMOND did not receive an image. Restart screen sharing and try again." }, 422);
+  if (totalImageChars > MAX_SCREEN_IMAGE) return json({ error: "The selected images are too large. Choose fewer or smaller images." }, 413);
+  if (imageList.some(image => typeof image !== "string" || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(image))) return json({ error: "An image format is not supported. Use JPEG, PNG, or WebP." }, 422);
   const screenContext = typeof body?.screenContext === "string" ? body.screenContext.slice(0, 1800) : "";
   const history = (Array.isArray(body?.history) ? body.history.slice(-MAX_HISTORY) : [])
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
@@ -52,7 +57,7 @@ export async function onRequestPost({ request, env }) {
     const upstream = await env.ASSISTANT.fetch("https://diamondchat-internal/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, mode, history, memory: memories, screenImage, screenShareActive: screenShareActive && Boolean(screenImage), screenshotAttached: screenshotAttached && Boolean(screenImage), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
+      body: JSON.stringify({ message, mode, history, memory: memories, images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
     const data = await upstream.json();
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
