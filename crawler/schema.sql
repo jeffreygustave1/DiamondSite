@@ -52,3 +52,12 @@ CREATE TRIGGER IF NOT EXISTS search_news_au AFTER UPDATE ON search_news BEGIN
   VALUES('delete',old.id,old.title,old.description);
   INSERT INTO search_news_fts(rowid,title,description) VALUES(new.id,new.title,new.description);
 END;
+
+CREATE TABLE IF NOT EXISTS rss_feeds (feed_url TEXT PRIMARY KEY, hostname TEXT NOT NULL, etag TEXT, last_modified TEXT, next_fetch_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_fetched_at TEXT, last_error TEXT, enabled INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS idx_rss_feeds_due ON rss_feeds(enabled,next_fetch_at,hostname);
+CREATE TABLE IF NOT EXISTS rss_items (id INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, page_url TEXT NOT NULL, feed_url TEXT NOT NULL, hostname TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', published_at TEXT, discovered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_rss_items_date ON rss_items(published_at);
+CREATE VIRTUAL TABLE IF NOT EXISTS rss_items_fts USING fts5(title,description,content='rss_items',content_rowid='id',tokenize='unicode61');
+CREATE TRIGGER IF NOT EXISTS rss_items_ai AFTER INSERT ON rss_items BEGIN INSERT INTO rss_items_fts(rowid,title,description) VALUES(new.id,new.title,new.description); END;
+CREATE TRIGGER IF NOT EXISTS rss_items_ad AFTER DELETE ON rss_items BEGIN INSERT INTO rss_items_fts(rss_items_fts,rowid,title,description) VALUES('delete',old.id,old.title,old.description); END;
+CREATE TRIGGER IF NOT EXISTS rss_items_au AFTER UPDATE ON rss_items BEGIN INSERT INTO rss_items_fts(rss_items_fts,rowid,title,description) VALUES('delete',old.id,old.title,old.description); INSERT INTO rss_items_fts(rowid,title,description) VALUES(new.id,new.title,new.description); END;
