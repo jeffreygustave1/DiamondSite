@@ -99,6 +99,25 @@ try {
     report.checks.push({ name: item.kind + ' pagination API', status: 'passed', count: data.results.length, hasMore: Boolean(data.hasMore), sources: data.sources || [] });
   }
 
+  // Verify image search filter parameters are accepted by the live API.
+  const filteredImages = new URL('/api/search', base);
+  filteredImages.searchParams.set('q', 'blue mountain lake');
+  filteredImages.searchParams.set('kind', 'images');
+  filteredImages.searchParams.set('safeSearch', 'strict');
+  filteredImages.searchParams.set('color', 'blue');
+  const filteredResponse = await page.request.get(filteredImages.toString(), { timeout: 60000 });
+  assert(filteredResponse.ok(), 'Filtered image search returned HTTP ' + filteredResponse.status());
+  const filteredData = await filteredResponse.json();
+  assert(Array.isArray(filteredData.results), 'Filtered image search did not return a results array');
+  report.checks.push({ name: 'image filters API', status: 'passed', count: filteredData.results.length, sources: filteredData.sources || [] });
+
+  // Verify the public page reader rejects private-network targets.
+  const privateReadUrl = new URL('/api/read', base);
+  privateReadUrl.searchParams.set('url', 'https://127.0.0.1/');
+  const privateReadResponse = await page.request.get(privateReadUrl.toString(), { timeout: 15000 });
+  assert([400, 403].includes(privateReadResponse.status()), 'Reader must reject private IP targets');
+  report.checks.push({ name: 'reader private-network protection', status: 'passed', statusCode: privateReadResponse.status() });
+
   // Verify the public reader returns usable article text and metadata.
   const readUrl = new URL('/api/read', base);
   readUrl.searchParams.set('url', 'https://www.nasa.gov/');
