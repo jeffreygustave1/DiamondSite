@@ -600,20 +600,81 @@
     /* Larger image/video galleries and a tall map canvas. */
     .image-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}.image-card img{height:190px}.image-card .source{margin:0 10px 10px}
     .video-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}.video-card{min-width:0;overflow:hidden;border:1px solid rgba(190,139,96,.48);border-radius:15px;background:rgba(255,255,255,.045)}.video-card>a{display:block;position:relative;aspect-ratio:16/9;background:rgba(0,0,0,.3);overflow:hidden}.video-card>a img{display:block;width:100%;height:100%;object-fit:cover}.video-poster{height:100%;display:grid;place-items:center;color:#f4d9b9;font-size:38px;background:linear-gradient(135deg,#513622,#1b120d)}.video-copy{display:flex;flex-direction:column;gap:7px;padding:12px}.video-copy strong{font-size:13px;line-height:1.4;color:#f3e6d8}.video-copy .source{align-self:flex-start;margin:0}main:has(.map-viewer){width:min(1440px,calc(100% - 28px))}.map-viewer{height:calc(100dvh - 215px);min-height:520px;margin:8px 0 16px}@media(max-width:600px){.image-card img{height:160px}.video-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.video-copy{padding:9px}.video-copy strong{font-size:12px}.map-viewer{height:calc(100dvh - 190px);min-height:460px}}
+  
+    /* Edge-inspired browser controls and context menus */
+    .browser-menu-launch{width:36px;height:36px;display:grid;place-content:center;gap:4px;border:1px solid rgba(190,139,96,.55);border-radius:11px;background:rgba(48,32,22,.88);cursor:pointer}
+    .browser-menu-launch span{display:block;width:15px;height:1.5px;border-radius:2px;background:#f0ddca}
+    .browser-menu,.browser-tab-context{position:fixed;z-index:2147483647;width:278px;max-height:min(78vh,680px);overflow-y:auto;padding:7px;border:1px solid rgba(190,139,96,.7);border-radius:13px;background:rgba(35,24,17,.98);color:#f4e7d9;box-shadow:0 16px 48px #0009;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+    .browser-menu{top:62px;right:12px}.browser-tab-context{top:0;left:0}
+    .browser-menu[hidden],.browser-tab-context[hidden]{display:none!important}
+    .browser-menu button,.browser-tab-context button{width:100%;min-height:35px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#f0e1d2;text-align:left;font:500 12px/1.25 inherit;cursor:pointer;white-space:nowrap}
+    .browser-menu button:hover,.browser-tab-context button:hover{background:rgba(190,139,96,.2);color:#fff}
+    .browser-menu kbd,.browser-tab-context kbd{font:10px/1.2 inherit;color:#bfa88f;opacity:.9}
+    .browser-menu-separator{height:1px;margin:5px 6px;background:rgba(190,139,96,.24)}
+    .browser-menu-subwrap{position:relative}
+    .browser-menu-subwrap>.browser-menu-more span{margin-left:auto;font-size:17px}
+    .browser-menu-submenu{display:none;position:fixed;z-index:2147483647;width:225px;padding:6px;border:1px solid rgba(190,139,96,.7);border-radius:12px;background:rgba(35,24,17,.99);box-shadow:0 12px 36px #0009}
+    .browser-menu-subwrap:hover .browser-menu-submenu,.browser-menu-subwrap:focus-within .browser-menu-submenu{display:block}
+    .browser-menu-submenu button{min-height:34px}
+    .browser-menu .browser-menu-subwrap{padding-top:3px}
+    .browser-menu-launch:focus-visible,.browser-menu button:focus-visible,.browser-tab-context button:focus-visible{outline:2px solid #e4bd91;outline-offset:1px}
+    .ai-launch-label{display:none}
+    body.browser-search-mode .global-controls{position:fixed!important;top:72px!important;right:12px!important;left:auto!important;width:42px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:14px!important;pointer-events:none!important}
+    body.browser-search-mode .global-controls>.global-control-wrap,body.browser-search-mode .global-controls>.ai-launch{position:relative!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;pointer-events:auto!important}
+    body.browser-search-mode .global-controls>.ai-launch{width:42px!important;height:42px!important;border-radius:50%!important}
+    body.browser-search-mode .global-controls>.global-control-wrap:nth-child(1){order:0}
+    body.browser-search-mode .global-controls>.ai-launch{order:1}
+    body.browser-search-mode .global-controls>.browser-menu-wrap{order:2}
+    body.browser-search-mode .profile-popover{left:auto;right:48px;top:0}
+    body.browser-search-mode .apps-popover{position:fixed;right:56px;top:160px;left:auto}
+    body.browser-search-mode .browser-menu{right:58px;top:120px}
+    @media(max-width:600px){body.browser-search-mode .global-controls{top:68px!important;right:8px!important;gap:11px!important}.browser-menu{right:52px;width:min(278px,calc(100vw - 64px));max-height:76vh}.browser-tab-context{width:min(278px,calc(100vw - 20px))}}
+
   </style>
 </head>
 <body>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="https://raw.githubusercontent.com/jeffreygustave1/diamondlounge/main/diamond.gif" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
-  <div class="global-controls" aria-label="Diamond account and apps">
+  <div class="global-controls" aria-label="DiamondSite browser controls">
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>Guest profile</strong><span>Member sign-in is not connected yet.</span></section></div>
-    <div class="global-control-wrap"><button class="apps-launch" id="appsLaunch" type="button" aria-label="Open Diamond apps" aria-expanded="false"><span></span><span></span><span></span><span></span></button><section class="global-popover apps-popover" id="appsPopover" hidden><div class="diamond-app-grid">
+    <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
+    <div class="global-control-wrap browser-menu-wrap"><button class="browser-menu-launch" id="browserMenuButton" type="button" aria-label="Open DiamondSite menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      <section class="browser-menu" id="browserMenu" aria-label="DiamondSite menu" hidden>
+        <button type="button" data-browser-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
+        <button type="button" data-browser-action="new-window">New window <kbd>Ctrl+N</kbd></button>
+        <button type="button" data-browser-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+        <div class="browser-menu-separator"></div>
+        <button type="button" data-browser-action="zoom-in">Zoom in <kbd>Ctrl++</kbd></button>
+        <button type="button" data-browser-action="zoom-out">Zoom out <kbd>Ctrl+-</kbd></button>
+        <button type="button" data-browser-action="zoom-reset">Reset zoom <kbd>Ctrl+0</kbd></button>
+        <button type="button" data-browser-action="favorites">Favorites <kbd>Ctrl+D</kbd></button>
+        <button type="button" data-browser-action="history">History <kbd>Ctrl+H</kbd></button>
+        <button type="button" data-browser-action="downloads">Downloads <kbd>Ctrl+J</kbd></button>
+        <button type="button" data-browser-action="extensions">Extensions</button>
+        <button type="button" data-browser-action="passwords">Passwords</button>
+        <button type="button" data-browser-action="clear-data">Delete browsing data <kbd>Ctrl+Shift+Delete</kbd></button>
+        <button type="button" data-browser-action="print">Print <kbd>Ctrl+P</kbd></button>
+        <button type="button" data-browser-action="split">Split screen</button>
+        <button type="button" data-browser-action="screenshot">Screenshot</button>
+        <button type="button" data-browser-action="find">Find on page <kbd>Ctrl+F</kbd></button>
+        <div class="browser-menu-subwrap"><button type="button" class="browser-menu-more" aria-haspopup="true">More tools <span>›</span></button>
+          <div class="browser-menu-submenu">
+            <button type="button" data-browser-action="share">Share</button>
+            <button type="button" data-browser-action="safe">Safe page</button>
+            <button type="button" data-browser-action="cast">Cast media to device</button>
+            <button type="button" data-browser-action="apps">Website apps</button>
+            <button type="button" data-browser-action="shopping">Perform shopping</button>
+            <button type="button" data-browser-action="customize">Customize DiamondSite</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <section class="global-popover apps-popover" id="appsPopover" hidden><strong>Website apps</strong><div class="diamond-app-grid">
       <button type="button" data-app-url="https://diamond-lounge.pages.dev" data-app-title="Diamond Lounge"><span class="app-gem">💎</span><small>Diamond Lounge</small></button>
-      <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><img class="app-logo app-logo-chat" src="https://diamondchat.pages.dev/diamond-logo.png" alt="DiamondChat twilight diamond"><small>DiamondChat</small></button>
+      <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><img class="app-logo app-logo-chat" src="https://diamondchat.pages.dev/diamond-logo.png" alt="DiamondChat"><small>DiamondChat</small></button>
       <button type="button" data-app-url="https://diamond-bot.pages.dev" data-app-title="Diamond Bot"><span class="app-gem">✧</span><small>Diamond Bot</small></button>
       <button type="button" data-app-url="https://diamondsite.pages.dev" data-app-title="DiamondSite"><img class="app-logo" src="/icons/diamond.svg" alt=""><small>DiamondSite</small></button>
       <button type="button" data-app-url="https://diamondlux.pages.dev" data-app-title="DiamondLux"><span class="app-gem">🛍️</span><small>DiamondLux</small></button>
-    </div></section></div>
-    <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""></button>
+    </div></section>
   </div>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
@@ -652,6 +713,15 @@
     <section class="results" id="results" aria-label="Search results"></section>
     <section class="browser-shell" id="browserShell" aria-label="DiamondSite browser">
       <div class="browser-tabs" id="browserTabs" role="tablist" aria-label="Browser tabs"><button class="browser-tab" type="button" id="browserNewTab" aria-label="New tab" title="New tab">＋</button></div>
+      <div class="browser-tab-context" id="browserTabContext" role="menu" aria-label="New tab options" hidden>
+        <button type="button" data-tab-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+        <button type="button" data-tab-action="new-window">New window <kbd>Ctrl+N</kbd></button>
+        <button type="button" data-tab-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
+        <div class="browser-menu-separator"></div>
+        <button type="button" data-tab-action="tab-group">New tab in group</button>
+        <button type="button" data-tab-action="new-group">New group</button>
+        <button type="button" data-tab-action="split">New split view with current tab <kbd>Ctrl+Shift+2</kbd></button>
+      </div>
       <div class="browser-toolbar">
         <button type="button" id="browserBack" aria-label="Back" title="Back">‹</button>
         <button type="button" id="browserForward" aria-label="Forward" title="Forward">›</button>
@@ -688,11 +758,46 @@
     const aiModePicker=document.getElementById("aiModePicker"),aiModeCurrent=document.getElementById("aiModeCurrent"),aiModeCurrentLabel=document.getElementById("aiModeCurrentLabel"),aiModeMenu=document.getElementById("aiModeMenu");let aiMode=(()=>{try{return localStorage.getItem("diamondsite-ai-mode")||"auto"}catch{return "auto"}})();const aiModeNames={auto:"Auto",fast:"Fast",think:"Think",intelligent:"Intelligent",creative:"Creative",precise:"Precise"};function closeAiModeMenu(){aiModeMenu.hidden=true;aiModeCurrent.setAttribute("aria-expanded","false")}function setAiMode(mode){if(!Object.prototype.hasOwnProperty.call(aiModeNames,mode))return;aiMode=mode;aiModeCurrentLabel.textContent=aiModeNames[mode];aiModePicker?.querySelectorAll("[data-ai-mode]").forEach(button=>{const selected=button.dataset.aiMode===mode;button.classList.toggle("active",selected);button.setAttribute("aria-checked",String(selected))});try{localStorage.setItem("diamondsite-ai-mode",mode)}catch{}aiStatus.textContent="DIAMOND mode: "+aiModeNames[mode];closeAiModeMenu()}aiModeCurrent.addEventListener("click",()=>{const opening=aiModeMenu.hidden;aiModeMenu.hidden=!opening;aiModeCurrent.setAttribute("aria-expanded",String(opening))});aiModePicker.addEventListener("click",event=>{const button=event.target.closest("[data-ai-mode]");if(button)setAiMode(button.dataset.aiMode)});document.addEventListener("click",event=>{if(!event.target.closest("#aiModePicker"))closeAiModeMenu()});aiModePicker.addEventListener("keydown",event=>{if(event.key==="Escape")closeAiModeMenu()});setAiMode(aiMode);
 
     function setAiOpen(open){aiPanel.classList.toggle('open',open);aiPanel.setAttribute('aria-hidden',String(!open));aiLaunch.setAttribute('aria-expanded',String(open));if(open)setTimeout(()=>aiPrompt.focus({preventScroll:true}),180);else{aiPrompt.blur();if(typeof stopAllScreenSharing==='function')stopAllScreenSharing();else if(typeof stopDiamondScreenShare==='function')stopDiamondScreenShare()}}
-    const memberAvatar=document.getElementById('memberAvatar'),profilePopover=document.getElementById('profilePopover'),appsLaunch=document.getElementById('appsLaunch'),appsPopover=document.getElementById('appsPopover');
-    memberAvatar.addEventListener('click',()=>{profilePopover.hidden=!profilePopover.hidden;appsPopover.hidden=true;memberAvatar.setAttribute('aria-expanded',String(!profilePopover.hidden));appsLaunch.setAttribute('aria-expanded','false')});
-    appsLaunch.addEventListener('click',()=>{appsPopover.hidden=!appsPopover.hidden;profilePopover.hidden=true;appsLaunch.setAttribute('aria-expanded',String(!appsPopover.hidden));memberAvatar.setAttribute('aria-expanded','false')});
-    document.querySelectorAll('[data-app-url]').forEach(button=>button.addEventListener('click',()=>{openExternalWebsite(button.dataset.appUrl,button.dataset.appTitle);appsPopover.hidden=true;appsLaunch.setAttribute('aria-expanded','false')}));
-    document.addEventListener('click',event=>{if(!event.target.closest('.global-control-wrap')){profilePopover.hidden=true;appsPopover.hidden=true;memberAvatar.setAttribute('aria-expanded','false');appsLaunch.setAttribute('aria-expanded','false')}});
+    const memberAvatar=document.getElementById('memberAvatar'),profilePopover=document.getElementById('profilePopover'),appsPopover=document.getElementById('appsPopover'),browserMenuButton=document.getElementById('browserMenuButton'),browserMenu=document.getElementById('browserMenu');
+    memberAvatar.addEventListener('click',()=>{profilePopover.hidden=!profilePopover.hidden;appsPopover.hidden=true;browserMenu.hidden=true;memberAvatar.setAttribute('aria-expanded',String(!profilePopover.hidden));browserMenuButton.setAttribute('aria-expanded','false')});
+    browserMenuButton.addEventListener('click',()=>{browserMenu.hidden=!browserMenu.hidden;profilePopover.hidden=true;appsPopover.hidden=true;browserMenuButton.setAttribute('aria-expanded',String(!browserMenu.hidden));memberAvatar.setAttribute('aria-expanded','false')});
+    document.querySelectorAll('[data-app-url]').forEach(button=>button.addEventListener('click',()=>{openExternalWebsite(button.dataset.appUrl,button.dataset.appTitle);appsPopover.hidden=true;browserMenu.hidden=true;browserMenuButton.setAttribute('aria-expanded','false')}));
+    document.addEventListener('click',event=>{if(!event.target.closest('.global-control-wrap')&&!event.target.closest('#appsPopover')){profilePopover.hidden=true;browserMenu.hidden=true;memberAvatar.setAttribute('aria-expanded','false');browserMenuButton.setAttribute('aria-expanded','false')}});
+    const browserTabContext=document.getElementById('browserTabContext'),browserNewTabButton=document.getElementById('browserNewTab');
+    function placeTabContextMenu(x,y){browserTabContext.hidden=false;const width=278,height=Math.min(310,window.innerHeight-16);browserTabContext.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+'px';browserTabContext.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+'px'}
+    browserNewTabButton.addEventListener('contextmenu',event=>{event.preventDefault();placeTabContextMenu(event.clientX,event.clientY)});
+    browserNewTabButton.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){event.preventDefault();const rect=browserNewTabButton.getBoundingClientRect();placeTabContextMenu(rect.left,rect.bottom+5)}});
+    document.addEventListener('click',event=>{if(!event.target.closest('#browserTabContext'))browserTabContext.hidden=true});
+    function browserNotice(message){statusEl.textContent=message;browserTitle.textContent=message}
+    function browserNewWindow(privateMode=false){if(privateMode){browserNotice('InPrivate windows are controlled by your device browser. Use its menu or Ctrl+Shift+N; DiamondSite cannot create a private browser context from a webpage.');return}const opened=window.open(location.href,'_blank','noopener');if(!opened)browserNotice('Your browser blocked the new window. Allow pop-ups for DiamondSite to open another window.')}
+    function createNamedTabGroup(name){const tab=createBrowserTab();tab.group=String(name||'New group').slice(0,32);tab.title=tab.group+' · New tab';persistBrowserSession();renderBrowserTabs();browserNotice('Created tab in group: '+tab.group)}
+    function runBrowserAction(action){
+      const tab=activeTab(),url=tab?.url||currentBrowserUrl||location.href;
+      if(action==='new-tab'){createBrowserTab();return}
+      if(action==='new-window'){browserNewWindow(false);return}
+      if(action==='inprivate'){browserNewWindow(true);return}
+      if(action==='tab-group'){let name=browserTabs.find(t=>t.group)?.group;if(!name)name=prompt('Name your tab group:','Work');if(name)createNamedTabGroup(name);return}
+      if(action==='new-group'){const name=prompt('Name your new tab group:','New group');if(name)createNamedTabGroup(name);return}
+      if(action==='zoom-in'||action==='zoom-out'||action==='zoom-reset'){let z=Number(sessionStorage.getItem('diamondsite-zoom')||100);z=action==='zoom-in'?Math.min(200,z+10):action==='zoom-out'?Math.max(50,z-10):100;document.documentElement.style.zoom=z+'%';sessionStorage.setItem('diamondsite-zoom',String(z));browserNotice('DiamondSite zoom: '+z+'%');return}
+      if(action==='favorites'){if(!tab?.url){browserNotice('Open a website first to add it to Favorites.');return}let list=[];try{list=JSON.parse(localStorage.getItem('diamondsite-favorites')||'[]')}catch{}if(!list.some(x=>x.url===tab.url)){list.push({url:tab.url,title:tab.title||new URL(tab.url).hostname});localStorage.setItem('diamondsite-favorites',JSON.stringify(list))}browserNotice('Saved to DiamondSite Favorites.');return}
+      if(action==='history'){browserNotice('This session has '+browserTabs.reduce((n,t)=>n+t.history.length,0)+' browser history entries across '+browserTabs.length+' tabs.');return}
+      if(action==='clear-data'){if(confirm('Clear DiamondSite saved favorites and this browser tab session? This cannot clear Safari/Chrome cookies or website sign-ins.')){localStorage.removeItem('diamondsite-favorites');sessionStorage.removeItem(BROWSER_SESSION_KEY);browserNotice('DiamondSite favorites and tab-session data cleared. Website cookies were not changed.')}return}
+      if(action==='print'){try{browserFrame.contentWindow.print()}catch{browserNotice('The website blocks embedded printing. Use the publisher website’s own print control.')}return}
+      if(action==='split'){browserNotice('Split view is not available in this web-based browser shell yet. The device browser can split DiamondSite with another window.');return}
+      if(action==='screenshot'){browserNotice('A webpage screenshot cannot be captured from a cross-origin embedded site. Use your device screenshot controls.');return}
+      if(action==='find'){const q=prompt('Find text on this DiamondSite page:');if(q){const found=window.find?.(q);browserNotice(found?'Found text in the DiamondSite page.':'The embedded website does not expose its page text to DiamondSite. Use its own Find command.')}return}
+      if(action==='downloads'||action==='extensions'||action==='passwords'){browserNotice(action==='downloads'?'Downloads are managed by your device browser.':action==='extensions'?'Browser extensions are managed by Safari, Chrome, or Edge, not by a webpage.':'Saved passwords are securely managed by your device browser or password manager.');return}
+      if(action==='share'){if(navigator.share)navigator.share({title:tab?.title||document.title,url}).catch(()=>{});else navigator.clipboard?.writeText(url).then(()=>browserNotice('Page link copied.')).catch(()=>browserNotice('Sharing is not available in this browser.'));return}
+      if(action==='safe'){browserNotice(url.startsWith('https://')?'This page uses HTTPS encryption. That does not guarantee the site itself is trustworthy.':'This page is not using HTTPS. Avoid entering sensitive information.');return}
+      if(action==='cast'){browserNotice('Casting is controlled by your device browser and operating system. DiamondSite cannot start a cast session from an embedded page.');return}
+      if(action==='apps'){appsPopover.hidden=!appsPopover.hidden;browserMenu.hidden=true;return}
+      if(action==='shopping'){const q=input.value.trim();if(q){kind='shopping';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));runSearch(q)}else browserNotice('Search for a product first, then choose Perform shopping.');return}
+      if(action==='customize'){const choice=prompt('Customize DiamondSite: enter “zoom” to adjust page zoom, or “motion” to toggle reduced motion.','zoom');if(choice==='zoom'){const value=Number(prompt('Choose zoom from 50 to 200:',String(Number(sessionStorage.getItem('diamondsite-zoom')||100))));if(value>=50&&value<=200){document.documentElement.style.zoom=value+'%';sessionStorage.setItem('diamondsite-zoom',String(value))}}else if(choice==='motion'){document.body.classList.toggle('reduce-motion');browserNotice('Reduced motion '+(document.body.classList.contains('reduce-motion')?'enabled':'disabled')+'.')}return}
+    }
+    browserMenu.addEventListener('click',event=>{const button=event.target.closest('[data-browser-action]');if(!button)return;runBrowserAction(button.dataset.browserAction);if(!['apps'].includes(button.dataset.browserAction)){browserMenu.hidden=true;browserMenuButton.setAttribute('aria-expanded','false')}});
+    browserTabContext.addEventListener('click',event=>{const button=event.target.closest('[data-tab-action]');if(!button)return;runBrowserAction(button.dataset.tabAction);browserTabContext.hidden=true});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'){browserMenu.hidden=true;browserTabContext.hidden=true;browserMenuButton.setAttribute('aria-expanded','false')}});
+
     aiPrompt.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(aiPrompt.value.trim())aiForm.requestSubmit()}});aiPrompt.addEventListener('input',()=>{aiPrompt.style.height='48px';aiPrompt.style.height=Math.min(aiPrompt.scrollHeight,144)+'px'});
     aiLaunch.addEventListener('click',()=>setAiOpen(!aiPanel.classList.contains('open')));aiClose.addEventListener('click',()=>setAiOpen(false));const aiSettings=document.getElementById('aiSettings');document.getElementById('aiSettingsOpen').addEventListener('click',()=>{aiSettings.hidden=true;aiMessages.hidden=false;aiForm.hidden=false;document.querySelector('.ai-context').hidden=false});document.getElementById('settingsBack').addEventListener('click',()=>{aiSettings.hidden=true;aiMessages.hidden=false;aiForm.hidden=false;document.querySelector('.ai-context').hidden=false});document.getElementById('settingMotion').addEventListener('change',e=>document.body.classList.toggle('reduce-motion',e.target.checked));document.getElementById('settingMemory').addEventListener('change',e=>{document.getElementById('clearMemory').disabled=!e.target.checked});const clearMem=async()=>{try{const r=await fetch('/api/memories',{method:'DELETE'});aiStatus.textContent=r.ok?'Saved memories cleared for this browser session.':'Memory clearing is not available on this version yet.'}catch{aiStatus.textContent='Memory clearing is not available on this version yet.'}};document.getElementById('settingsClearMemory').addEventListener('click',clearMem);document.getElementById('clearMemory').addEventListener('click',clearMem);document.getElementById('composePlus').addEventListener('click',()=>document.getElementById('composeFile').click());
      const composeScreenShare=document.getElementById('composeScreenShare'),screenShareMenu=document.getElementById('screenShareMenu'),shareBrowserTab=document.getElementById('shareBrowserTab'),allowWebsiteVision=document.getElementById('allowWebsiteVision');
