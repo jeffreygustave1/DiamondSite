@@ -647,8 +647,8 @@ export async function onRequestGet({ request, env }) {
     if (productSourceItems.length) sources.push("ProductSource");
     if (bhItems.length) sources.push("B&H Photo");
     const errors = [];
-    if (productSourceResult.status === "rejected") errors.push("ProductSource: " + String(productSourceResult.reason?.message || "request failed").slice(0, 120));
-    if (bhResult.status === "rejected") errors.push("B&H Photo: " + String(bhResult.reason?.message || "request failed").slice(0, 120));
+    if (productSourceResult.status === "rejected") errors.push("ProductSource search temporarily timed out.");
+    if (bhResult.status === "rejected") errors.push("B&H Photo product feed is temporarily unavailable.");
 
     // If structured product feeds are unavailable, keep Shopping useful with
     // clearly labeled public-web discovery links. These cards do not invent
@@ -680,9 +680,10 @@ export async function onRequestGet({ request, env }) {
         }
       }
     }
+    const feedNote = errors.length ? " Feed status: " + errors.join(" ") : "";
     const notice = results.length
-      ? results.length + (results.some(item => item.product) ? " product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying."
-      : "No matching products were returned by the connected product feeds or public search providers. Try a broader product name.";
+      ? results.length + (results.some(item => item.product) ? " product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying." + feedNote
+      : "No matching products were returned by the connected product feeds or public search providers. Try a broader product name." + feedNote;
     return Response.json({
       results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
       notice,
