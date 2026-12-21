@@ -177,6 +177,12 @@ async function fetchBHShopping(query, page=0) {
       }
     });
   }
+  if (!results.length && starts.length) {
+    const sample = html.slice(starts[0].index, starts[1]?.index || html.length);
+    const rawHref = sample.match(/<a\b[^>]*data-selenium=["']miniProductPageProductNameLink["'][^>]*href=["']([^"']+)["']/i)?.[1] || sample.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-selenium=["']miniProductPageProductNameLink["']/i)?.[1] || "missing";
+    const rawName = sample.match(/data-selenium=["']miniProductPageProductName["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "missing";
+    throw new Error("B&H product parser got no results; href=" + rawHref.slice(0,120) + "; title=" + cleanText(rawName).slice(0,80) + "; html=" + html.length + ".");
+  }
   return results;
 }
 
@@ -786,7 +792,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "shopping") {
-    results = results.filter(item => shoppingRelevance(item, query) >= (query.match(/[a-z0-9]{3,}/gi)?.length >= 3 ? 6 : 3));
+    results = results.filter(item => shoppingRelevance(item, query) >= (query.match(/[a-z0-9]{3,}/gi)?.length >= 2 ? 6 : 3));
     const commerceScore = item => {
       const haystack = (item.url + " " + item.title + " " + item.snippet).toLowerCase();
       let score = 0;
