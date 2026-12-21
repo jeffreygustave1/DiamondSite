@@ -1,6 +1,6 @@
 const MAX_MESSAGE = 4000;
 const MAX_HISTORY = 8;
-const MAX_SCREEN_IMAGE = 3000000;
+const MAX_SCREEN_IMAGE = 4000000;
 
 function sessionFrom(request) {
   const raw = request.headers.get("Cookie") || "";
@@ -22,7 +22,7 @@ export async function onRequestPost({ request, env }) {
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 4,000 characters." }, 413);
   const screenShareActive = body?.screenShareActive === true;
   const screenshotAttached = body?.screenshotAttached === true;
-  const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" && body.screenImage.length <= MAX_SCREEN_IMAGE ? body.screenImage : "";
+  const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" ? body.screenImage : "";\n  if ((screenShareActive || screenshotAttached) && !screenImage) return json({ error: "Screen sharing is on, but DIAMOND did not receive a screenshot. Restart screen sharing and try again." }, 422);\n  if (screenImage.length > MAX_SCREEN_IMAGE) return json({ error: "The shared screen image is too large. Restart screen sharing and try again." }, 413);\n  if (screenImage && !/^data:image\\/(?:jpeg|png|webp);base64,/i.test(screenImage)) return json({ error: "The shared screen image format is not supported. Restart screen sharing and try again." }, 422);
   const screenContext = typeof body?.screenContext === "string" ? body.screenContext.slice(0, 1800) : "";
   const history = (Array.isArray(body?.history) ? body.history.slice(-MAX_HISTORY) : [])
     .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
