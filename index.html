@@ -9,10 +9,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="DiamondSite">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="/icons/diamond.svg">
-  <link rel="apple-touch-icon" href="/icons/diamond.svg">
+  <link rel="icon" type="image/svg+xml" href="/icons/diamond.svg"><link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <meta name="description" content="DiamondSite is a clean, privacy-conscious search experience with resilient public-source results.">
-  <title>Diamond</title>
+  <title>DiamondSite</title>
   <style>
     :root{color-scheme:light;--ink:#15243b;--muted:#6b7b91;--blue:#2864d7;--line:#e5ebf3;--glass:rgba(255,255,255,.82);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     *{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--ink);background:radial-gradient(ellipse at 50% 5%,#eaf3ff 0,transparent 42%),linear-gradient(180deg,#fbfdff,#f5f8fc 75%);display:flex;flex-direction:column}
@@ -456,7 +456,7 @@
     .apps-popover{width:244px}.apps-popover>strong{display:block;margin:0 0 10px 3px;font-size:12px}
     .diamond-app-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
     .diamond-app-grid button{min-height:72px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:5px!important;padding:8px 4px!important;border-radius:11px!important}
-    .app-gem{font-size:21px;line-height:1}.diamond-app-grid small{font-size:10px;color:#f0dfce}
+    .app-gem{font-size:21px;line-height:1}.app-logo{width:27px;height:27px;object-fit:contain;display:block}.app-logo-chat{width:29px;height:29px}.diamond-app-grid small{font-size:10px;color:#f0dfce}
     .global-controls>.ai-launch{position:fixed!important;top:9px!important;right:12px!important;left:auto!important;z-index:2147483647!important;width:42px!important;height:42px!important;padding:0!important;display:grid!important;place-items:center!important;border-radius:50%!important;overflow:visible!important}
     .global-controls>.ai-launch img{display:block!important;width:36px!important;height:36px!important;max-width:36px!important;max-height:36px!important;object-fit:contain!important}
     .ai-panel{z-index:2147483647!important}
@@ -544,9 +544,9 @@
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>Guest profile</strong><span>Member sign-in is not connected yet.</span></section></div>
     <div class="global-control-wrap"><button class="apps-launch" id="appsLaunch" type="button" aria-label="Open Diamond apps" aria-expanded="false"><span></span><span></span><span></span><span></span></button><section class="global-popover apps-popover" id="appsPopover" hidden><div class="diamond-app-grid">
       <button type="button" data-app-url="https://diamond-lounge.pages.dev" data-app-title="Diamond Lounge"><span class="app-gem">💎</span><small>Diamond Lounge</small></button>
-      <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><span class="app-gem">◇</span><small>DiamondChat</small></button>
+      <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><img class="app-logo app-logo-chat" src="/icons/diamond-chat.svg" alt=""><small>DiamondChat</small></button>
       <button type="button" data-app-url="https://diamond-bot.pages.dev" data-app-title="Diamond Bot"><span class="app-gem">✧</span><small>Diamond Bot</small></button>
-      <button type="button" data-app-url="https://diamondsite.pages.dev" data-app-title="DiamondSite"><span class="app-gem">⌕</span><small>DiamondSite</small></button>
+      <button type="button" data-app-url="https://diamondsite.pages.dev" data-app-title="DiamondSite"><img class="app-logo" src="/icons/diamond.svg" alt=""><small>DiamondSite</small></button>
       <button type="button" data-app-url="https://diamondlux.pages.dev" data-app-title="DiamondLux"><span class="app-gem">🛍️</span><small>DiamondLux</small></button>
     </div></section></div>
     <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamond-logo.png" alt=""></button>
