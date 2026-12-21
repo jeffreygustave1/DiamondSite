@@ -552,7 +552,7 @@ async function productSourceShopping(query, apiKey) {
   const tools = listed?.tools || listed?.result?.tools || [];
   if (!tools.some(tool => tool.name === "search_products")) throw new Error("ProductSource search_products tool is unavailable.");
   const brandMatch = String(query).match(/\b(Apple|Sony|Bose|Sennheiser|Samsung|JBL|Beats|Microsoft|Logitech|Anker|Shokz|Technics|Nintendo|Canon|Nikon|Dell|HP|Lenovo|ASUS|Acer|LG|Google)\b/i);
-  const searchArguments = { query: String(query).slice(0, 160), limit: 12 };
+  const searchArguments = { query: String(query).slice(0, 160), limit: 5 };
   if (brandMatch) searchArguments.brand = brandMatch[1];
   const called = await rpc("tools/call", {
     name: "search_products",
@@ -647,11 +647,42 @@ export async function onRequestGet({ request, env }) {
     if (productSourceItems.length) sources.push("ProductSource");
     if (bhItems.length) sources.push("B&H Photo");
     const errors = [];
-    if (productSourceResult.status === "rejected") errors.push("ProductSource: " + String(productSourceResult.reason?.message || "request failed").slice(0, 180));
-    if (bhResult.status === "rejected") errors.push("B&H Photo: " + String(bhResult.reason?.message || "request failed").slice(0, 180));
+    if (productSourceResult.status === "rejected") errors.push("ProductSource: " + String(productSourceResult.reason?.message || "request failed").slice(0, 120));
+    if (bhResult.status === "rejected") errors.push("B&H Photo: " + String(bhResult.reason?.message || "request failed").slice(0, 120));
+
+    // If structured product feeds are unavailable, keep Shopping useful with
+    // clearly labeled public-web discovery links. These cards do not invent
+    // prices or claim a merchant feed supplied structured product data.
+    if (!results.length) {
+      const [duckResult, bingResult, braveResult, yahooResult] = await Promise.allSettled([
+        fetchDuckDuckGo(query, "web", page),
+        fetchBing(query, "web", page),
+        fetchBraveSearch(query, "web", env?.BRAVE_SEARCH_API_KEY, page),
+        fetchYahooSearch(query, "web", page)
+      ]);
+      const fallbacks = [
+        { name: "DuckDuckGo Web", items: duckResult.status === "fulfilled" ? duckResult.value : [] },
+        { name: "Bing Web", items: bingResult.status === "fulfilled" ? bingResult.value : [] },
+        { name: "Brave Web Search", items: braveResult.status === "fulfilled" ? braveResult.value : [] },
+        { name: "Yahoo Web Search", items: yahooResult.status === "fulfilled" ? yahooResult.value : [] }
+      ];
+      const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
+      const fallbackSeen = new Set();
+      for (const provider of fallbacks) {
+        const matches = provider.items.filter(item => shoppingRelevance(item, query) >= minimumShoppingScore);
+        if (!matches.length) continue;
+        sources.push(provider.name);
+        for (const item of matches) {
+          if (!fallbackSeen.has(item.url) && results.length < MAX_RESULTS) {
+            fallbackSeen.add(item.url);
+            results.push({ ...item, source: provider.name, product: null });
+          }
+        }
+      }
+    }
     const notice = results.length
-      ? results.length + " product listings · " + sources.join(" + ") + " · Compare merchant prices and confirm availability before buying."
-      : "No matching products were returned by ProductSource or B&H Photo. Try a broader product name.";
+      ? results.length + (results.some(item => item.product) ? " product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying."
+      : "No matching products were returned by the connected product feeds or public search providers. Try a broader product name.";
     return Response.json({
       results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
       notice,
