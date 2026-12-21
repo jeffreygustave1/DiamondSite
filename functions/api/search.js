@@ -135,6 +135,56 @@ async function fetchLocalIndex(env, query) {
     return [];
   }
 }
+
+function makeMatchQuery(query) {
+  const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
+  const allTerms = [...new Set(query.match(/[\p{L}\p{N}_-]+/gu) || [])];
+  const terms = (allTerms.filter(term => !stopWords.has(term.toLowerCase())).length
+    ? allTerms.filter(term => !stopWords.has(term.toLowerCase()))
+    : allTerms).slice(0, 10);
+  return terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
+}
+async function fetchLocalNews(env,query) {
+  if (!env?.DB) return [];
+  const matchQuery=makeMatchQuery(query);
+  if (!matchQuery) return [];
+  try {
+    const found=await env.DB.prepare(
+      "SELECT n.title,n.page_url,n.hostname,n.published_at," +
+      "snippet(search_news_fts,1,'','',' … ',22) AS excerpt " +
+      "FROM search_news_fts JOIN search_news n ON n.id=search_news_fts.rowid " +
+      "WHERE search_news_fts MATCH ? " +
+      "ORDER BY bm25(search_news_fts,8.0,3.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ?"
+    ).bind(matchQuery,MAX_RESULTS).all();
+    return (found.results||[]).map(item=>({
+      title:cleanText(item.title)||item.hostname,
+      url:safeHttpUrl(item.page_url),
+      displayUrl:item.hostname,
+      snippet:cleanText(item.excerpt||""),
+      source:"DiamondSite News Index",
+      publishedAt:item.published_at||null
+    })).filter(item=>item.url);
+  } catch { return []; }
+}
+async function fetchLocalImages(env,query) {
+  if (!env?.DB) return [];
+  const matchQuery=makeMatchQuery(query);
+  if (!matchQuery) return [];
+  try {
+    const found=await env.DB.prepare(
+      "SELECT a.title,p.title AS page_title,a.image_url,a.page_url " +
+      "FROM search_pages_fts JOIN search_pages p ON p.id=search_pages_fts.rowid " +
+      "JOIN search_assets a ON a.page_url=p.canonical_url " +
+      "WHERE search_pages_fts MATCH ? " +
+      "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),a.fetched_at DESC LIMIT ?"
+    ).bind(matchQuery,MAX_RESULTS).all();
+    return (found.results||[]).map(item=>({
+      title:cleanText(item.title||item.page_title||"Image"),
+      thumbnail:safeHttpUrl(item.image_url),
+      pageUrl:safeHttpUrl(item.page_url)
+    })).filter(item=>item.thumbnail&&item.pageUrl);
+  } catch { return []; }
+}
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
@@ -143,12 +193,19 @@ export async function onRequestGet({ request, env }) {
   if (!["web", "news", "images"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
   if (kind === "images") {
-    try {
-      const results = await fetchCommons(query);
-      return Response.json({ results, sources: ["Wikimedia Commons"], notice: results.length + " image results · Wikimedia Commons" }, { headers: { "Cache-Control": "public, max-age=120" } });
-    } catch {
-      return Response.json({ results: [], sources: [], notice: "Image search is temporarily unavailable. Please try again." });
+    const sources = [];
+    let results = await fetchLocalImages(env,query);
+    if (results.length) sources.push("DiamondSite Image Index");
+    if (results.length < MAX_RESULTS) {
+      try {
+        const external = await fetchCommons(query);
+        const seen = new Set(results.map(item=>item.thumbnail));
+        for (const item of external) if (!seen.has(item.thumbnail)) { seen.add(item.thumbnail); results.push(item); }
+        if (external.length) sources.push("Wikimedia Commons");
+      } catch {}
     }
+    results = results.slice(0,MAX_RESULTS);
+    return Response.json({results,sources,notice:results.length+" image results · "+(sources.join(" + ")||"No image matches in DiamondSite's index yet")},{headers:{"Cache-Control":"public, max-age=120"}});
   }
 
   const sources = [];
@@ -170,6 +227,16 @@ export async function onRequestGet({ request, env }) {
       appendUnique(indexed);
     }
   }
+
+  if (kind === "news") {
+    const indexedNews = await fetchLocalNews(env,query);
+    if (indexedNews.length) {
+      sources.push("DiamondSite News Index");
+      appendUnique(indexedNews);
+    }
+  }
+
+
 
   // Temporary coverage bridge: public providers supplement the first-party index
   // while its independently crawled coverage expands. First-party results stay first.
