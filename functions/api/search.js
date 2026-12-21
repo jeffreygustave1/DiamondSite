@@ -1,6 +1,24 @@
 const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
 
+function diversifyByDomain(items, perDomain = 3) {
+  const counts = new Map();
+  const primary = [];
+  const overflow = [];
+  for (const item of items) {
+    let host = "";
+    try { host = new URL(item.url).hostname.toLowerCase().replace(/^www\\./, ""); } catch {}
+    const count = counts.get(host) || 0;
+    if (count < perDomain) {
+      primary.push(item);
+      counts.set(host, count + 1);
+    } else {
+      overflow.push(item);
+    }
+  }
+  return primary.concat(overflow);
+}
+
 function cleanText(value = "") {
   return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 }
@@ -553,7 +571,9 @@ export async function onRequestGet({ request, env }) {
     // broad shopping searches to a single retailer result.
   }
 
-  results = results.slice(0, MAX_RESULTS);
+  // Keep a few strong pages from each publisher near the top instead of
+  // allowing one indexed domain (including Wikipedia) to crowd out discovery.
+  results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
   const notice = results.length
     ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : "No results available right now. DiamondSite's index may not cover this topic yet.";
