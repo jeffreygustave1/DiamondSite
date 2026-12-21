@@ -592,8 +592,10 @@ async function productSourceShopping(query, apiKey) {
       const price = safePrice(offer.price ?? offer.current_price ?? offer.sale_price ??
         product.lowest_price ?? product.price ?? product.current_price);
       const currency = cleanText(offer.currency || product.currency || "USD").toUpperCase();
-      const availability = cleanText(offer.availability || offer.stock_status || offer.in_stock === true ? "In stock" :
-        offer.availability || offer.stock_status || product.availability || product.stock_status || "Check merchant");
+      const availability = cleanText(
+        offer.availability || offer.stock_status || product.availability || product.stock_status ||
+        (offer.in_stock === true || product.in_stock === true ? "In stock" : "Check merchant")
+      );
       results.push({
         title, url, displayUrl: merchant, snippet: [product.brand, availability].filter(Boolean).join(" · "),
         source: "ProductSource", product: {
