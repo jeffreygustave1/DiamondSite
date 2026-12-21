@@ -64,7 +64,9 @@ function xmlValue(block, tag) {
 }
 
 async function fetchBing(query, kind) {
-  const endpoint = kind === "news" ? "https://www.bing.com/news/search" : "https://www.bing.com/search";
+  const endpoint = kind === "news" ? "https://www.bing.com/news/search"
+    : kind === "videos" ? "https://www.bing.com/videos/search"
+    : "https://www.bing.com/search";
   const url = new URL(endpoint);
   url.searchParams.set("format", "rss");
   url.searchParams.set("q", query);
@@ -301,7 +303,35 @@ export async function onRequestGet({ request, env }) {
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
-  if (!["web", "news", "images"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
+  if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
+
+  if (kind === "maps") {
+    try {
+      const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
+      geoUrl.searchParams.set("q", query);
+      geoUrl.searchParams.set("format", "jsonv2");
+      geoUrl.searchParams.set("limit", "8");
+      geoUrl.searchParams.set("addressdetails", "1");
+      const response = await fetch(geoUrl, {
+        headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
+        signal: AbortSignal.timeout(6500)
+      });
+      if (!response.ok) throw new Error("Map search returned " + response.status);
+      const places = await response.json();
+      const results = (places || []).map(place => ({
+        title: cleanText(place.name || place.display_name?.split(",")[0] || "Place"),
+        url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(place.lat) + "&mlon=" + encodeURIComponent(place.lon) + "#map=16/" + encodeURIComponent(place.lat) + "/" + encodeURIComponent(place.lon),
+        displayUrl: "OpenStreetMap",
+        snippet: cleanText(place.display_name || ""),
+        lat: Number(place.lat),
+        lon: Number(place.lon),
+        source: "OpenStreetMap"
+      })).filter(place => Number.isFinite(place.lat) && Number.isFinite(place.lon));
+      return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], notice: results.length + " map locations · OpenStreetMap" }, { headers: { "Cache-Control": "public, max-age=300" } });
+    } catch (error) {
+      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age=60" } });
+    }
+  }
 
   if (kind === "images") {
     const sources = [];
@@ -350,7 +380,7 @@ export async function onRequestGet({ request, env }) {
     }
   };
 
-  if (kind === "web") {
+  if (kind === "web" || kind === "shopping") {
     const indexed = await fetchLocalIndex(env, query);
     if (indexed.length) {
       sources.push("DiamondSite Index");
@@ -373,10 +403,11 @@ export async function onRequestGet({ request, env }) {
   // Search multiple public-web indexes in parallel on every query. This broadens
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
+  const providerQuery = kind === "shopping" ? query + " products buy price" : query;
   const [duckResult, bingResult, braveResult] = await Promise.allSettled([
-    fetchDuckDuckGo(query, kind),
-    fetchBing(query, kind),
-    fetchBraveSearch(query, kind, env?.BRAVE_SEARCH_API_KEY)
+    fetchDuckDuckGo(providerQuery, kind),
+    fetchBing(providerQuery, kind),
+    fetchBraveSearch(providerQuery, kind === "videos" ? "web" : kind, env?.BRAVE_SEARCH_API_KEY)
   ]);
   const providerResults = [
     duckResult.status === "fulfilled" ? duckResult.value : [],
@@ -385,7 +416,11 @@ export async function onRequestGet({ request, env }) {
   ];
   const providerNames = kind === "news"
     ? ["DuckDuckGo News", "Bing News", "Brave News"]
-    : ["DuckDuckGo", "Bing", "Brave Search"];
+    : kind === "videos"
+      ? ["DuckDuckGo Videos", "Bing Videos", "Brave Search"]
+      : kind === "shopping"
+        ? ["DuckDuckGo Shopping queries", "Bing product queries", "Brave Search"]
+        : ["DuckDuckGo", "Bing", "Brave Search"];
   providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
