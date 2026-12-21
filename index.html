@@ -746,6 +746,19 @@
     @media(max-width:560px){.shopping-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.shopping-image-link,.shopping-image-placeholder{height:135px}.shopping-card-body{padding:10px}.shopping-price{font-size:16px}}
 
 .diamond-image-viewer{position:fixed;inset:0;z-index:99999;background:rgba(8,8,10,.94);backdrop-filter:blur(14px);display:grid;grid-template-columns:56px minmax(0,1fr) 56px;grid-template-rows:auto minmax(0,1fr) auto;color:#fff;padding:14px;gap:10px}.diamond-image-toolbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.diamond-image-tools{display:flex;align-items:center;gap:8px}.diamond-image-viewer button,.diamond-image-viewer a{border:1px solid rgba(220,190,130,.45);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;padding:8px 12px;font:inherit;text-decoration:none;cursor:pointer}.diamond-image-viewer button:hover,.diamond-image-viewer a:hover{background:rgba(220,190,130,.2)}.diamond-image-stage{min-width:0;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;grid-column:2;grid-row:2}.diamond-image-full{max-width:100%;max-height:100%;object-fit:contain;transition:transform .15s ease;transform-origin:center center}.diamond-image-nav{align-self:center;justify-self:center;font-size:30px!important;padding:8px 16px!important}.diamond-image-prev{grid-column:1;grid-row:2}.diamond-image-next{grid-column:3;grid-row:2}.diamond-image-title{grid-column:1/-1;text-align:center;color:rgba(255,255,255,.8);font-size:13px;overflow-wrap:anywhere}.diamond-image-counter,.diamond-image-zoom-label{font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8);font-size:12px}.diamond-image-open{white-space:nowrap}@media(max-width:600px){.diamond-image-viewer{grid-template-columns:38px minmax(0,1fr) 38px;padding:8px;gap:5px}.diamond-image-tools{gap:4px;flex-wrap:wrap;justify-content:flex-end}.diamond-image-viewer button,.diamond-image-viewer a{padding:7px 9px;font-size:12px}.diamond-image-stage{grid-column:2}.diamond-image-nav{font-size:24px!important;padding:6px 10px!important}}
+
+    /* Keep history navigation reachable on a fresh tab even while its page frame is hidden. */
+    body.browser-newtab-mode .browser-toolbar #browserBack,
+    body.browser-newtab-mode .browser-toolbar #browserForward{
+      display:inline-flex!important;
+      visibility:visible!important;
+      opacity:1!important;
+      flex:0 0 31px!important;
+      align-items:center!important;
+      justify-content:center!important;
+      pointer-events:auto!important
+    }
+
 </style>
 </head>
 <body>
