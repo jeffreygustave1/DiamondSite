@@ -795,6 +795,98 @@ function parseMcpPayload(responseText) {
   try { return JSON.parse(trimmed); } catch { return null; }
 }
 
+async function shopifyCatalogShopping(query) {
+  const endpoint = "https://catalog.shopify.com/api/ucp/mcp";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json, text/event-stream",
+      "User-Agent": "DiamondSite/1.0"
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      method: "tools/call",
+      id: 1,
+      params: {
+        name: "search_catalog",
+        arguments: {
+          meta: {
+            "ucp-agent": {
+              profile: "https://shopify.dev/ucp/agent-profiles/2026-04-08/valid-with-capabilities.json"
+            }
+          },
+          catalog: {
+            query: String(query).slice(0, 160),
+            pagination: { limit: 10 },
+            filters: { available: true },
+            view: "compact"
+          }
+        }
+      }
+    }),
+    signal: AbortSignal.timeout(8500)
+  });
+  const responseText = await response.text();
+  if (!response.ok) throw new Error("Shopify Global Catalog returned " + response.status);
+  const envelope = parseMcpPayload(responseText);
+  if (!envelope) throw new Error("Shopify Global Catalog returned an unreadable response.");
+  if (envelope.error) throw new Error(envelope.error.message || "Shopify catalog search failed.");
+  const payload = envelope.result?.structuredContent || envelope.result?.data || envelope.result || envelope;
+  if (envelope.result?.isError) {
+    const message = (envelope.result.content || []).map(part => part.text || "").join(" ").trim();
+    throw new Error(message || "Shopify catalog search failed.");
+  }
+  const products = Array.isArray(payload?.products) ? payload.products
+    : Array.isArray(payload?.catalog?.products) ? payload.catalog.products
+    : Array.isArray(payload?.data?.products) ? payload.data.products : [];
+  const results = [];
+  const seen = new Set();
+  const moneyValue = value => {
+    if (value === null || value === undefined || value === "") return "";
+    if (typeof value === "object") return String(value.amount ?? value.value ?? "");
+    return String(value);
+  };
+  for (const product of products) {
+    if (!product || typeof product !== "object") continue;
+    const title = cleanText(product.title || product.name || "");
+    if (!title) continue;
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+    const variant = variants.find(item => item && (item.url || item.checkout_url || item.price)) || variants[0];
+    if (!variant) continue;
+    const rawUrl = variant.url || variant.product_url || product.url;
+    const url = safeHttpUrl(rawUrl);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const seller = variant.seller || product.seller || {};
+    const merchant = cleanText(seller.name || seller.domain || "Shopify merchant");
+    const rawMedia = product.media || product.images || [];
+    const firstMedia = Array.isArray(rawMedia) ? rawMedia[0] : rawMedia;
+    const rawImage = firstMedia?.url || firstMedia?.src || firstMedia?.image?.url ||
+      product.image?.url || product.image || "";
+    const image = safeHttpUrl(typeof rawImage === "string" ? rawImage : rawImage?.url);
+    const rawPrice = variant.price ?? product.priceRange?.minVariantPrice ?? product.price_range?.min ?? "";
+    const price = moneyValue(rawPrice);
+    const currency = cleanText(
+      (typeof rawPrice === "object" && (rawPrice.currency || rawPrice.currency_code)) ||
+      variant.currency || product.currency || "USD"
+    ).toUpperCase();
+    const availabilityValue = variant.availability ?? variant.available ?? product.availability ?? "Check merchant";
+    const availability = typeof availabilityValue === "string" ? cleanText(availabilityValue)
+      : availabilityValue === true ? "Available"
+      : availabilityValue === false ? "Unavailable"
+      : cleanText(availabilityValue?.status || availabilityValue?.value || "Check merchant");
+    const brand = cleanText(product.vendor || product.brand || seller.name || "");
+    results.push({
+      title, url, displayUrl: merchant,
+      snippet: [brand, cleanText(product.description || "").slice(0, 220), availability].filter(Boolean).join(" · "),
+      source: "Shopify Global Catalog",
+      product: { title, image, price, currency, availability, merchant, brand }
+    });
+  }
+  return results.slice(0, 10);
+}
+
 async function productSourceShopping(query, apiKey) {
   if (!apiKey) return [];
   const endpoint = "https://mcp.productsource.io/mcp";
@@ -915,31 +1007,34 @@ export async function onRequestGet({ request, env }) {
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
   if (kind === "shopping") {
-    const [productSourceResult, bhResult] = await Promise.allSettled([
+    const [shopifyResult, productSourceResult, bhResult] = await Promise.allSettled([
+      page === 0 ? shopifyCatalogShopping(query) : Promise.resolve([]),
       page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
       fetchBHShopping(query, page)
     ]);
+    const shopifyItems = shopifyResult.status === "fulfilled" ? shopifyResult.value : [];
     const productSourceItems = productSourceResult.status === "fulfilled" ? productSourceResult.value : [];
     const bhItems = bhResult.status === "fulfilled" ? bhResult.value : [];
     const results = [];
     const seen = new Set();
     const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
-    for (const item of [...productSourceItems, ...bhItems]) {
+    for (const item of [...shopifyItems, ...productSourceItems, ...bhItems]) {
       if (!item?.url || seen.has(item.url) || shoppingRelevance(item, query) < minimumShoppingScore) continue;
       seen.add(item.url);
       results.push(item);
     }
     results.sort((a, b) => shoppingRelevance(b, query) - shoppingRelevance(a, query));
     const sources = [];
+    if (shopifyItems.length) sources.push("Shopify Global Catalog");
     if (productSourceItems.length) sources.push("ProductSource");
     if (bhItems.length) sources.push("B&H Photo");
     const errors = [];
+    if (shopifyResult.status === "rejected") errors.push("Shopify catalog is temporarily unavailable.");
     if (productSourceResult.status === "rejected") errors.push("ProductSource search temporarily timed out.");
     if (bhResult.status === "rejected") errors.push("B&H Photo product feed is temporarily unavailable.");
 
-    // If structured product feeds are unavailable, keep Shopping useful with
-    // clearly labeled public-web discovery links. These cards do not invent
-    // prices or claim a merchant feed supplied structured product data.
+    // Structured catalog results are preferred. If every product feed is
+    // unavailable, public-web links remain explicitly labeled as discovery.
     if (!results.length) {
       const [duckResult, bingResult, braveResult, yahooResult] = await Promise.allSettled([
         fetchDuckDuckGo(query, "web", page),
@@ -953,7 +1048,6 @@ export async function onRequestGet({ request, env }) {
         { name: "Brave Web Search", items: braveResult.status === "fulfilled" ? braveResult.value : [] },
         { name: "Yahoo Web Search", items: yahooResult.status === "fulfilled" ? yahooResult.value : [] }
       ];
-      const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
       const fallbackSeen = new Set();
       for (const provider of fallbacks) {
         const matches = provider.items.filter(item => {
@@ -961,7 +1055,6 @@ export async function onRequestGet({ request, env }) {
           try {
             const parsed = new URL(item.url);
             const host = parsed.hostname.toLowerCase().replace(/^www[.]/, "");
-            // Never surface paid-ad click trackers as if they were merchant product pages.
             if (host === "duckduckgo.com" || host.endsWith(".duckduckgo.com")) return false;
             if (host === "bing.com" && /\/aclick/i.test(parsed.pathname)) return false;
             if (host === "search.yahoo.com" && /\/RU=/i.test(parsed.pathname)) return false;
@@ -979,11 +1072,12 @@ export async function onRequestGet({ request, env }) {
       }
     }
     const feedNote = errors.length ? " Feed status: " + errors.join(" ") : "";
+    const hasStructured = results.some(item => item.product);
     const notice = results.length
-      ? results.length + (results.some(item => item.product) ? " product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying." + feedNote
-      : "No matching products were returned by the connected product feeds or public search providers. Try a broader product name." + feedNote;
+      ? results.length + (hasStructured ? " verified product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying." + feedNote
+      : "No matching products were returned by the available product feeds or public search providers. Try a broader product name." + feedNote;
     return Response.json({
-      results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
+      results, sources, hasMore: bhItems.length > 0,
       notice,
       providerWarnings: errors
     }, { headers: { "Cache-Control": "public, max-age=90" } });
