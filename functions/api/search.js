@@ -208,7 +208,7 @@ async function fetchBingImages(query) {
   });
   if (!response.ok) throw new Error("Bing Images returned " + response.status);
   const html = await response.text();
-  const matches = [...html.matchAll(/"murl":"((?:\\\\.|[^"\\\\])*)"/g)];
+  const matches = [...html.matchAll(/"murl":"([^"]+)"/g)];
   const results = [];
   const seen = new Set();
   for (const match of matches) {
@@ -302,7 +302,7 @@ async function fetchLocalFeedNews(env,query) {
 async function fetchLocalImages(env,query) {
   if (!env?.DB) return [];
   const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
-  const allTerms = [...new Set(query.toLowerCase().match(/[\\p{L}\\p{N}_-]+/gu) || [])];
+  const allTerms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
   const terms = (allTerms.filter(term => !stopWords.has(term)).length
     ? allTerms.filter(term => !stopWords.has(term))
     : allTerms).slice(0, 8);
