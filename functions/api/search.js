@@ -509,7 +509,7 @@ function parseMcpPayload(responseText) {
 }
 
 async function productSourceShopping(query, apiKey) {
-  if (!apiKey) return { items: [], debug: { keyConfigured: false } };
+  if (!apiKey) return [];
   const endpoint = "https://mcp.productsource.io/mcp";
   const protocolVersion = "2025-03-26";
   let sessionId = "";
@@ -551,9 +551,12 @@ async function productSourceShopping(query, apiKey) {
   const listed = await rpc("tools/list", {});
   const tools = listed?.tools || listed?.result?.tools || [];
   if (!tools.some(tool => tool.name === "search_products")) throw new Error("ProductSource search_products tool is unavailable.");
+  const brandMatch = String(query).match(/\b(Apple|Sony|Bose|Sennheiser|Samsung|JBL|Beats|Microsoft|Logitech|Anker|Shokz|Technics|Nintendo|Canon|Nikon|Dell|HP|Lenovo|ASUS|Acer|LG|Google)\b/i);
+  const searchArguments = { query: String(query).slice(0, 160), limit: 12 };
+  if (brandMatch) searchArguments.brand = brandMatch[1];
   const called = await rpc("tools/call", {
     name: "search_products",
-    arguments: { query: String(query).slice(0, 160), limit: 30 }
+    arguments: searchArguments
   });
   let payload = called?.structuredContent ?? called?.data ?? called;
   if (typeof payload === "string") {
@@ -567,6 +570,7 @@ async function productSourceShopping(query, apiKey) {
   }
   const products = Array.isArray(payload) ? payload
     : payload?.products || payload?.results || payload?.items || payload?.data?.products || payload?.data?.results || [];
+  if (payload?.error && !products.length) throw new Error(cleanText(payload.error).slice(0, 180));
   const results = [];
   const safePrice = value => {
     if (value === null || value === undefined || value === "") return "";
@@ -606,20 +610,12 @@ async function productSourceShopping(query, apiKey) {
     }
   }
   const seen = new Set();
-  const normalized = results.filter(item => {
+  return results.filter(item => {
     const key = item.url + "|" + item.product.price;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).slice(0, MAX_RESULTS);
-  return { items: normalized, debug: {
-    keyConfigured: true,
-    toolNames: tools.map(tool => tool.name),
-    resultKeys: Object.keys(payload || {}),
-    productCount: Array.isArray(products) ? products.length : 0,
-    apiError: cleanText(payload?.error || payload?.message || "").slice(0, 220),
-    structuredKeys: Object.keys(called?.structuredContent || {})
-  } };
 }
 
 
@@ -636,16 +632,17 @@ export async function onRequestGet({ request, env }) {
       page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
       fetchBHShopping(query, page)
     ]);
-    const productSourceItems = productSourceResult.status === "fulfilled" ? (productSourceResult.value?.items || []) : [];
-    const productSourceDebug = productSourceResult.status === "fulfilled" ? productSourceResult.value?.debug : null;
+    const productSourceItems = productSourceResult.status === "fulfilled" ? productSourceResult.value : [];
     const bhItems = bhResult.status === "fulfilled" ? bhResult.value : [];
     const results = [];
     const seen = new Set();
+    const minimumShoppingScore = (query.match(/[a-z0-9]{3,}/gi) || []).length >= 2 ? 6 : 3;
     for (const item of [...productSourceItems, ...bhItems]) {
-      if (!item?.url || seen.has(item.url)) continue;
+      if (!item?.url || seen.has(item.url) || shoppingRelevance(item, query) < minimumShoppingScore) continue;
       seen.add(item.url);
       results.push(item);
     }
+    results.sort((a, b) => shoppingRelevance(b, query) - shoppingRelevance(a, query));
     const sources = [];
     if (productSourceItems.length) sources.push("ProductSource");
     if (bhItems.length) sources.push("B&H Photo");
@@ -658,8 +655,7 @@ export async function onRequestGet({ request, env }) {
     return Response.json({
       results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
       notice,
-      providerWarnings: errors,
-      productSourceDebug
+      providerWarnings: errors
     }, { headers: { "Cache-Control": "public, max-age=90" } });
   }
 
