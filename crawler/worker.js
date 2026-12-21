@@ -1,5 +1,5 @@
 const USER_AGENT = "DiamondSiteBot/0.1 (+https://diamondsite.pages.dev/crawler)";
-const PAGE_LIMIT = 3;
+const PAGE_LIMIT = 6;
 const BYTE_LIMIT = 750000;
 const TEXT_LIMIT = 18000;
 const HOST_DELAY = 30000;
