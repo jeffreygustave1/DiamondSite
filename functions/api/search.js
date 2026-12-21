@@ -7,7 +7,7 @@ function diversifyByDomain(items, perDomain = 3) {
   const overflow = [];
   for (const item of items) {
     let host = "";
-    try { host = new URL(item.url).hostname.toLowerCase().replace(/^www\\./, ""); } catch {}
+    try { host = new URL(item.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
     const count = counts.get(host) || 0;
     if (count < perDomain) {
       primary.push(item);
@@ -577,7 +577,7 @@ export async function onRequestGet({ request, env }) {
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Yahoo Search"]
+        ? ["DuckDuckGo Web","Bing Web","Brave Web Search","Yahoo Web Search"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
