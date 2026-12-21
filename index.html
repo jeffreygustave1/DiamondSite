@@ -519,6 +519,12 @@
     .global-controls>.global-control-wrap:first-child .member-avatar{width:53px!important;height:53px!important;min-width:53px!important;min-height:53px!important;font-size:18px!important;}
 
     .compose-glass{position:relative!important}.screen-share-menu{position:absolute;right:0;bottom:calc(100% + 9px);z-index:1000;min-width:220px;padding:7px;border:1px solid rgba(206,174,139,.5);border-radius:13px;background:rgba(38,27,22,.96);box-shadow:0 12px 32px rgba(0,0,0,.28);backdrop-filter:blur(18px);display:flex;flex-direction:column;gap:4px}.screen-share-menu[hidden]{display:none!important}.screen-share-menu button{width:100%;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#f6eee7;text-align:left;font:inherit;font-size:12px;cursor:pointer}.screen-share-menu button:hover{background:rgba(255,255,255,.1)}
+
+    /* After a search, move the four-dot apps menu below the browser search/address bar. Keep DIAMOND in its existing top-right position. */
+    body.browser-search-mode .global-controls>.global-control-wrap:nth-child(2){top:112px!important;right:17px!important;}
+    @media(max-width:520px){
+      body.browser-search-mode .global-controls>.global-control-wrap:nth-child(2){top:108px!important;right:11px!important;}
+    }
 </style>
 </head>
 <body>
