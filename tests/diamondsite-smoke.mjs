@@ -182,6 +182,11 @@ try {
   assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
   report.checks.push({ name: 'switching tabs restores each tab’s independent page state', status: 'passed' });
 
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') || document.body.classList.contains('browser-mode') || document.body.classList.contains('browser-newtab-mode'), { timeout: 15000 });
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
+  report.checks.push({ name: 'browser session restores active tab and search after reload', status: 'passed' });
+
   // API guard tests deliberately stop before the upstream assistant binding,
   // so CI never spends a model call or needs an AI provider secret.
   const assistantUrl = new URL('/api/assistant', base);
