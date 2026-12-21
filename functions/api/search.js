@@ -617,6 +617,7 @@ async function productSourceShopping(query, apiKey) {
     toolNames: tools.map(tool => tool.name),
     resultKeys: Object.keys(payload || {}),
     productCount: Array.isArray(products) ? products.length : 0,
+    apiError: cleanText(payload?.error || payload?.message || "").slice(0, 220),
     structuredKeys: Object.keys(called?.structuredContent || {})
   } };
 }
@@ -649,15 +650,15 @@ export async function onRequestGet({ request, env }) {
     if (productSourceItems.length) sources.push("ProductSource");
     if (bhItems.length) sources.push("B&H Photo");
     const errors = [];
-    if (productSourceResult.status === "rejected") errors.push("ProductSource");
-    if (bhResult.status === "rejected") errors.push("B&H Photo");
+    if (productSourceResult.status === "rejected") errors.push("ProductSource: " + String(productSourceResult.reason?.message || "request failed").slice(0, 180));
+    if (bhResult.status === "rejected") errors.push("B&H Photo: " + String(bhResult.reason?.message || "request failed").slice(0, 180));
     const notice = results.length
       ? results.length + " product listings · " + sources.join(" + ") + " · Compare merchant prices and confirm availability before buying."
       : "No matching products were returned by ProductSource or B&H Photo. Try a broader product name.";
     return Response.json({
       results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
       notice,
-      providerWarnings: errors.length ? errors.map(name => name + " is temporarily unavailable.") : [],
+      providerWarnings: errors,
       productSourceDebug
     }, { headers: { "Cache-Control": "public, max-age=90" } });
   }
