@@ -186,6 +186,52 @@ async function fetchBHShopping(query, page=0) {
   return results;
 }
 
+async function fetchAdoramaShopping(query, page=0) {
+  if (page > 0) return [];
+  const url = new URL("https://www.adorama.com/l/");
+  url.searchParams.set("searchinfo", query);
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!response.ok) throw new Error("Adorama product search returned " + response.status);
+  const html = await response.text();
+  const starts = [...html.matchAll(/<div\b[^>]*data-test-id=["']item["'][^>]*>/gi)];
+  const results = [];
+  for (let index = 0; index < starts.length; index++) {
+    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
+    const titleAnchor = block.match(/<a\b[^>]*data-test-id=["']product-link,\s*product-title["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i) ||
+      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-test-id=["']product-link,\s*product-title["'][^>]*>([\s\S]*?)<\/a>/i);
+    const href = titleAnchor?.[1] || "";
+    const title = titleAnchor?.[2] || "";
+    const imageTag = block.match(/<img\b[^>]*>/i)?.[0] || "";
+    const image = imageTag.match(/(?:src|data-src|data-original)=["']([^"']+)["']/i)?.[1] || "";
+    const priceHtml = block.match(/<span\b[^>]*data-test-id=["']product-price["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
+    const stockHtml = block.match(/<p\b[^>]*data-test-id=["']product-stock["'][^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
+    const productData = block.match(/data-product=["']([^"']+)["']/i)?.[1] || "";
+    let brand = "";
+    try { brand = JSON.parse(cleanText(productData)).brand || ""; } catch {}
+    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
+    if (!productUrl || !title) continue;
+    const cleanTitle = cleanText(title);
+    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
+    const priceText = cleanText(priceHtml).replace(/\s+/g, "");
+    const price = priceText.match(/[$€£]\s*[\d,]+(?:\.\d{2})?/)?.[0] || priceText.match(/[\d,]+(?:\.\d{2})?/)?.[0] || "";
+    results.push({
+      title: cleanTitle, url: productUrl, displayUrl: "Adorama",
+      snippet: cleanText(stockHtml) || "Adorama product listing",
+      source: "Adorama",
+      product: {
+        title: cleanTitle, image: productImage, price: price.replace(/[$,]/g, ""),
+        currency: price.startsWith("€") ? "EUR" : price.startsWith("£") ? "GBP" : "USD",
+        availability: cleanText(stockHtml) || "Check merchant",
+        brand: cleanText(brand), merchant: "Adorama"
+      }
+    });
+  }
+  return results;
+}
+
 async function fetchYahooSearch(query,kind,page=0) {
   const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
   const response=await fetch(endpoint+encodeURIComponent(query)+"&b="+String(page*30+1),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
@@ -751,7 +797,7 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult,adoramaResult] = await Promise.allSettled([
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
@@ -759,7 +805,8 @@ export async function onRequestGet({ request, env }) {
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     Promise.resolve([]),
-    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
+    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
+    kind==="shopping"?fetchAdoramaShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
     duckResult.status==="fulfilled"?duckResult.value:[],
@@ -769,14 +816,15 @@ export async function onRequestGet({ request, env }) {
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[],
     neweggResult.status==="fulfilled"?neweggResult.value:[],
-    bhResult.status==="fulfilled"?bhResult.value:[]
+    bhResult.status==="fulfilled"?bhResult.value:[],
+    adoramaResult.status==="fulfilled"?adoramaResult.value:[]
   ];
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? [null,null,null,null,null,null,null,"B&H Photo"]
+        ? [null,null,null,null,null,null,null,"B&H Photo","Adorama"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
@@ -821,7 +869,8 @@ export async function onRequestGet({ request, env }) {
       brave: { status: braveResult.status, count: braveResult.status === "fulfilled" ? braveResult.value.length : 0, error: braveResult.status === "rejected" ? String(braveResult.reason?.message || braveResult.reason) : "" },
       yahoo: { status: yahooResult.status, count: yahooResult.status === "fulfilled" ? yahooResult.value.length : 0, error: yahooResult.status === "rejected" ? String(yahooResult.reason?.message || yahooResult.reason) : "" },
       newegg: { status: neweggResult.status, count: neweggResult.status === "fulfilled" ? neweggResult.value.length : 0, error: neweggResult.status === "rejected" ? String(neweggResult.reason?.message || neweggResult.reason) : "" },
-      bh: { status: bhResult.status, count: bhResult.status === "fulfilled" ? bhResult.value.length : 0, error: bhResult.status === "rejected" ? String(bhResult.reason?.message || bhResult.reason) : "" }
+      bh: { status: bhResult.status, count: bhResult.status === "fulfilled" ? bhResult.value.length : 0, error: bhResult.status === "rejected" ? String(bhResult.reason?.message || bhResult.reason) : "" },
+      adorama: { status: adoramaResult.status, count: adoramaResult.status === "fulfilled" ? adoramaResult.value.length : 0, error: adoramaResult.status === "rejected" ? String(adoramaResult.reason?.message || adoramaResult.reason) : "" }
     }
   } : undefined;
   return Response.json({ results, sources, notice, ...(debug ? { debug } : {}) }, { headers: { "Cache-Control": "public, max-age=60" } });
