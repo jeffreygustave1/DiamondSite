@@ -281,7 +281,10 @@ async function fetchLocalImages(env,query) {
       "ORDER BY CASE WHEN lower(a.title) LIKE ? THEN 0 WHEN lower(p.title) LIKE ? THEN 1 ELSE 2 END, " +
       "bm25(search_pages_fts,8.0,4.0,1.0),a.fetched_at DESC LIMIT ?"
     ).bind(matchQuery,...terms.map(term => "%" + term + "%"),phrase,phrase,MAX_RESULTS).all();
-    return (found.results||[]).map(item=>({
+    return (found.results||[]).filter(item=>{
+      const titleText = (String(item.title||"") + " " + String(item.page_title||"")).toLowerCase();
+      return terms.every(term=>titleText.includes(term));
+    }).map(item=>({
       title:cleanText(item.title||item.page_title||"Image"),
       thumbnail:safeHttpUrl(item.image_url),
       pageUrl:safeHttpUrl(item.page_url),
