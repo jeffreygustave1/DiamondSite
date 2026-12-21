@@ -10,3 +10,45 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search_pages_fts USING fts5(title,description
 CREATE TRIGGER IF NOT EXISTS search_pages_ai AFTER INSERT ON search_pages BEGIN INSERT INTO search_pages_fts(rowid,title,description,body_text) VALUES(new.id,new.title,new.description,new.body_text); END;
 CREATE TRIGGER IF NOT EXISTS search_pages_ad AFTER DELETE ON search_pages BEGIN INSERT INTO search_pages_fts(search_pages_fts,rowid,title,description,body_text) VALUES('delete',old.id,old.title,old.description,old.body_text); END;
 CREATE TRIGGER IF NOT EXISTS search_pages_au AFTER UPDATE ON search_pages BEGIN INSERT INTO search_pages_fts(search_pages_fts,rowid,title,description,body_text) VALUES('delete',old.id,old.title,old.description,old.body_text); INSERT INTO search_pages_fts(rowid,title,description,body_text) VALUES(new.id,new.title,new.description,new.body_text); END;
+
+CREATE TABLE IF NOT EXISTS search_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  image_url TEXT NOT NULL,
+  page_url TEXT NOT NULL,
+  hostname TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  fetched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(image_url,page_url)
+);
+CREATE INDEX IF NOT EXISTS idx_search_assets_host ON search_assets(hostname);
+CREATE INDEX IF NOT EXISTS idx_search_assets_page ON search_assets(page_url);
+
+CREATE TABLE IF NOT EXISTS search_news (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  page_url TEXT NOT NULL UNIQUE,
+  hostname TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  published_at TEXT,
+  fetched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_search_news_date ON search_news(published_at);
+CREATE VIRTUAL TABLE IF NOT EXISTS search_news_fts USING fts5(
+  title, description,
+  content='search_news',
+  content_rowid='id',
+  tokenize='unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS search_news_ai AFTER INSERT ON search_news BEGIN
+  INSERT INTO search_news_fts(rowid,title,description) VALUES(new.id,new.title,new.description);
+END;
+CREATE TRIGGER IF NOT EXISTS search_news_ad AFTER DELETE ON search_news BEGIN
+  INSERT INTO search_news_fts(search_news_fts,rowid,title,description)
+  VALUES('delete',old.id,old.title,old.description);
+END;
+CREATE TRIGGER IF NOT EXISTS search_news_au AFTER UPDATE ON search_news BEGIN
+  INSERT INTO search_news_fts(search_news_fts,rowid,title,description)
+  VALUES('delete',old.id,old.title,old.description);
+  INSERT INTO search_news_fts(rowid,title,description) VALUES(new.id,new.title,new.description);
+END;
