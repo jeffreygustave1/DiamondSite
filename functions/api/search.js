@@ -744,15 +744,15 @@ export async function onRequestGet({ request, env }) {
   // Search multiple public-web indexes in parallel on every query. This broadens
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
-  const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
+  const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
   const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult] = await Promise.allSettled([
-    fetchDuckDuckGo(providerQuery,kind,page),
+    kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
-    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
+    kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
-    kind==="shopping"?fetchNeweggShopping(query,page):Promise.resolve([]),
+    Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
@@ -770,7 +770,7 @@ export async function onRequestGet({ request, env }) {
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? ["DuckDuckGo Web","Bing Web","Brave Web Search","Yahoo Web Search",null,null,"Newegg","B&H Photo"]
+        ? [null,null,null,null,null,null,null,"B&H Photo"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
