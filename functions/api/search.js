@@ -88,28 +88,63 @@ function cleanText(value = "") {
 }
 
 function rankAndDedupeImages(items, query) {
-  const terms = (String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((term, index, all) => all.indexOf(term) === index);
+  const rawTerms = (String(query || "").toLowerCase().match(/[a-z0-9]{2,}/g) || []);
+  const stopWords = new Set(["a","an","and","are","as","at","be","by","for","from","how","in","is","it","of","on","or","the","to","what","when","where","with"]);
+  const terms = [...new Set(rawTerms.filter(term => !stopWords.has(term)))];
+  const phrase = String(query || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   const score = item => {
     const title = cleanText(item?.title || "").toLowerCase();
-    const context = title + " " + cleanText(item?.snippet || "").toLowerCase();
+    const description = cleanText(item?.description || item?.snippet || "").toLowerCase();
+    const context = title + " " + description;
     const hits = terms.filter(term => context.includes(term)).length;
-    return hits * 3 + (terms.length > 1 && terms.every(term => title.includes(term)) ? 4 : 0);
+    const titleHits = terms.filter(term => title.includes(term)).length;
+    const phraseMatch = phrase.length > 3 && (title.includes(phrase) || description.includes(phrase));
+    const coverage = terms.length ? hits / terms.length : 0;
+    let value = hits * 3 + titleHits * 2 + (phraseMatch ? 7 : 0) + Math.round(coverage * 4);
+    if (terms.length >= 3 && coverage < 0.34) value -= 5;
+    if (/\b(logo|icon|clipart|wallpaper|背景|placeholder|thumbnail)\b/i.test(title) && !/\b(logo|icon|wallpaper|clipart)\b/i.test(phrase)) value -= 3;
+    return value;
   };
-  const sorted = [...(items || [])].sort((a, b) => score(b) - score(a));
+  const normalizedUrl = value => {
+    try {
+      const url = new URL(value);
+      url.hash = "";
+      ["utm_source","utm_medium","utm_campaign","ref","fbclid"].forEach(key => url.searchParams.delete(key));
+      return url.href.toLowerCase();
+    } catch { return String(value || "").toLowerCase(); }
+  };
+  const candidates = [...(items || [])].filter(item => item?.thumbnail).map(item => ({
+    item, score: score(item),
+    domain: (() => { try { return new URL(item.pageUrl || item.url || item.thumbnail).hostname.replace(/^www\./,"").toLowerCase(); } catch { return "unknown"; } })(),
+    source: String(item.source || "Other")
+  })).sort((a,b) => b.score-a.score);
   const seenThumbnails = new Set(), seenPages = new Set(), seenTitles = new Set();
-  const unique = sorted.filter(item => {
-    if (!item?.thumbnail) return false;
-    const thumbnail = String(item.thumbnail);
-    const page = String(item.pageUrl || item.url || "");
-    const title = cleanText(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    if (seenThumbnails.has(thumbnail) || (page && seenPages.has(page)) || (title.length >= 18 && seenTitles.has(title))) return false;
-    seenThumbnails.add(thumbnail);
-    if (page) seenPages.add(page);
-    if (title.length >= 18) seenTitles.add(title);
+  const unique = candidates.filter(entry => {
+    const item=entry.item;
+    const thumb=normalizedUrl(item.thumbnail);
+    const page=normalizedUrl(item.pageUrl || item.url || "");
+    const title=cleanText(item.title || "").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    if (seenThumbnails.has(thumb) || (page && seenPages.has(page)) || (title.length>=18 && seenTitles.has(title))) return false;
+    seenThumbnails.add(thumb);
+    if(page) seenPages.add(page);
+    if(title.length>=18) seenTitles.add(title);
     return true;
   });
-  const strongMatches = unique.filter(item => score(item) >= (terms.length > 1 ? 6 : 3));
-  return (strongMatches.length >= 6 ? strongMatches : unique).slice(0, MAX_RESULTS);
+  const selected=[], domainCounts=new Map(), sourceCounts=new Map();
+  for (const entry of unique) {
+    if (selected.length >= MAX_RESULTS) break;
+    if ((domainCounts.get(entry.domain)||0) >= 7 || (sourceCounts.get(entry.source)||0) >= 20) continue;
+    selected.push(entry.item);
+    domainCounts.set(entry.domain,(domainCounts.get(entry.domain)||0)+1);
+    sourceCounts.set(entry.source,(sourceCounts.get(entry.source)||0)+1);
+  }
+  if (selected.length < Math.min(8, unique.length)) {
+    for (const entry of unique) {
+      if (selected.length >= MAX_RESULTS) break;
+      if (!selected.includes(entry.item)) selected.push(entry.item);
+    }
+  }
+  return selected;
 }
 
 function safeHttpUrl(value) {
