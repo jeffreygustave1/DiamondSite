@@ -176,7 +176,7 @@ async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
     action: "query", generator: "search", gsrsearch: query, gsrnamespace: "6",
-    gsrlimit: String(MAX_RESULTS), prop: "imageinfo", iiprop: "url",
+    gsrlimit: String(MAX_RESULTS), prop: "imageinfo", iiprop: "url|mime",
     iiurlwidth: "640", format: "json", origin: "*"
   }).toString();
   const response = await fetch(url, { headers: { "User-Agent": "DiamondSite/0.1 (public image search)" }, signal: AbortSignal.timeout(6500) });
@@ -184,6 +184,7 @@ async function fetchCommons(query) {
   const data = await response.json();
   return Object.values(data.query?.pages || {}).map(page => {
     const info = page.imageinfo?.[0] || {};
+    if (info.mime && !info.mime.startsWith("image/")) return null;
     return { title: cleanText(page.title.replace(/^File:/, "")), thumbnail: safeHttpUrl(info.thumburl || info.url), pageUrl: safeHttpUrl(info.descriptionurl) || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title.replace(/ /g, "_")), source: "Wikimedia Commons" };
   }).filter(item => item.thumbnail && item.pageUrl);
 }
