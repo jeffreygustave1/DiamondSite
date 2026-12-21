@@ -807,5 +807,15 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
+  const debug = url.searchParams.get("debug") === "1" ? {
+    providers: {
+      duckduckgo: { status: duckResult.status, count: duckResult.status === "fulfilled" ? duckResult.value.length : 0, error: duckResult.status === "rejected" ? String(duckResult.reason?.message || duckResult.reason) : "" },
+      bing: { status: bingResult.status, count: bingResult.status === "fulfilled" ? bingResult.value.length : 0, error: bingResult.status === "rejected" ? String(bingResult.reason?.message || bingResult.reason) : "" },
+      brave: { status: braveResult.status, count: braveResult.status === "fulfilled" ? braveResult.value.length : 0, error: braveResult.status === "rejected" ? String(braveResult.reason?.message || braveResult.reason) : "" },
+      yahoo: { status: yahooResult.status, count: yahooResult.status === "fulfilled" ? yahooResult.value.length : 0, error: yahooResult.status === "rejected" ? String(yahooResult.reason?.message || yahooResult.reason) : "" },
+      newegg: { status: neweggResult.status, count: neweggResult.status === "fulfilled" ? neweggResult.value.length : 0, error: neweggResult.status === "rejected" ? String(neweggResult.reason?.message || neweggResult.reason) : "" },
+      bh: { status: bhResult.status, count: bhResult.status === "fulfilled" ? bhResult.value.length : 0, error: bhResult.status === "rejected" ? String(bhResult.reason?.message || bhResult.reason) : "" }
+    }
+  } : undefined;
+  return Response.json({ results, sources, notice, ...(debug ? { debug } : {}) }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
