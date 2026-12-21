@@ -441,9 +441,21 @@ export async function onRequestGet({ request, env }) {
     }
   }
 
+  if (kind === "shopping") {
+    const commerceScore = item => {
+      const haystack = (item.url + " " + item.title + " " + item.snippet).toLowerCase();
+      let score = 0;
+      if (/shop|store|marketplace|retail|jewel|buy|product|catalog/.test(haystack)) score += 2;
+      if (/price|\$|\b usd\b|\bshop now\b|\bbuy now\b|\badd to cart\b|\bfor sale\b/.test(haystack)) score += 2;
+      if (/wikipedia|britannica|dictionary|definition|meaning/.test(haystack)) score -= 4;
+      return score;
+    };
+    results.sort((a,b) => commerceScore(b) - commerceScore(a));
+  }
+
   results = results.slice(0, MAX_RESULTS);
   const notice = results.length
-    ? results.length + " results · " + sources.join(" + ")
+    ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : "")
     : "No results available right now. DiamondSite's index may not cover this topic yet.";
   return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
