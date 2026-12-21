@@ -5,6 +5,7 @@
 - [x] Embedded-frame navigation promotion scoped to DiamondSite-origin frames.
 - [x] Native WebKit permission prompts wired for site camera and microphone requests.
 - [x] Camera and microphone purpose strings added to the generated app Info.plist.
+- [x] Common phone, SMS, FaceTime, and email links handed off to iOS; unknown URL schemes blocked.
 - [x] Native address-bar searches connected to the DiamondSite homepage search form.
 - [x] GitHub Actions macOS simulator-build workflow added.
 - [ ] Generate the Xcode project with XcodeGen on macOS.
