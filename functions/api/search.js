@@ -142,50 +142,6 @@ async function fetchBHShopping(query, page=0) {
   return results;
 }
 
-async function fetchSweetwaterShopping(query, page=0) {
-  if (page > 0) return [];
-  const url = new URL("https://www.sweetwater.com/store/search");
-  url.searchParams.set("s", query);
-  const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9", "Referer": "https://www.sweetwater.com/" },
-    signal: AbortSignal.timeout(9000)
-  });
-  if (!response.ok) throw new Error("Sweetwater product search returned " + response.status);
-  const html = await response.text();
-  const starts = [...html.matchAll(/<div\b[^>]*class=["'][^"']*product-card[^"']*["'][^>]*>/gi)];
-  const results = [];
-  for (let index = 0; index < starts.length; index++) {
-    const block = html.slice(starts[index].index, starts[index + 1]?.index || html.length);
-    const href = block.match(/<a\b[^>]*class=["'][^"']*product-card__img__flexfix[^"']*["'][^>]*href=["']([^"']+)["']/i)?.[1] ||
-      block.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*product-card__img__flexfix/i)?.[1];
-    const name = block.match(/id=["']full_item_name_[^"']+["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] ||
-      block.match(/<h2\b[^>]*class=["'][^"']*product-card__name[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i)?.[1];
-    const priceHtml = block.match(/<strong\b[^>]*class=["'][^"']*product-card__amount[^"']*["'][^>]*>([\s\S]*?)<\/strong>/i)?.[1] || "";
-    const imageTag = block.match(/<img\b[^>]*>/i)?.[0] || "";
-    const image = imageTag.match(/(?:src|data-src)=["']([^"']+)["']/i)?.[1] || "";
-    const rating = block.match(/aria-label=["']Rated ([0-9.]+) out of 5 stars/i)?.[1] || "";
-    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
-    if (!productUrl || !name) continue;
-    const cleanTitle = cleanText(name);
-    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
-    const priceText = cleanText(priceHtml).replace(/\s+/g, "");
-    const price = priceText.match(/[$€£]\s*[\d,]+(?:\.\d{2})?/)?.[0] || "";
-    results.push({
-      title: cleanTitle, url: productUrl, displayUrl: "Sweetwater",
-      snippet: "Sweetwater product listing · Check merchant for availability",
-      source: "Sweetwater",
-      product: {
-        title: cleanTitle, image: productImage,
-        price: price.replace(/[$,]/g, ""),
-        currency: price.startsWith("€") ? "EUR" : price.startsWith("£") ? "GBP" : "USD",
-        availability: "Check merchant",
-        merchant: "Sweetwater", rating
-      }
-    });
-  }
-  return results;
-}
-
 async function fetchYahooSearch(query,kind,page=0) {
   const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
   const response=await fetch(endpoint+encodeURIComponent(query)+"&b="+String(page*30+1),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
@@ -751,15 +707,14 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,bhResult,sweetwaterResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,bhResult] = await Promise.allSettled([
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
-    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
-    kind==="shopping"?fetchSweetwaterShopping(query,page):Promise.resolve([])
+    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
     duckResult.status==="fulfilled"?duckResult.value:[],
@@ -768,15 +723,14 @@ export async function onRequestGet({ request, env }) {
     yahooResult.status==="fulfilled"?yahooResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[],
-    bhResult.status==="fulfilled"?bhResult.value:[],
-    sweetwaterResult.status==="fulfilled"?sweetwaterResult.value:[]
+    bhResult.status==="fulfilled"?bhResult.value:[]
   ];
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News","Google News"]
     : kind==="videos"
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,"YouTube"]
       : kind==="shopping"
-        ? [null,null,null,null,null,null,"B&H Photo","Sweetwater"]
+        ? [null,null,null,null,null,null,"B&H Photo"]
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
