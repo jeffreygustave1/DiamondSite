@@ -665,6 +665,7 @@
     document.getElementById('browserBack').addEventListener('click',()=>{const tab=activeTab();if(tab.index>0){tab.index--;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||'New tab';tab.viewType=page.type|| (page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
     document.getElementById('browserForward').addEventListener('click',()=>{const tab=activeTab();if(tab.index<tab.history.length-1){tab.index++;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||'New tab';tab.viewType=page.type||(page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
     renderBrowserTabs();updateBrowserControls();
+    if(restoredBrowserSession){showBrowserTab(activeTab(),false);persistBrowserSession()}else{persistBrowserSession()}
   
     // Install DiamondSite as its own app window.
     let deferredInstallPrompt = null;
