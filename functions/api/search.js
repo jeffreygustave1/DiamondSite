@@ -179,7 +179,7 @@ async function fetchBHShopping(query, page=0) {
   }
   if (!results.length && starts.length) {
     const sample = html.slice(starts[0].index, starts[1]?.index || html.length);
-    throw new Error("B&H product cards parsed as zero results; name=" + Boolean(sample.match(/data-selenium=["']miniProductPageProductName["']/i)) + "; link=" + Boolean(sample.match(/miniProductPageProductNameLink/i)) + "; price=" + Boolean(sample.match(/uppedDecimalPriceFirst/i)) + ".");
+    const rawHref = sample.match(/<a\b[^>]*data-selenium=["']miniProductPageProductNameLink["'][^>]*href=["']([^"']+)["']/i)?.[1] || sample.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-selenium=["']miniProductPageProductNameLink["']/i)?.[1] || "missing"; const rawName = sample.match(/data-selenium=["']miniProductPageProductName["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "missing"; throw new Error("B&H parse sample; href=" + rawHref.slice(0,180) + "; name=" + cleanText(rawName).slice(0,100) + "; bytes=" + html.length + ".");
   }
   return results;
 }
