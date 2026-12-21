@@ -22,13 +22,13 @@ function decodeEntities(value) {
 
 function extractText(html, pageUrl) {
   const meta = {};
-  for (const match of html.matchAll(/<meta\\b[^>]*(?:property|name)\\s*=\\s*["']([^"']+)["'][^>]*content\\s*=\\s*["']([^"']*)["'][^>]*>/gi)) meta[match[1].toLowerCase()] = decodeEntities(match[2]);
-  for (const match of html.matchAll(/<meta\\b[^>]*content\\s*=\\s*["']([^"']*)["'][^>]*(?:property|name)\\s*=\\s*["']([^"']+)["'][^>]*>/gi)) meta[match[2].toLowerCase()] = decodeEntities(match[1]);
-  const title = decodeEntities((html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "") .replace(/<[^>]+>/g," ")).replace(/\\s+/g," ").trim();
+  for (const match of html.matchAll(/<meta\b[^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*content\s*=\s*["']([^"']*)["'][^>]*>/gi)) meta[match[1].toLowerCase()] = decodeEntities(match[2]);
+  for (const match of html.matchAll(/<meta\b[^>]*content\s*=\s*["']([^"']*)["'][^>]*(?:property|name)\s*=\s*["']([^"']+)["'][^>]*>/gi)) meta[match[2].toLowerCase()] = decodeEntities(match[1]);
+  const title = decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "") .replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
   const jsonArticles = [];
-  for (const match of html.matchAll(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of html.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      const parsed = JSON.parse(match[1].replace(/^\\s*<!--|-->\\s*$/g,""));
+      const parsed = JSON.parse(match[1].replace(/^\s*<!--|-->\s*$/g,""));
       const visit = value => {
         if (!value) return;
         if (Array.isArray(value)) return value.forEach(visit);
@@ -50,23 +50,23 @@ function extractText(html, pageUrl) {
       visit(parsed);
     } catch {}
   }
-  const cleaned = html.replace(/<!--[\\s\\S]*?-->/g," ")
-    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside|dialog|template)[^>]*>[\\s\\S]*?<\\/\\1>/gi," ")
-    .replace(/<(?:div|section|p|li|h[1-6]|article|blockquote|tr)[^>]*\\b(?:hidden|aria-hidden=["']true["']|role=["'](?:navigation|complementary)["'])[^>]*>[\\s\\S]*?<\\/(?:div|section|p|li|h[1-6]|article|blockquote|tr)>/gi," ")
-    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/article|\\/section|\\/blockquote|\\/tr)[^>]*>/gi,"\\n");
-  const preferred = cleaned.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main>/i)?.[1] ||
-    cleaned.match(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/i)?.[1] || cleaned;
-  const blocks = preferred.replace(/<[^>]+>/g,"\\n").split(/\\n+/)
-    .map(line=>decodeEntities(line).replace(/[ \\t]+/g," ").trim())
+  const cleaned = html.replace(/<!--[\s\S]*?-->/g," ")
+    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside|dialog|template)[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<(?:div|section|p|li|h[1-6]|article|blockquote|tr)[^>]*\b(?:hidden|aria-hidden=["']true["']|role=["'](?:navigation|complementary)["'])[^>]*>[\s\S]*?<\/(?:div|section|p|li|h[1-6]|article|blockquote|tr)>/gi," ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section|\/blockquote|\/tr)[^>]*>/gi,"\n");
+  const preferred = cleaned.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ||
+    cleaned.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] || cleaned;
+  const blocks = preferred.replace(/<[^>]+>/g,"\n").split(/\n+/)
+    .map(line=>decodeEntities(line).replace(/[ \t]+/g," ").trim())
     .filter(line=>line.length>=35)
     .filter(line=>!/^(accept all|cookie settings|privacy policy|sign in|subscribe now|advertisement|skip to content)$/i.test(line));
   const seen = new Set();
-  let text = blocks.filter(line=>{const key=line.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).join("\\n\\n");
+  let text = blocks.filter(line=>{const key=line.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).join("\n\n");
   const article = jsonArticles.sort((a,b)=>b.body.length-a.body.length)[0] || {};
   if (text.length < 500 && article.body.length > text.length) text = article.body;
-  if (text.length < 250 && article.description) text = article.description + "\\n\\n" + text;
+  if (text.length < 250 && article.description) text = article.description + "\n\n" + text;
   let canonical = "";
-  const canonicalMatch = html.match(/<link\\b[^>]*rel=["'][^"']*canonical[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>/i);
+  const canonicalMatch = html.match(/<link\b[^>]*rel=["'][^"']*canonical[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>/i);
   try { if (canonicalMatch) canonical = new URL(decodeEntities(canonicalMatch[1]),pageUrl).href; } catch {}
   const publishedDate = article.publishedDate || meta["article:published_time"] || meta["datepublished"] || meta["pubdate"] || "";
   const modifiedDate = article.modifiedDate || meta["article:modified_time"] || meta["datemodified"] || "";
@@ -74,8 +74,8 @@ function extractText(html, pageUrl) {
   const description = article.description || meta["description"] || meta["og:description"] || "";
   return {
     title: title || meta["og:title"] || "",
-    description: String(description).replace(/\\s+/g," ").trim().slice(0,500),
-    author: String(author).replace(/\\s+/g," ").trim().slice(0,180),
+    description: String(description).replace(/\s+/g," ").trim().slice(0,500),
+    author: String(author).replace(/\s+/g," ").trim().slice(0,180),
     publishedDate: String(publishedDate).slice(0,80),
     modifiedDate: String(modifiedDate).slice(0,80),
     canonical,
