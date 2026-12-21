@@ -37,10 +37,25 @@ try {
     const count = data.results.length;
     const sources = Array.isArray(data.sources) ? data.sources : [];
     if (item.expectResults) assert(count > 0, `${item.kind} returned zero results`);
+    let structuredProducts = 0;
+    let discoveryLinks = 0;
+    if (item.kind === 'shopping') {
+      for (const result of data.results) {
+        if (result.product) {
+          structuredProducts++;
+          assert(typeof result.product.title === 'string' && result.product.title.length > 0, 'Structured shopping item is missing its product title');
+          assert(typeof result.product.merchant === 'string' && result.product.merchant.length > 0, 'Structured shopping item is missing its merchant');
+        } else {
+          discoveryLinks++;
+          assert(!result.price && !result.availability, 'Unverified shopping discovery link must not expose a fabricated price or availability');
+        }
+      }
+    }
     report.checks.push({
       name: `${item.kind} search API`,
       status: count > 0 ? 'passed' : 'responded-empty',
       count,
+      ...(item.kind === 'shopping' ? { structuredProducts, discoveryLinks, notice: data.notice } : {}),
       sources,
       errors: Array.isArray(data.errors) ? data.errors : []
     });
