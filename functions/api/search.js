@@ -113,7 +113,17 @@ function rankAndDedupeImages(items, query) {
       return url.href.toLowerCase();
     } catch { return String(value || "").toLowerCase(); }
   };
-  const candidates = [...(items || [])].filter(item => item?.thumbnail).map(item => ({
+  const candidates = [...(items || [])].filter(item => {
+    if (!item?.thumbnail) return false;
+    const title = cleanText(item?.title || "").toLowerCase();
+    const description = cleanText(item?.description || item?.snippet || "").toLowerCase();
+    const context = title + " " + description;
+    const hits = terms.filter(term => context.includes(term)).length;
+    // Prefer fewer useful matches over padding image search with unrelated thumbnails.
+    if (terms.length >= 3 && hits < 2) return false;
+    if (terms.length === 2 && hits === 0) return false;
+    return true;
+  }).map(item => ({
     item, score: score(item),
     domain: (() => { try { return new URL(item.pageUrl || item.url || item.thumbnail).hostname.replace(/^www\./,"").toLowerCase(); } catch { return "unknown"; } })(),
     source: String(item.source || "Other")
@@ -137,12 +147,6 @@ function rankAndDedupeImages(items, query) {
     selected.push(entry.item);
     domainCounts.set(entry.domain,(domainCounts.get(entry.domain)||0)+1);
     sourceCounts.set(entry.source,(sourceCounts.get(entry.source)||0)+1);
-  }
-  if (selected.length < Math.min(8, unique.length)) {
-    for (const entry of unique) {
-      if (selected.length >= MAX_RESULTS) break;
-      if (!selected.includes(entry.item)) selected.push(entry.item);
-    }
   }
   return selected;
 }
