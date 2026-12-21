@@ -57,9 +57,14 @@ function extract(html, pageUrl) {
   const descriptionRaw = html.match(/<meta\s+[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1]
     || html.match(/<meta\s+[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/i)?.[1] || "";
   const description = decode(descriptionRaw).replace(/\s+/g," ").trim().slice(0,600);
+  const robotsMeta = html.match(/<meta\\s+[^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*content=["']([^"']*)["'][^>]*>/i)?.[1]
+    || html.match(/<meta\\s+[^>]*content=["']([^"']*)["'][^>]*name=["'](?:robots|googlebot|diamondsitebot)["'][^>]*>/i)?.[1] || "";
+  const noindex = /(?:^|[,;\\s])noindex(?:$|[,;\\s])/i.test(robotsMeta);
+  const nofollow = /(?:^|[,;\\s])nofollow(?:$|[,;\\s])/i.test(robotsMeta);
   const canonicalRaw = html.match(/<link\s+[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']/i)?.[1]
     || html.match(/<link\s+[^>]*href=["']([^"']+)["'][^>]*rel=["']canonical["']/i)?.[1];
-  const canonicalUrl = normalize(canonicalRaw || pageUrl,pageUrl) || pageUrl;
+  const canonicalCandidate = normalize(canonicalRaw || pageUrl,pageUrl) || pageUrl;
+  const canonicalUrl = host(canonicalCandidate) === host(pageUrl) ? canonicalCandidate : pageUrl;
   const body = html.replace(/<(script|style|noscript|svg|template)[^>]*>[\s\S]*?<\/\1>/gi," ")
     .replace(/<!--[\s\S]*?-->/g," ").replace(/<(nav|footer|header)[^>]*>[\s\S]*?<\/\1>/gi," ")
     .replace(/<[^>]+>/g," ");
@@ -83,7 +88,7 @@ function extract(html, pageUrl) {
   }
   candidates.sort((a,b)=>b.score-a.score || a.link.localeCompare(b.link));
   const links = candidates.slice(0,40).map(item=>item.link);
-  return {title,description,canonicalUrl,bodyText,links};
+  return {title,description,canonicalUrl,bodyText,links,noindex,nofollow};
 }
 function allows(robots,url) {
   let applies = false;
@@ -141,16 +146,24 @@ async function crawl(env,item) {
   const finalUrl = normalize(response.url || url);
   if (!finalUrl || host(finalUrl)!==hostname) throw Error("cross_host_redirect_blocked");
   if (!response.ok) throw Error("http_"+response.status);
+  if (/\\bnoindex\\b/i.test(response.headers.get("x-robots-tag") || "")) {
+    await env.DB.prepare("UPDATE crawl_queue SET status='skipped',last_error='blocked_by_x_robots_tag',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+    return;
+  }
   const type = (response.headers.get("content-type") || "").toLowerCase();
   if (!type.includes("text/html") && !type.includes("application/xhtml+xml")) throw Error("not_html");
   const doc = extract(await limitedText(response,BYTE_LIMIT),finalUrl);
+  if (doc.noindex) {
+    await env.DB.prepare("UPDATE crawl_queue SET status='skipped',last_error='blocked_by_meta_noindex',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
+    return;
+  }
   if (!doc.title && !doc.bodyText) throw Error("empty_document");
   const hash = await digest(doc.title+"\n"+doc.description+"\n"+doc.bodyText);
   await env.DB.prepare("INSERT INTO search_pages(url,canonical_url,hostname,title,description,body_text,http_status,content_hash,fetched_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(canonical_url) DO UPDATE SET url=excluded.url,hostname=excluded.hostname,title=excluded.title,description=excluded.description,body_text=excluded.body_text,http_status=excluded.http_status,content_hash=excluded.content_hash,fetched_at=excluded.fetched_at")
     .bind(finalUrl,doc.canonicalUrl,hostname,doc.title,doc.description,doc.bodyText,response.status,hash,new Date().toISOString()).run();
   // Follow links only when their destination host has been explicitly approved.
   // This allows a reviewed multi-domain frontier without silently expanding the crawl.
-  for (const link of doc.links.slice(0,40)) {
+  if (!doc.nofollow) for (const link of doc.links.slice(0,40)) {
     const destinationHost = host(link);
     const approved = await env.DB.prepare("SELECT enabled FROM crawl_domains WHERE hostname=?").bind(destinationHost).first();
     if (!approved?.enabled) continue;
@@ -160,6 +173,8 @@ async function crawl(env,item) {
 }
 async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
+  // Recover jobs abandoned by a terminated invocation so the crawl frontier cannot stall.
+  await env.DB.prepare("UPDATE crawl_queue SET status='queued',last_error='recovered_stale_fetch',updated_at=CURRENT_TIMESTAMP WHERE status='fetching' AND updated_at < datetime('now','-20 minutes')").run();
   const batch = await env.DB.prepare("SELECT q.id,q.url,q.hostname,q.depth FROM crawl_queue q JOIN crawl_domains d ON d.hostname=q.hostname WHERE q.status='queued' AND q.depth<=4 AND q.next_fetch_at<=CURRENT_TIMESTAMP AND d.enabled=1 ORDER BY q.depth,CASE WHEN q.url LIKE '%/wiki/%' AND q.url NOT LIKE '%/wiki/%:%' THEN 0 WHEN q.url LIKE '%/docs/%' OR q.url LIKE '%/documentation/%' THEN 0 ELSE 1 END,q.id LIMIT ?")
     .bind(PAGE_LIMIT).all();
   let claimed = 0;
