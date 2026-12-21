@@ -145,7 +145,7 @@ async function fetchOpenverse(query) {
   url.searchParams.set("mature", "false");
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public image discovery)" },
-    signal: AbortSignal.timeout(7000)
+    signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error("Openverse returned " + response.status);
   const data = await response.json();
