@@ -509,7 +509,7 @@ function parseMcpPayload(responseText) {
 }
 
 async function productSourceShopping(query, apiKey) {
-  if (!apiKey) return [];
+  if (!apiKey) return { items: [], debug: { keyConfigured: false } };
   const endpoint = "https://mcp.productsource.io/mcp";
   const protocolVersion = "2025-03-26";
   let sessionId = "";
@@ -606,12 +606,19 @@ async function productSourceShopping(query, apiKey) {
     }
   }
   const seen = new Set();
-  return results.filter(item => {
+  const normalized = results.filter(item => {
     const key = item.url + "|" + item.product.price;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).slice(0, MAX_RESULTS);
+  return { items: normalized, debug: {
+    keyConfigured: true,
+    toolNames: tools.map(tool => tool.name),
+    resultKeys: Object.keys(payload || {}),
+    productCount: Array.isArray(products) ? products.length : 0,
+    structuredKeys: Object.keys(called?.structuredContent || {})
+  } };
 }
 
 
@@ -628,7 +635,8 @@ export async function onRequestGet({ request, env }) {
       page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
       fetchBHShopping(query, page)
     ]);
-    const productSourceItems = productSourceResult.status === "fulfilled" ? productSourceResult.value : [];
+    const productSourceItems = productSourceResult.status === "fulfilled" ? (productSourceResult.value?.items || []) : [];
+    const productSourceDebug = productSourceResult.status === "fulfilled" ? productSourceResult.value?.debug : null;
     const bhItems = bhResult.status === "fulfilled" ? bhResult.value : [];
     const results = [];
     const seen = new Set();
@@ -649,7 +657,8 @@ export async function onRequestGet({ request, env }) {
     return Response.json({
       results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
       notice,
-      providerWarnings: errors.length ? errors.map(name => name + " is temporarily unavailable.") : []
+      providerWarnings: errors.length ? errors.map(name => name + " is temporarily unavailable.") : [],
+      productSourceDebug
     }, { headers: { "Cache-Control": "public, max-age=90" } });
   }
 
