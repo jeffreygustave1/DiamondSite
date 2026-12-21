@@ -960,7 +960,7 @@ export async function onRequestGet({ request, env }) {
           if (shoppingRelevance(item, query) < minimumShoppingScore) return false;
           try {
             const parsed = new URL(item.url);
-            const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+            const host = parsed.hostname.toLowerCase().replace(/^www[.]/, "");
             // Never surface paid-ad click trackers as if they were merchant product pages.
             if (host === "duckduckgo.com" || host.endsWith(".duckduckgo.com")) return false;
             if (host === "bing.com" && /\/aclick/i.test(parsed.pathname)) return false;
