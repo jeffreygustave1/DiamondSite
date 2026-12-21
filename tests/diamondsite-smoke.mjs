@@ -1,0 +1,70 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+
+const base = (process.env.DIAMONDSITE_URL || 'https://diamondsite.pages.dev').replace(/\/$/, '');
+const cases = [
+  { kind: 'web', q: 'artificial intelligence research', expectResults: true },
+  { kind: 'news', q: 'artificial intelligence news', expectResults: false },
+  { kind: 'images', q: 'moon landscape', expectResults: true },
+  { kind: 'videos', q: 'artificial intelligence explainers', expectResults: true },
+  { kind: 'maps', q: 'coffee shop Houston TX', expectResults: true },
+  { kind: 'shopping', q: 'Sony WH-1000XM6', expectResults: false }
+];
+
+const browser = await chromium.launch({ headless: true });
+const report = { target: base, checks: [], errors: [] };
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const consoleErrors = [];
+  page.on('pageerror', error => consoleErrors.push(error.message));
+  const home = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  assert(home && home.ok(), `Homepage returned ${home?.status()}`);
+  assert.equal(await page.title(), 'DiamondSite');
+  await page.locator('#query').waitFor({ state: 'visible' });
+  for (const kind of ['web','images','videos','maps','news','shopping','ai']) {
+    assert.equal(await page.locator(`.tab[data-kind="${kind}"]`).count(), 1, `Missing ${kind} tab`);
+  }
+  report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
+
+  for (const item of cases) {
+    const url = new URL('/api/search', base);
+    url.searchParams.set('q', item.q);
+    url.searchParams.set('kind', item.kind);
+    const response = await page.request.get(url.toString(), { timeout: 60000 });
+    assert(response.ok(), `${item.kind} API returned HTTP ${response.status()}`);
+    const data = await response.json();
+    assert(Array.isArray(data.results), `${item.kind} API did not return a results array`);
+    const count = data.results.length;
+    const sources = Array.isArray(data.sources) ? data.sources : [];
+    if (item.expectResults) assert(count > 0, `${item.kind} returned zero results`);
+    report.checks.push({
+      name: `${item.kind} search API`,
+      status: count > 0 ? 'passed' : 'responded-empty',
+      count,
+      sources,
+      errors: Array.isArray(data.errors) ? data.errors : []
+    });
+  }
+
+  // Exercise the actual search form and category-tab event handlers without opening external sites.
+  await page.locator('#query').fill('artificial intelligence research');
+  await page.locator('.tab[data-kind="web"]').click();
+  await page.waitForFunction(() => {
+    const status = document.querySelector('#status')?.textContent || '';
+    return !/searching|loading/i.test(status) && document.querySelector('#results')?.children.length > 0;
+  }, { timeout: 60000 });
+  report.checks.push({ name: 'web search UI interaction', status: 'passed' });
+
+  await page.locator('.tab[data-kind="news"]').click();
+  assert.equal(await page.locator('.tab[data-kind="news"]').getAttribute('aria-pressed'), 'true');
+  report.checks.push({ name: 'category tab selection', status: 'passed' });
+
+  if (consoleErrors.length) report.errors.push(...consoleErrors.map(message => `Browser page error: ${message}`));
+  assert.equal(consoleErrors.length, 0, 'Browser JavaScript errors were reported');
+} catch (error) {
+  report.errors.push(error.stack || error.message);
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify(report, null, 2));
+if (report.errors.length) process.exitCode = 1;
