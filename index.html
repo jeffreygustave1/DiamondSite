@@ -976,7 +976,7 @@
           const response=await fetch('/api/read?url='+encodeURIComponent(item.url),{headers:{Accept:'application/json'}});
           if(!response.ok)return {...item,product:null};
           const data=await response.json();
-          return {...item,product:data.product||null};
+          return {...item,product:data.product?{...(item.product||{}),...data.product}:(item.product||null)};
         }catch{return {...item,product:null}}
       }));
     }
