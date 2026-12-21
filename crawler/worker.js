@@ -249,6 +249,7 @@ function xmlText(block, tag) {
 function xmlLink(block) {
   return block.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1] || xmlText(block,"link");
 }
+function sqliteTime(ms) { return new Date(ms).toISOString().slice(0,19).replace("T"," "); }
 function parseFeed(xml, feedUrl) {
   const entries = xml.match(/<(?:item|entry)\b[^>]*>[\s\S]*?<\/(?:item|entry)\s*>/gi) || [];
   const items = [];
@@ -272,12 +273,12 @@ async function runFeedBatch(env) {
     const approved = await env.DB.prepare("SELECT enabled FROM crawl_domains WHERE hostname=?").bind(feed.hostname).first();
     if (!approved?.enabled) { await env.DB.prepare("UPDATE rss_feeds SET enabled=0,last_error='domain_not_allowlisted' WHERE feed_url=?").bind(feed.feed_url).run(); continue; }
     if (!allows(await robotsFor(env,feed.hostname),feed.feed_url)) {
-      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error='blocked_by_robots' WHERE feed_url=?").bind(new Date(Date.now()+86400000).toISOString(),feed.feed_url).run(); continue;
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error='blocked_by_robots' WHERE feed_url=?").bind(sqliteTime(Date.now()+86400000),feed.feed_url).run(); continue;
     }
     const policy=await env.DB.prepare("SELECT next_allowed_at FROM host_policies WHERE hostname=?").bind(feed.hostname).first();
     const wait=Date.parse(policy?.next_allowed_at || "");
     if (Number.isFinite(wait) && wait>Date.now()) {
-      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=? WHERE feed_url=?").bind(new Date(wait).toISOString(),feed.feed_url).run(); continue;
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=? WHERE feed_url=?").bind(sqliteTime(wait),feed.feed_url).run(); continue;
     }
     await env.DB.prepare("UPDATE host_policies SET next_allowed_at=?,last_fetch_at=? WHERE hostname=?").bind(new Date(Date.now()+HOST_DELAY).toISOString(),new Date().toISOString(),feed.hostname).run();
     try {
@@ -287,7 +288,7 @@ async function runFeedBatch(env) {
       const response=await fetch(feed.feed_url,{headers,redirect:"manual",signal:AbortSignal.timeout(7000)});
       if(response.status>=300 && response.status<400) throw Error("feed_redirect_blocked");
       if(response.status===304) {
-        await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_fetched_at=?,last_error=NULL WHERE feed_url=?").bind(new Date(Date.now()+900000).toISOString(),new Date().toISOString(),feed.feed_url).run();
+        await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_fetched_at=?,last_error=NULL WHERE feed_url=?").bind(sqliteTime(Date.now()+900000),new Date().toISOString(),feed.feed_url).run();
         fetched++; continue;
       }
       if(!response.ok) throw Error("feed_http_"+response.status);
@@ -307,7 +308,7 @@ async function runFeedBatch(env) {
         .bind(response.headers.get("etag"),response.headers.get("last-modified"),new Date(Date.now()+900000).toISOString(),new Date().toISOString(),feed.feed_url).run();
       fetched++;
     } catch(error) {
-      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error=? WHERE feed_url=?").bind(new Date(Date.now()+3600000).toISOString(),String(error?.message||"feed_failed").slice(0,180),feed.feed_url).run();
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error=? WHERE feed_url=?").bind(sqliteTime(Date.now()+3600000),String(error?.message||"feed_failed").slice(0,180),feed.feed_url).run();
     }
   }
   return {feedsFetched:fetched,feedItemsQueued:discovered};
