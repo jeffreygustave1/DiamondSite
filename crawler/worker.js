@@ -106,12 +106,12 @@ function extract(html, pageUrl) {
     return "";
   };
   const feedCandidates = [];
-  const feedLinks = html.match(/<link\\b[^>]*>/gi) || [];
+  const feedLinks = html.match(/<link\b[^>]*>/gi) || [];
   for (const tag of feedLinks) {
-    const type = tag.match(/\\btype=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
-    const rel = tag.match(/\\brel=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
-    const href = tag.match(/\\bhref=['"]([^'"]+)['"]/i)?.[1] || "";
-    if ((type.includes("rss") || type.includes("atom")) && rel.split(/\\s+/).includes("alternate")) {
+    const type = tag.match(/\btype=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
+    const rel = tag.match(/\brel=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
+    const href = tag.match(/\bhref=['"]([^'"]+)['"]/i)?.[1] || "";
+    if ((type.includes("rss") || type.includes("atom")) && rel.split(/\s+/).includes("alternate")) {
       const feedUrl = safeFeedUrl(href,pageUrl,host(pageUrl));
       if (feedUrl && !feedCandidates.includes(feedUrl)) feedCandidates.push(feedUrl);
     }
