@@ -308,7 +308,7 @@ async function fetchLocalImages(env,query) {
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
   const relevanceFilters = terms.map(() =>
-    "lower(COALESCE(a.title,'') || ' ' || COALESCE(p.title,'') || ' ' || COALESCE(a.description,'') || ' ' || COALESCE(p.description,'')) LIKE ?"
+    "lower(COALESCE(a.title,'') || ' ' || COALESCE(p.title,'') || ' ' || COALESCE(a.description,'')) LIKE ?"
   ).join(" AND ");
   try {
     const found=await env.DB.prepare(
