@@ -122,9 +122,9 @@ async function fetchNeweggShopping(query, page=0) {
     const seller = block.match(/class=["']goods-sold-by["'][\s\S]*?<strong[^>]*><span>([\s\S]*?)<\/span><\/strong>/i)?.[1] || "";
     const rating = block.match(/aria-label=["']rated ([0-9.]+) out of 5["']/i)?.[1] || "";
     const stock = block.match(/class=["']item-stock["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || "";
-    const productUrl = safeHttpUrl(href || "");
+    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
     if (!productUrl || !title) continue;
-    const productImage = image ? safeHttpUrl(image) : null;
+    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
     const cleanTitle = cleanText(title);
     const price = whole ? (symbol === "$" ? "$" : symbol) + cleanText(whole) + cleanText(cents).slice(0,2) : "";
     results.push({
@@ -176,10 +176,6 @@ async function fetchBHShopping(query, page=0) {
         merchant: "B&H Photo Video"
       }
     });
-  }
-  if (!results.length && starts.length) {
-    const sample = html.slice(starts[0].index, starts[1]?.index || html.length);
-    const rawHref = sample.match(/<a\b[^>]*data-selenium=["']miniProductPageProductNameLink["'][^>]*href=["']([^"']+)["']/i)?.[1] || sample.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*data-selenium=["']miniProductPageProductNameLink["']/i)?.[1] || "missing"; const rawName = sample.match(/data-selenium=["']miniProductPageProductName["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "missing"; throw new Error("B&H parse sample; href=" + rawHref.slice(0,180) + "; name=" + cleanText(rawName).slice(0,100) + "; bytes=" + html.length + ".");
   }
   return results;
 }
