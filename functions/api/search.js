@@ -494,6 +494,125 @@ async function fetchLocalImages(env,query) {
     })).filter(item=>item.thumbnail&&item.pageUrl);
   } catch { return []; }
 }
+
+
+function parseMcpPayload(responseText) {
+  const trimmed = String(responseText || "").trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("data:") || trimmed.includes("\ndata:")) {
+    const dataLines = trimmed.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).filter(Boolean);
+    for (const line of dataLines.reverse()) {
+      try { return JSON.parse(line); } catch {}
+    }
+  }
+  try { return JSON.parse(trimmed); } catch { return null; }
+}
+
+async function productSourceShopping(query, apiKey) {
+  if (!apiKey) return [];
+  const endpoint = "https://mcp.productsource.io/mcp";
+  const protocolVersion = "2025-03-26";
+  let sessionId = "";
+  let requestId = 0;
+  const rpc = async (method, params = {}, notification = false) => {
+    const headers = {
+      "Authorization": "Bearer " + apiKey,
+      "Content-Type": "application/json",
+      "Accept": "application/json, text/event-stream",
+      "MCP-Protocol-Version": protocolVersion
+    };
+    if (sessionId) headers["Mcp-Session-Id"] = sessionId;
+    const body = { jsonrpc: "2.0", method, params };
+    if (!notification) body.id = ++requestId;
+    const response = await fetch(endpoint, {
+      method: "POST", headers, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(11000)
+    });
+    if (method === "initialize") sessionId = response.headers.get("Mcp-Session-Id") || sessionId;
+    const text = await response.text();
+    if (!response.ok) throw new Error("ProductSource MCP " + method + " returned " + response.status + (text ? ": " + text.slice(0, 220) : ""));
+    if (notification || response.status === 202) return null;
+    const payload = parseMcpPayload(text);
+    if (!payload) throw new Error("ProductSource returned an unreadable MCP response.");
+    if (payload.error) throw new Error(payload.error.message || "ProductSource MCP request failed.");
+    if (payload.result?.isError) {
+      const message = (payload.result.content || []).map(part => part.text || "").join(" ").trim();
+      throw new Error(message || "ProductSource search failed.");
+    }
+    return payload.result ?? payload;
+  };
+
+  await rpc("initialize", {
+    protocolVersion,
+    capabilities: {},
+    clientInfo: { name: "DiamondSite", version: "1.0.0" }
+  });
+  await rpc("notifications/initialized", {}, true);
+  const listed = await rpc("tools/list", {});
+  const tools = listed?.tools || listed?.result?.tools || [];
+  if (!tools.some(tool => tool.name === "search_products")) throw new Error("ProductSource search_products tool is unavailable.");
+  const called = await rpc("tools/call", {
+    name: "search_products",
+    arguments: { query: String(query).slice(0, 160), limit: 30 }
+  });
+  let payload = called?.structuredContent ?? called?.data ?? called;
+  if (typeof payload === "string") {
+    try { payload = JSON.parse(payload); } catch {}
+  }
+  if (Array.isArray(payload?.content)) {
+    const textPart = payload.content.find(part => typeof part.text === "string");
+    if (textPart) {
+      try { payload = JSON.parse(textPart.text); } catch {}
+    }
+  }
+  const products = Array.isArray(payload) ? payload
+    : payload?.products || payload?.results || payload?.items || payload?.data?.products || payload?.data?.results || [];
+  const results = [];
+  const safePrice = value => {
+    if (value === null || value === undefined || value === "") return "";
+    if (typeof value === "number") return String(value);
+    return String(value).replace(/[^0-9.,]/g, "").replace(/,/g, "");
+  };
+  for (const product of products) {
+    if (!product || typeof product !== "object") continue;
+    const title = cleanText(product.title || product.name || product.product_name || product.description || "");
+    if (!title) continue;
+    const offers = product.offers || product.retailers || product.prices || product.listings || [];
+    const offerList = Array.isArray(offers) && offers.length ? offers : [product];
+    for (const offer of offerList) {
+      const rawUrl = offer.url || offer.product_url || offer.link || offer.buy_url ||
+        product.url || product.product_url || product.link || product.buy_url;
+      const url = safeHttpUrl(rawUrl);
+      if (!url) continue;
+      const merchant = cleanText(offer.retailer || offer.merchant || offer.store || offer.source ||
+        product.retailer || product.merchant || product.store || "ProductSource retailer");
+      const rawImage = product.image || product.image_url || product.thumbnail || product.images?.[0]?.url ||
+        product.images?.[0] || offer.image || offer.image_url || "";
+      const image = safeHttpUrl(typeof rawImage === "string" ? rawImage : rawImage?.url);
+      const price = safePrice(offer.price ?? offer.current_price ?? offer.sale_price ??
+        product.lowest_price ?? product.price ?? product.current_price);
+      const currency = cleanText(offer.currency || product.currency || "USD").toUpperCase();
+      const availability = cleanText(offer.availability || offer.stock_status || offer.in_stock === true ? "In stock" :
+        offer.availability || offer.stock_status || product.availability || product.stock_status || "Check merchant");
+      results.push({
+        title, url, displayUrl: merchant, snippet: [product.brand, availability].filter(Boolean).join(" · "),
+        source: "ProductSource", product: {
+          title, image, price, currency, availability, merchant,
+          brand: cleanText(product.brand || product.manufacturer || "")
+        }
+      });
+    }
+  }
+  const seen = new Set();
+  return results.filter(item => {
+    const key = item.url + "|" + item.product.price;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, MAX_RESULTS);
+}
+
+
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
@@ -501,6 +620,36 @@ export async function onRequestGet({ request, env }) {
   const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
+
+  if (kind === "shopping") {
+    const [productSourceResult, bhResult] = await Promise.allSettled([
+      page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
+      fetchBHShopping(query, page)
+    ]);
+    const productSourceItems = productSourceResult.status === "fulfilled" ? productSourceResult.value : [];
+    const bhItems = bhResult.status === "fulfilled" ? bhResult.value : [];
+    const results = [];
+    const seen = new Set();
+    for (const item of [...productSourceItems, ...bhItems]) {
+      if (!item?.url || seen.has(item.url)) continue;
+      seen.add(item.url);
+      results.push(item);
+    }
+    const sources = [];
+    if (productSourceItems.length) sources.push("ProductSource");
+    if (bhItems.length) sources.push("B&H Photo");
+    const errors = [];
+    if (productSourceResult.status === "rejected") errors.push("ProductSource");
+    if (bhResult.status === "rejected") errors.push("B&H Photo");
+    const notice = results.length
+      ? results.length + " product listings · " + sources.join(" + ") + " · Compare merchant prices and confirm availability before buying."
+      : "No matching products were returned by ProductSource or B&H Photo. Try a broader product name.";
+    return Response.json({
+      results, sources, hasMore: page > 0 ? bhItems.length > 0 : bhItems.length > 0,
+      notice,
+      providerWarnings: errors.length ? errors.map(name => name + " is temporarily unavailable.") : []
+    }, { headers: { "Cache-Control": "public, max-age=90" } });
+  }
 
   if (kind === "maps") {
     try {
