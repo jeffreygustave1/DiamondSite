@@ -200,6 +200,10 @@ async function fetchYahooSearch(query,kind,page=0) {
       });
       if (results.length >= MAX_RESULTS) break;
     }
+    if (!results.length) {
+      const pageTitle = cleanText(html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "unknown page").slice(0, 90);
+      throw new Error("Yahoo News returned no parseable article cards (" + html.length + " bytes; " + pageTitle + ").");
+    }
     return results;
   }
   return [];
@@ -219,7 +223,22 @@ async function fetchGoogleNews(query){
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Google News returned "+response.status);
   const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
-  return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:"Google News",snippet:xmlValue(block,"description"),source:"Google News",publishedAt:xmlValue(block,"pubDate")||null}}).filter(Boolean);
+  return blocks.slice(0,MAX_RESULTS).map(block=>{
+    const url=safeHttpUrl(xmlValue(block,"link"));
+    if(!url)return null;
+    const sourceMatch=block.match(/<source\\b([^>]*)>([\\s\\S]*?)<\\/source>/i);
+    const sourceUrl=safeHttpUrl(sourceMatch?.[1]?.match(/\\burl=["']([^"']+)["']/i)?.[1]||"");
+    const publisher=cleanText(sourceMatch?.[2]||"");
+    return {
+      title:xmlValue(block,"title")||new URL(url).hostname,
+      url,
+      displayUrl:sourceUrl?new URL(sourceUrl).hostname:(publisher||"Google News"),
+      snippet:xmlValue(block,"description"),
+      source:"Google News",
+      publisher,
+      publishedAt:xmlValue(block,"pubDate")||null
+    };
+  }).filter(Boolean);
 }
 async function fetchWikipediaSearch(query){
   const url=new URL("https://en.wikipedia.org/w/api.php");url.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:query,gsrlimit:String(MAX_RESULTS),prop:"extracts",exintro:"1",explaintext:"1",format:"json",origin:"*"}).toString();
