@@ -1048,17 +1048,20 @@ export async function onRequestGet({ request, env }) {
     // Page zero blends all sources. Later pages use providers with page parameters.
     if (page > 0) {
       const nasaEnabled = isNasaRelatedQuery(query);
-      const [nasaResult, bingResult] = await Promise.allSettled([
+      const [nasaResult, bingResult, archiveResult] = await Promise.allSettled([
         nasaEnabled ? fetchNasaImages(query,page) : Promise.resolve([]),
-        fetchBingImages(query,page)
+        fetchBingImages(query,page),
+        fetchInternetArchiveImages(query,page)
       ]);
       const candidates = [
         ...(nasaResult.status === "fulfilled" ? nasaResult.value : []),
-        ...(bingResult.status === "fulfilled" ? bingResult.value : [])
+        ...(bingResult.status === "fulfilled" ? bingResult.value : []),
+        ...(archiveResult.status === "fulfilled" ? archiveResult.value : [])
       ];
       const results = rankAndDedupeImages(candidates, query);
       if (nasaResult.status === "fulfilled" && nasaResult.value.length) sources.push("NASA Images");
       if (bingResult.status === "fulfilled" && bingResult.value.length) sources.push("Bing Images");
+      if (archiveResult.status === "fulfilled" && archiveResult.value.length) sources.push("Internet Archive");
       return Response.json({results,sources,hasMore:results.length>0,notice:results.length+" additional image results · "+(sources.join(" + ")||"No more paged image results available")},{headers:{"Cache-Control":"public, max-age=120"}});
     }
     let results = await fetchLocalImages(env,query);
