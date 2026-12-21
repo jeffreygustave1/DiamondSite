@@ -251,7 +251,7 @@ async function fetchBing(query, kind, page=0) {
   const url = new URL(endpoint);
   url.searchParams.set("format", "rss");
   url.searchParams.set("q", query);
-  if (page > 0) url.searchParams.set("first", String(page * 30 + 1));
+  if (page > 0) url.searchParams.set("first", String(page * 10 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
     signal: AbortSignal.timeout(7000)
@@ -1035,17 +1035,5 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  const providerDiagnostics = kind === "web" ? [
-    ["DuckDuckGo", duckResult],
-    ["Bing", bingResult],
-    ["Brave", braveResult],
-    ["Yahoo", yahooResult],
-    ["Mojeek", mojeekResult]
-  ].map(([name, outcome]) => ({
-    name,
-    status: outcome.status,
-    count: outcome.status === "fulfilled" ? outcome.value.length : 0,
-    error: outcome.status === "rejected" ? String(outcome.reason?.message || "request failed").slice(0, 120) : null
-  })) : undefined;
-  return Response.json({ results, sources, notice, providerDiagnostics }, { headers: { "Cache-Control": "public, max-age=60" } });
+  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
