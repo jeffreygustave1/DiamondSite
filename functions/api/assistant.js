@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env }) {
     creative: "RESPONSE MODE: CREATIVE. Explore original ideas, useful alternatives, and engaging approaches while keeping factual claims accurate and clearly distinguished from invention.",
     precise: "RESPONSE MODE: PRECISE. Be exact, direct, and evidence-conscious. Separate known facts from uncertainty, avoid speculation, and use specific steps or definitions where helpful."
   };
-  const guidedMessage = modeGuidance[mode] + "\
+  const guidedMessage = modeGuidance[mode] + "\\n\\nMember request:\\n" + message;
 \
 Member request:\
 " + message;
