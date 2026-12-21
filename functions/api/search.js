@@ -92,7 +92,7 @@ function shoppingRelevance(item, query) {
   const compactQuery = String(query || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const compactTitle = title.replace(/[^a-z0-9]/g, "");
   let score = hits * 3 + (compactQuery.length >= 6 && compactTitle.includes(compactQuery) ? 8 : 0);
-  if (/\b(parts|replacement|repair|earpads|ear pads|hinge|cable|case|cover|accessory|accessories)\b/i.test(title)) score -= 8;
+  if (!/\b(parts|replacement|repair|earpads|ear pads|hinge|cable|case|cover|accessory|accessories)\b/i.test(query) && /\b(parts|replacement|repair|earpads|ear pads|hinge|cable|case|cover|accessory|accessories)\b/i.test(title)) return -100;
   return score;
 }
 
@@ -812,8 +812,8 @@ export async function onRequestGet({ request, env }) {
   // allowing one indexed domain (including Wikipedia) to crowd out discovery.
   results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
   const notice = results.length
-    ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
-    : "No results available right now. DiamondSite's index may not cover this topic yet.";
+    ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
+    : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
   const debug = url.searchParams.get("debug") === "1" ? {
     providers: {
       duckduckgo: { status: duckResult.status, count: duckResult.status === "fulfilled" ? duckResult.value.length : 0, error: duckResult.status === "rejected" ? String(duckResult.reason?.message || duckResult.reason) : "" },
