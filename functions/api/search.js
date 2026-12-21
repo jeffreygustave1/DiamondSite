@@ -156,6 +156,24 @@ async function fetchBraveSearch(query, kind, apiKey) {
   }).filter(Boolean);
 }
 
+async function fetchBraveVideos(query,apiKey) {
+  if(!apiKey)return [];
+  const url=new URL("https://api.search.brave.com/res/v1/videos/search");
+  url.searchParams.set("q",query);
+  url.searchParams.set("count",String(Math.min(50,MAX_RESULTS)));
+  url.searchParams.set("country","US");
+  url.searchParams.set("search_lang","en");
+  url.searchParams.set("safesearch","strict");
+  const response=await fetch(url,{headers:{"Accept":"application/json","X-Subscription-Token":apiKey},signal:AbortSignal.timeout(7000)});
+  if(!response.ok)throw new Error("Brave Video Search returned "+response.status);
+  const data=await response.json();
+  return (data.results||[]).slice(0,MAX_RESULTS).map(item=>{
+    const resultUrl=safeHttpUrl(item.url);
+    if(!resultUrl)return null;
+    return {title:cleanText(item.title)||"Video result",url:resultUrl,displayUrl:new URL(resultUrl).hostname,snippet:cleanText(item.description||""),thumbnail:safeHttpUrl(item.thumbnail?.src||item.thumbnail?.original),source:"Brave Videos",duration:item.video?.duration||null,creator:item.video?.creator||item.video?.author?.name||null};
+  }).filter(Boolean);
+}
+
 async function fetchBraveImages(query, apiKey) {
   if (!apiKey) return [];
   const url = new URL("https://api.search.brave.com/res/v1/images/search");
@@ -482,7 +500,7 @@ export async function onRequestGet({ request, env }) {
   const [duckResult,bingResult,braveResult,wikipediaResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
     fetchDuckDuckGo(providerQuery,kind),
     fetchBing(providerQuery,kind),
-    fetchBraveSearch(providerQuery,kind==="videos"?"web":kind,env?.BRAVE_SEARCH_API_KEY),
+    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY),
     kind==="web"?fetchWikipediaSearch(query):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
@@ -498,7 +516,7 @@ export async function onRequestGet({ request, env }) {
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Wikipedia","Google News"]
     : kind==="videos"
-      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","Wikipedia","Google News","YouTube"]
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos","YouTube"]
       : kind==="shopping"
         ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Wikipedia"]
         : ["DuckDuckGo","Bing","Brave Search","Wikipedia"];
