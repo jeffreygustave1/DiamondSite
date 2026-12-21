@@ -107,15 +107,19 @@ async function fetchCommons(query) {
 
 async function fetchLocalIndex(env, query) {
   if (!env?.DB) return [];
-  const terms = query.match(/[\p{L}\p{N}_-]+/gu) || [];
+  const terms = [...new Set(query.match(/[\\p{L}\\p{N}_-]+/gu) || [])].slice(0, 10);
   if (!terms.length) return [];
-  const matchQuery = terms.slice(0, 8).map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
+  const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
+  const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
   try {
     const found = await env.DB.prepare(
-      "SELECT p.title, p.url, p.hostname, snippet(search_pages_fts, 2, '', '', ' … ', 22) AS excerpt " +
+      "SELECT p.title, p.url, p.hostname, p.fetched_at, " +
+      "snippet(search_pages_fts, 2, '', '', ' … ', 26) AS excerpt " +
       "FROM search_pages_fts JOIN search_pages p ON p.id = search_pages_fts.rowid " +
-      "WHERE search_pages_fts MATCH ? ORDER BY bm25(search_pages_fts) LIMIT ?"
-    ).bind(matchQuery, MAX_RESULTS).all();
+      "WHERE search_pages_fts MATCH ? " +
+      "ORDER BY CASE WHEN lower(p.title) LIKE ? THEN 0 ELSE 1 END, " +
+      "bm25(search_pages_fts, 8.0, 4.0, 1.0), p.fetched_at DESC LIMIT ?"
+    ).bind(matchQuery, phrase, MAX_RESULTS).all();
     return (found.results || []).map(item => ({
       title: cleanText(item.title) || item.hostname,
       url: safeHttpUrl(item.url),
@@ -124,11 +128,9 @@ async function fetchLocalIndex(env, query) {
       source: "DiamondSite Index"
     })).filter(item => item.url);
   } catch {
-    // A missing or not-yet-migrated index must not take public search offline.
     return [];
   }
 }
-
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
@@ -157,15 +159,25 @@ export async function onRequestGet({ request, env }) {
     }
   };
 
-  // Real web pages are the primary results. Use a second independent provider
-  // when the first provider blocks the request or returns an empty page.
-  try {
-    const publicResults = await fetchDuckDuckGo(query, kind);
-    if (publicResults.length) {
-      sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
-      appendUnique(publicResults);
+  if (kind === "web") {
+    const indexed = await fetchLocalIndex(env, query);
+    if (indexed.length) {
+      sources.push("DiamondSite Index");
+      appendUnique(indexed);
     }
-  } catch {}
+  }
+
+  // Temporary coverage bridge: public providers supplement the first-party index
+  // while its independently crawled coverage expands. First-party results stay first.
+  if (results.length < 8) {
+    try {
+      const publicResults = await fetchDuckDuckGo(query, kind);
+      if (publicResults.length) {
+        sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
+        appendUnique(publicResults);
+      }
+    } catch {}
+  }
 
   if (results.length < 8) {
     try {
@@ -177,19 +189,9 @@ export async function onRequestGet({ request, env }) {
     } catch {}
   }
 
-  // The independent index is a supplement, never a replacement for live web results.
-  if (kind === "web" && results.length < 5) {
-    appendUnique(await fetchLocalIndex(env, query));
-    if (results.some(item => item.source === "DiamondSite Index")) sources.push("DiamondSite Index");
-  }
-
-  // Do not silently turn ordinary web searches into Wikipedia-only results.
-  // Wikipedia can be visited through a normal search result when relevant,
-  // but it is not used as the emergency search provider.
-
   results = results.slice(0, MAX_RESULTS);
   const notice = results.length
     ? results.length + " results · " + sources.join(" + ")
-    : "No results available right now. Public search providers may be unavailable.";
+    : "No results available right now. DiamondSite's index may not cover this topic yet.";
   return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
