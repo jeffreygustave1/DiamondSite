@@ -167,6 +167,15 @@ async function fetchLocalNews(env,query) {
     })).filter(item=>item.url);
   } catch { return []; }
 }
+async function fetchLocalFeedNews(env,query) {
+  if (!env?.DB) return [];
+  const matchQuery=makeMatchQuery(query);
+  if (!matchQuery) return [];
+  try {
+    const found=await env.DB.prepare("SELECT r.title,r.page_url,r.hostname,r.published_at,r.description FROM rss_items_fts JOIN rss_items r ON r.id=rss_items_fts.rowid WHERE rss_items_fts MATCH ? ORDER BY bm25(rss_items_fts,8.0,3.0),COALESCE(r.published_at,r.discovered_at) DESC LIMIT ?").bind(matchQuery,MAX_RESULTS).all();
+    return (found.results||[]).map(item=>({title:cleanText(item.title)||item.hostname,url:safeHttpUrl(item.page_url),displayUrl:item.hostname,snippet:cleanText(item.description||""),source:"DiamondSite News Feeds",publishedAt:item.published_at||null})).filter(item=>item.url);
+  } catch { return []; }
+}
 async function fetchLocalImages(env,query) {
   if (!env?.DB) return [];
   const matchQuery=makeMatchQuery(query);
@@ -230,6 +239,8 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "news") {
+    const feedNews = await fetchLocalFeedNews(env,query);
+    if (feedNews.length) { sources.push("DiamondSite News Feeds"); appendUnique(feedNews); }
     const indexedNews = await fetchLocalNews(env,query);
     if (indexedNews.length) {
       sources.push("DiamondSite News Index");
