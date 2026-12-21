@@ -6,8 +6,8 @@ function safePublicUrl(value) {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return null;
     const host = url.hostname.toLowerCase();
-    if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.|172\\.(?:1[6-9]|2[0-9]|3[01])\\.)/.test(host) ||
+    if (!host || host.includes(":") || /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+        /^(?:127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(host) ||
         host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
     return url;
   } catch { return null; }
@@ -16,17 +16,17 @@ function safePublicUrl(value) {
 function decodeEntities(value) {
   return value.replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,'"')
     .replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,"<").replace(/&gt;/gi,">")
-    .replace(/&#(\\d+);/g,(_,n)=>String.fromCodePoint(Math.min(0x10ffff,Number(n))))
-    .replace(/&#x([\\da-f]+);/gi,(_,n)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(n,16))));
+    .replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Math.min(0x10ffff,Number(n))))
+    .replace(/&#x([\da-f]+);/gi,(_,n)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(n,16))));
 }
 
 function extractText(html) {
-  const title = decodeEntities((html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "").replace(/<[^>]+>/g," ")).replace(/\\s+/g," ").trim();
-  const body = html.replace(/<!--[\\s\\S]*?-->/g," ")
-    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside)[^>]*>[\\s\\S]*?<\\/\\1>/gi," ")
-    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/article|\\/section)[^>]*>/gi,"\\n")
+  const title = decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
+  const body = html.replace(/<!--[\s\S]*?-->/g," ")
+    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside)[^>]*>[\s\S]*?<\/\1>/gi," ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section)[^>]*>/gi,"\n")
     .replace(/<[^>]+>/g," ");
-  const text = decodeEntities(body).replace(/[ \\t]+/g," ").replace(/\\n\\s*/g,"\\n").replace(/\\n{3,}/g,"\\n\\n").trim();
+  const text = decodeEntities(body).replace(/[ \t]+/g," ").replace(/\n\s*/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
   return { title, text: text.slice(0,MAX_TEXT) };
 }
 
