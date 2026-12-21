@@ -462,6 +462,14 @@
     @media(max-width:520px){.global-controls{top:8px!important;left:9px!important;right:9px!important}.member-avatar,.apps-launch{width:25px!important;height:25px!important;min-width:25px!important}.global-popover{top:31px}.global-controls>.ai-launch{top:7px!important;right:9px!important;width:38px!important;height:38px!important}.global-controls>.ai-launch img{width:33px!important;height:33px!important}.apps-popover{width:230px}}
 
   
+    /* Homepage stack: place the DIAMOND assistant directly beneath the "Private by design" badge. Keep search/browser positioning unchanged. */
+    body:not(.browser-search-mode):not(.browser-mode) .global-controls>.ai-launch{top:49px!important;right:0.5%!important}
+    body:not(.browser-search-mode):not(.browser-mode) .global-controls>.global-control-wrap:nth-child(2){top:101px!important;right:0.5%!important}
+    @media(max-width:520px){
+      body:not(.browser-search-mode):not(.browser-mode) .global-controls>.ai-launch{top:45px!important;right:9px!important}
+      body:not(.browser-search-mode):not(.browser-mode) .global-controls>.global-control-wrap:nth-child(2){top:94px!important;right:9px!important}
+    }
+
     /* Keep account and app launcher on home/search, but clear them while a website is open. */
     body.browser-mode .global-controls>.global-control-wrap{display:none!important}
     /* Google-style placement: compact profile bottom-left; AI top-right; app grid directly below AI. */
