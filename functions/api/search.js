@@ -140,7 +140,7 @@ async function fetchBraveImages(query, apiKey) {
 
 
 function isNasaRelatedQuery(query) {
-  return /\\b(nasa|space|astronom(y|ical)|planet(s|ary)?|mars|jupiter|saturn|moon|lunar|apollo|artemis|hubble|james webb|jwst|galaxy|galaxies|nebula|asteroid(s)?|comet(s)?|solar system|sunspot(s)?|eclipse|rocket(s)?|spacecraft|iss|international space station|earth observation|aurora|cosmos)\\b/i.test(query);
+  return /\b(nasa|space|astronom(y|ical)|planet(s|ary)?|mars|jupiter|saturn|moon|lunar|apollo|artemis|hubble|james webb|jwst|galaxy|galaxies|nebula|asteroid(s)?|comet(s)?|solar system|sunspot(s)?|eclipse|rocket(s)?|spacecraft|iss|international space station|earth observation|aurora|cosmos)\b/i.test(query);
 }
 
 async function fetchNasaImages(query) {
