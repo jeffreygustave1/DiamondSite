@@ -447,15 +447,19 @@ export async function onRequestGet({ request, env }) {
       let score = 0;
       if (/shop|store|marketplace|retail|jewel|buy|product|catalog/.test(haystack)) score += 2;
       if (/price|\$|\b usd\b|\bshop now\b|\bbuy now\b|\badd to cart\b|\bfor sale\b/.test(haystack)) score += 2;
-      if (/wikipedia|britannica|dictionary|definition|meaning/.test(haystack)) score -= 4;
+      if (/bluenile|rarecarat|jamesallen|zales|tiffany|diamondsdirect|etsy|ebay|walmart|amazon|jared|brilliantearth/.test(item.url.toLowerCase())) score += 5;
+      if (/wikipedia|britannica|dictionary|definition|meaning|geology\.com/.test(haystack)) score -= 4;
+      if (/how-to|guide|types of|facts about/.test(haystack)) score -= 2;
       return score;
     };
     results.sort((a,b) => commerceScore(b) - commerceScore(a));
+    const merchantMatches = results.filter(item => commerceScore(item) > 0);
+    if (merchantMatches.length) results = merchantMatches;
   }
 
   results = results.slice(0, MAX_RESULTS);
   const notice = results.length
-    ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : "")
+    ? results.length + " results · " + sources.join(" + ") + (kind === "shopping" ? " · Product discovery from public web listings; confirm price and availability with each merchant." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : "No results available right now. DiamondSite's index may not cover this topic yet.";
   return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
