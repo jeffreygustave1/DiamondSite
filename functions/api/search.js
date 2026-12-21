@@ -421,6 +421,74 @@ export async function onRequestGet({ request, env }) {
 
   if (kind === "maps") {
     try {
+      const categoryRules = [
+        { pattern: /\b(coffee shops?|cafes?|coffeehouses?)\b/i, label: "Coffee shop", filters: ['["amenity"="cafe"]', '["shop"="coffee"]'] },
+        { pattern: /\b(restaurants?|dining)\b/i, label: "Restaurant", filters: ['["amenity"="restaurant"]'] },
+        { pattern: /\b(bars?|pubs?)\b/i, label: "Bar", filters: ['["amenity"="bar"]', '["amenity"="pub"]'] },
+        { pattern: /\b(hotels?|motels?|lodging)\b/i, label: "Hotel", filters: ['["tourism"="hotel"]', '["tourism"="motel"]'] },
+        { pattern: /\b(gas stations?|fuel)\b/i, label: "Gas station", filters: ['["amenity"="fuel"]'] },
+        { pattern: /\b(grocery stores?|supermarkets?)\b/i, label: "Grocery store", filters: ['["shop"="supermarket"]', '["shop"="grocery"]'] },
+        { pattern: /\b(libraries)\b/i, label: "Library", filters: ['["amenity"="library"]'] },
+        { pattern: /\b(parks?)\b/i, label: "Park", filters: ['["leisure"="park"]'] },
+        { pattern: /\b(pharmacies|drugstores?)\b/i, label: "Pharmacy", filters: ['["amenity"="pharmacy"]'] },
+        { pattern: /\b(hospitals?)\b/i, label: "Hospital", filters: ['["amenity"="hospital"]'] },
+        { pattern: /\b(banks?)\b/i, label: "Bank", filters: ['["amenity"="bank"]'] },
+        { pattern: /\b(schools?)\b/i, label: "School", filters: ['["amenity"="school"]'] }
+      ];
+      const rule = categoryRules.find(item => item.pattern.test(query));
+      if (rule) {
+        const locality = query.replace(rule.pattern, " ").replace(/\b(in|near|around|at)\b/gi, " ").replace(/[,:]+/g, " ").replace(/\s+/g, " ").trim();
+        if (locality.length >= 2) {
+          const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
+          geoUrl.searchParams.set("q", locality);
+          geoUrl.searchParams.set("format", "jsonv2");
+          geoUrl.searchParams.set("limit", "1");
+          const geoResponse = await fetch(geoUrl, {
+            headers: { "Accept": "application/json", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
+            signal: AbortSignal.timeout(6500)
+          });
+          if (geoResponse.ok) {
+            const geoItems = await geoResponse.json();
+            const center = geoItems?.[0];
+            const lat = Number(center?.lat), lon = Number(center?.lon);
+            if (Number.isFinite(lat) && Number.isFinite(lon)) {
+              const selectors = rule.filters.flatMap(filter => ["node", "way", "relation"].map(type => type + "(around:12000," + lat + "," + lon + ")" + filter));
+              const overpassQuery = "[out:json][timeout:15];(" + selectors.join(";") + ";);out center tags;";
+              const poiResponse = await fetch("https://overpass-api.de/api/interpreter", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
+                body: "data=" + encodeURIComponent(overpassQuery),
+                signal: AbortSignal.timeout(18000)
+              });
+              if (poiResponse.ok) {
+                const payload = await poiResponse.json();
+                const seen = new Set();
+                const results = (payload.elements || []).map(element => {
+                  const tags = element.tags || {}, point = element.center || element;
+                  const placeLat = Number(point.lat), placeLon = Number(point.lon);
+                  const name = cleanText(tags.name || tags.brand || tags.operator || "");
+                  if (!name || !Number.isFinite(placeLat) || !Number.isFinite(placeLon)) return null;
+                  const key = element.type + ":" + element.id;
+                  if (seen.has(key)) return null;
+                  seen.add(key);
+                  const address = [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"] || tags["addr:town"] || locality, tags["addr:state"]].filter(Boolean).join(" ");
+                  const subtype = tags.amenity || tags.shop || tags.tourism || tags.leisure || rule.label.toLowerCase().replace(/ /g, "_");
+                  return {
+                    title: name,
+                    url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(placeLat) + "&mlon=" + encodeURIComponent(placeLon) + "#map=17/" + encodeURIComponent(placeLat) + "/" + encodeURIComponent(placeLon),
+                    displayUrl: "OpenStreetMap",
+                    snippet: [rule.label, tags.cuisine, tags.brand].filter(Boolean).join(" · "),
+                    address: cleanText(address || locality),
+                    category: cleanText(String(subtype).replace(/_/g, " ")),
+                    lat: placeLat, lon: placeLon, source: "OpenStreetMap"
+                  };
+                }).filter(Boolean).slice(0, 40);
+                return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore: false, notice: results.length + " " + rule.label.toLowerCase() + " locations near " + locality + " · OpenStreetMap" }, { headers: { "Cache-Control": "public, max-age=300" } });
+              }
+            }
+          }
+        }
+      }
       const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
       geoUrl.searchParams.set("q", query);
       geoUrl.searchParams.set("format", "jsonv2");
@@ -445,18 +513,14 @@ export async function onRequestGet({ request, env }) {
         return {
           title: cleanText(place.name || place.display_name?.split(",")[0] || "Place"),
           url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(lat) + "&mlon=" + encodeURIComponent(lon) + "#map=16/" + encodeURIComponent(lat) + "/" + encodeURIComponent(lon),
-          displayUrl: "OpenStreetMap",
-          snippet: cleanText(place.display_name || ""),
-          address: cleanText(detail),
-          category,
-          lat, lon,
-          importance: Number(place.importance) || 0,
-          source: "OpenStreetMap"
+          displayUrl: "OpenStreetMap", snippet: cleanText(place.display_name || ""),
+          address: cleanText(detail), category, lat, lon,
+          importance: Number(place.importance) || 0, source: "OpenStreetMap"
         };
       }).filter(Boolean).sort((a,b) => b.importance - a.importance);
       return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore:false, notice: results.length + " map locations · OpenStreetMap · Up to 40 matches per search" }, { headers: { "Cache-Control": "public, max-age=300" } });
     } catch (error) {
-      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age=60" } });
+      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age":60 } });
     }
   }
 
