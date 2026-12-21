@@ -1,4 +1,4 @@
-const MAX_MESSAGE = 4000;
+const MAX_MESSAGE = 9000;
 const MAX_HISTORY = 8;
 const MAX_SCREEN_IMAGE = 4000000;
 
