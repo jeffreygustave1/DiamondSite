@@ -194,6 +194,7 @@ try {
   await page.locator('#query').fill('restore browser toolbar for address tests');
   await page.locator('#query').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'), { timeout: 60000 });
+  await page.locator('#browserAddress').waitFor({ state: 'visible', timeout: 15000 });
 
   await page.locator('#browserAddress').fill('https://example.com');
   await page.locator('#browserAddress').press('Enter');
