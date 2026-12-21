@@ -51,6 +51,15 @@ async function limitedText(response, max) {
   }
   return result + decoder.decode();
 }
+function safeFeedUrl(raw, base, expectedHost) {
+  try {
+    const u = new URL(decode(raw), base);
+    if (!["http:","https:"].includes(u.protocol) || u.username || u.password || u.href.length > 2048) return null;
+    u.hash = "";
+    if (u.hostname.toLowerCase() !== expectedHost) return null;
+    return u.href;
+  } catch { return null; }
+}
 function extract(html, pageUrl) {
   const title = decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]+>/g," "))
     .replace(/\s+/g," ").trim().slice(0,300);
@@ -96,6 +105,17 @@ function extract(html, pageUrl) {
     for (const pattern of patterns) { const value = html.match(pattern)?.[1]; if (value) return decode(value).trim(); }
     return "";
   };
+  const feedCandidates = [];
+  const feedLinks = html.match(/<link\\b[^>]*>/gi) || [];
+  for (const tag of feedLinks) {
+    const type = tag.match(/\\btype=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
+    const rel = tag.match(/\\brel=['"]([^'"]+)['"]/i)?.[1]?.toLowerCase() || "";
+    const href = tag.match(/\\bhref=['"]([^'"]+)['"]/i)?.[1] || "";
+    if ((type.includes("rss") || type.includes("atom")) && rel.split(/\\s+/).includes("alternate")) {
+      const feedUrl = safeFeedUrl(href,pageUrl,host(pageUrl));
+      if (feedUrl && !feedCandidates.includes(feedUrl)) feedCandidates.push(feedUrl);
+    }
+  }
   const assetCandidates = [];
   const addAsset = (raw,alt="") => {
     if (!raw || assetCandidates.length >= 10) return;
@@ -123,7 +143,7 @@ function extract(html, pageUrl) {
   const dateRaw = metaValue("article:published_time") || metaValue("datepublished") || metaValue("date");
   let publishedAt = null;
   if (dateRaw && Number.isFinite(Date.parse(dateRaw))) publishedAt = new Date(dateRaw).toISOString();
-  return {title,description,canonicalUrl,bodyText,links,noindex,nofollow,assets:assetCandidates,article,publishedAt};
+  return {title,description,canonicalUrl,bodyText,links,noindex,nofollow,assets:assetCandidates,feeds:feedCandidates.slice(0,4),article,publishedAt};
 }
 function allows(robots,url) {
   let applies = false;
@@ -207,6 +227,9 @@ async function crawl(env,item) {
   } else {
     await env.DB.prepare("DELETE FROM search_news WHERE page_url=?").bind(doc.canonicalUrl).run();
   }
+  for (const feedUrl of doc.feeds) {
+    await env.DB.prepare("INSERT OR IGNORE INTO rss_feeds(feed_url,hostname) VALUES(?,?)").bind(feedUrl,hostname).run();
+  }
   // Follow links only when their destination host has been explicitly approved.
   // This allows a reviewed multi-domain frontier without silently expanding the crawl.
   if (!doc.nofollow) for (const link of doc.links.slice(0,40)) {
@@ -217,6 +240,79 @@ async function crawl(env,item) {
   }
   await env.DB.prepare("UPDATE crawl_queue SET status='indexed',last_error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.id).run();
 }
+function xmlText(block, tag) {
+  const re = new RegExp("<(?:" + tag + ")(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</" + tag + "\\\\s*>","i");
+  const match = block.match(re);
+  if (!match) return "";
+  return decode(match[1].replace(/<!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]>/g,"$1").replace(/<[^>]+>/g," ")).replace(/\\\\s+/g," ").trim().slice(0,1200);
+}
+function xmlLink(block) {
+  return block.match(/<link\\\\b[^>]*href=["']([^"']+)["'][^>]*>/i)?.[1] || xmlText(block,"link");
+}
+function parseFeed(xml, feedUrl) {
+  const entries = xml.match(/<(?:item|entry)\\\\b[^>]*>[\\\\s\\\\S]*?<\\\\/(?:item|entry)\\\\s*>/gi) || [];
+  const items = [];
+  for (const entry of entries.slice(0,40)) {
+    const rawLink = xmlLink(entry);
+    let link;
+    try { const u = new URL(decode(rawLink),feedUrl); if (!["http:","https:"].includes(u.protocol) || u.username || u.password) continue; u.hash=""; link=u.href; } catch { continue; }
+    const title = xmlText(entry,"title");
+    const description = xmlText(entry,"description") || xmlText(entry,"summary") || xmlText(entry,"content");
+    const dateRaw = xmlText(entry,"pubDate") || xmlText(entry,"published") || xmlText(entry,"updated") || xmlText(entry,"date");
+    const publishedAt = dateRaw && Number.isFinite(Date.parse(dateRaw)) ? new Date(dateRaw).toISOString() : null;
+    const guid = xmlText(entry,"guid") || xmlText(entry,"id") || link;
+    items.push({link,title:title.slice(0,300),description,publishedAt,guid});
+  }
+  return items;
+}
+async function runFeedBatch(env) {
+  const due = await env.DB.prepare("SELECT feed_url,hostname,etag,last_modified FROM rss_feeds WHERE enabled=1 AND next_fetch_at<=CURRENT_TIMESTAMP ORDER BY next_fetch_at,hostname LIMIT 2").all();
+  let fetched=0, discovered=0;
+  for (const feed of due.results || []) {
+    const approved = await env.DB.prepare("SELECT enabled FROM crawl_domains WHERE hostname=?").bind(feed.hostname).first();
+    if (!approved?.enabled) { await env.DB.prepare("UPDATE rss_feeds SET enabled=0,last_error='domain_not_allowlisted' WHERE feed_url=?").bind(feed.feed_url).run(); continue; }
+    if (!allows(await robotsFor(env,feed.hostname),feed.feed_url)) {
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error='blocked_by_robots' WHERE feed_url=?").bind(new Date(Date.now()+86400000).toISOString(),feed.feed_url).run(); continue;
+    }
+    const policy=await env.DB.prepare("SELECT next_allowed_at FROM host_policies WHERE hostname=?").bind(feed.hostname).first();
+    const wait=Date.parse(policy?.next_allowed_at || "");
+    if (Number.isFinite(wait) && wait>Date.now()) {
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=? WHERE feed_url=?").bind(new Date(wait).toISOString(),feed.feed_url).run(); continue;
+    }
+    await env.DB.prepare("UPDATE host_policies SET next_allowed_at=?,last_fetch_at=? WHERE hostname=?").bind(new Date(Date.now()+HOST_DELAY).toISOString(),new Date().toISOString(),feed.hostname).run();
+    try {
+      const headers={"User-Agent":USER_AGENT,"Accept":"application/rss+xml, application/atom+xml, application/xml, text/xml"};
+      if(feed.etag) headers["If-None-Match"]=feed.etag;
+      if(feed.last_modified) headers["If-Modified-Since"]=feed.last_modified;
+      const response=await fetch(feed.feed_url,{headers,redirect:"manual",signal:AbortSignal.timeout(7000)});
+      if(response.status>=300 && response.status<400) throw Error("feed_redirect_blocked");
+      if(response.status===304) {
+        await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_fetched_at=?,last_error=NULL WHERE feed_url=?").bind(new Date(Date.now()+900000).toISOString(),new Date().toISOString(),feed.feed_url).run();
+        fetched++; continue;
+      }
+      if(!response.ok) throw Error("feed_http_"+response.status);
+      const type=(response.headers.get("content-type")||"").toLowerCase();
+      if(type && !/(xml|rss|atom)/.test(type)) throw Error("not_xml_feed");
+      const items=parseFeed(await limitedText(response,1000000),feed.feed_url);
+      for(const item of items) {
+        const normalized=normalize(item.link);
+        if(!normalized || host(normalized)!==feed.hostname) continue;
+        const guid=feed.feed_url+"#"+item.guid;
+        await env.DB.prepare("INSERT INTO rss_items(guid,page_url,feed_url,hostname,title,description,published_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(guid) DO UPDATE SET page_url=excluded.page_url,title=excluded.title,description=excluded.description,published_at=excluded.published_at")
+          .bind(guid,normalized,feed.feed_url,feed.hostname,item.title,item.description,item.publishedAt).run();
+        const queue=await env.DB.prepare("INSERT OR IGNORE INTO crawl_queue(url,hostname,depth) VALUES(?,?,0)").bind(normalized,feed.hostname).run();
+        if(queue.meta?.changes) discovered++;
+      }
+      await env.DB.prepare("UPDATE rss_feeds SET etag=?,last_modified=?,next_fetch_at=?,last_fetched_at=?,last_error=NULL WHERE feed_url=?")
+        .bind(response.headers.get("etag"),response.headers.get("last-modified"),new Date(Date.now()+900000).toISOString(),new Date().toISOString(),feed.feed_url).run();
+      fetched++;
+    } catch(error) {
+      await env.DB.prepare("UPDATE rss_feeds SET next_fetch_at=?,last_error=? WHERE feed_url=?").bind(new Date(Date.now()+3600000).toISOString(),String(error?.message||"feed_failed").slice(0,180),feed.feed_url).run();
+    }
+  }
+  return {feedsFetched:fetched,feedItemsQueued:discovered};
+}
+
 async function runBatch(env) {
   if (!env.DB) throw Error("Missing D1 binding: DB");
   // Recover jobs abandoned by a terminated invocation so the crawl frontier cannot stall.
@@ -236,7 +332,8 @@ async function runBatch(env) {
         .bind(permanent ? "failed" : "queued",reason,new Date(Date.now()+3600000).toISOString(),item.id).run();
     }
   }
-  return { claimed };
+  const feeds = await runFeedBatch(env);
+  return { claimed, ...feeds };
 }
 function sameSecret(a,b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
