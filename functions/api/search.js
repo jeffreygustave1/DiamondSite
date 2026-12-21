@@ -162,10 +162,10 @@ async function fetchBHShopping(query, page=0) {
     const whole = block.match(/data-selenium=["']uppedDecimalPriceFirst["'][^>]*>([^<]+)/i)?.[1] || "";
     const cents = block.match(/data-selenium=["']uppedDecimalPriceSecond["'][^>]*>([^<]+)/i)?.[1] || "";
     const stock = block.match(/data-selenium=["']stockStatus["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || "";
-    const productUrl = safeHttpUrl(href || "");
+    const productUrl = safeHttpUrl(href ? new URL(href, url).href : "");
     if (!productUrl || !title) continue;
     const cleanTitle = cleanText(title);
-    const productImage = image ? safeHttpUrl(image) : null;
+    const productImage = image ? safeHttpUrl(new URL(image, url).href) : null;
     results.push({
       title: cleanTitle, url: productUrl, displayUrl: "B&H Photo",
       snippet: cleanText(stock) || "B&H Photo product listing",
@@ -753,7 +753,7 @@ export async function onRequestGet({ request, env }) {
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
   const [duckResult,bingResult,braveResult,yahooResult,googleNewsResult,youtubeResult,neweggResult,bhResult] = await Promise.allSettled([
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
-    fetchBing(providerQuery,kind,page),
+    kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
     kind==="videos"||kind==="shopping"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind,page),
     kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
