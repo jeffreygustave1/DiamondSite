@@ -20,4 +20,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.diamondlounge.diamondsite
         INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: "DiamondSite uses your camera when you choose to use a camera feature on a website."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "DiamondSite uses your microphone when you choose to use an audio or video feature on a website."
         GENERATE_INFOPLIST_FILE: YES
