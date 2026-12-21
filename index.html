@@ -1000,13 +1000,14 @@
           const placeholder=document.createElement('div');placeholder.className='shopping-image-placeholder';placeholder.textContent='◇';card.append(placeholder);
         }
         const body=document.createElement('div');body.className='shopping-card-body';
+        if(!product){const discovery=document.createElement('small');discovery.className='source shopping-discovery-label';discovery.textContent='Web discovery · product details not verified';body.append(discovery)}
         const title=document.createElement('a');title.className='shopping-product-title';title.href=safeUrl(item.url);title.textContent=product?.title||item.title||'Product listing';
         title.addEventListener('click',event=>{event.preventDefault();openExternalWebsite(item.url,title.textContent)});
         const merchant=document.createElement('small');merchant.className='source';merchant.textContent=product?.merchant||(()=>{try{return new URL(item.url).hostname.replace(/^www\\./,'')}catch{return item.displayUrl||'Merchant website'}})();
         const price=document.createElement('strong');price.className='shopping-price';
         const rawPrice=String(product?.price||'').replace(/,/g,'').replace(/[^0-9.]/g,'');const numericPrice=Number(rawPrice);price.textContent=product?.price?(product.currency&&Number.isFinite(numericPrice)?new Intl.NumberFormat(undefined,{style:'currency',currency:product.currency}).format(numericPrice):product.price+' '+(product.currency||'')):'Price not published';
         const details=document.createElement('p');details.className='snippet';details.textContent=[product?.brand,product?.availability].filter(Boolean).join(' · ')||item.snippet||'Open the merchant listing for product details.';
-        const action=document.createElement('button');action.type='button';action.textContent='View at merchant ↗';action.addEventListener('click',()=>openExternalWebsite(item.url,title.textContent));
+        const action=document.createElement('button');action.type='button';action.textContent=product?'View at merchant ↗':'Open source result ↗';action.addEventListener('click',()=>openExternalWebsite(item.url,title.textContent));
         body.append(title,merchant,price,details,action);card.append(body);grid.append(card);
       }
     }
