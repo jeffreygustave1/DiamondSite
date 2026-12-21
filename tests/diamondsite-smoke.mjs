@@ -48,6 +48,8 @@ try {
         } else {
           discoveryLinks++;
           assert(!result.price && !result.availability, 'Unverified shopping discovery link must not expose a fabricated price or availability');
+          const host = new URL(result.url).hostname.toLowerCase();
+          assert(!host.includes('duckduckgo.com') && !(host === 'bing.com'), 'Shopping discovery must link to a publisher or merchant, not an ad/search redirect');
         }
       }
     }
