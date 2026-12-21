@@ -1,5 +1,5 @@
 const MAX_QUERY_LENGTH = 180;
-const MAX_RESULTS = 12;
+const MAX_RESULTS = 36;
 
 function cleanText(value = "") {
   return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
@@ -38,6 +38,23 @@ function parseDuckDuckGo(html, source) {
     });
     if (results.length >= MAX_RESULTS) break;
   }
+  return results;
+}
+
+async function fetchYahooSearch(query,kind) {
+  const endpoint=kind==="news"?"https://news.search.yahoo.com/rss?p=":"https://search.yahoo.com/rss?p=";
+  const response=await fetch(endpoint+encodeURIComponent(query),{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
+  if(!response.ok)throw new Error("Yahoo Search returned "+response.status);
+  const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
+  return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:new URL(url).hostname,snippet:xmlValue(block,"description"),source:kind==="news"?"Yahoo News":"Yahoo Search"}}).filter(Boolean);
+}
+async function fetchYouTubeVideos(query){
+  const url=new URL("https://www.youtube.com/results");url.searchParams.set("search_query",query);
+  const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"text/html"},signal:AbortSignal.timeout(8500)});
+  if(!response.ok)throw new Error("YouTube search returned "+response.status);
+  const html=await response.text(),results=[],seen=new Set();
+  const pattern=/"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"[\s\S]*?"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"/g;
+  for(const match of html.matchAll(pattern)){const id=match[1];if(seen.has(id))continue;seen.add(id);let title=match[2];try{title=JSON.parse('"'+title+'"')}catch{}results.push({title:cleanText(title)||"YouTube video",url:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg",videoId:id,displayUrl:"YouTube",source:"YouTube"});if(results.length>=MAX_RESULTS)break}
   return results;
 }
 
@@ -447,23 +464,27 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
-  const [duckResult, bingResult, braveResult] = await Promise.allSettled([
-    fetchDuckDuckGo(providerQuery, kind),
-    fetchBing(providerQuery, kind),
-    fetchBraveSearch(providerQuery, kind === "videos" ? "web" : kind, env?.BRAVE_SEARCH_API_KEY)
+  const [duckResult,bingResult,braveResult,yahooResult,youtubeResult] = await Promise.allSettled([
+    fetchDuckDuckGo(providerQuery,kind),
+    fetchBing(providerQuery,kind),
+    fetchBraveSearch(providerQuery,kind==="videos"?"web":kind,env?.BRAVE_SEARCH_API_KEY),
+    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind),
+    kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
   ]);
-  const providerResults = [
-    duckResult.status === "fulfilled" ? duckResult.value : [],
-    bingResult.status === "fulfilled" ? bingResult.value : [],
-    braveResult.status === "fulfilled" ? braveResult.value : []
+  const providerResults=[
+    duckResult.status==="fulfilled"?duckResult.value:[],
+    bingResult.status==="fulfilled"?bingResult.value:[],
+    braveResult.status==="fulfilled"?braveResult.value:[],
+    yahooResult.status==="fulfilled"?yahooResult.value:[],
+    youtubeResult.status==="fulfilled"?youtubeResult.value:[]
   ];
-  const providerNames = kind === "news"
-    ? ["DuckDuckGo News", "Bing News", "Brave News"]
-    : kind === "videos"
-      ? ["DuckDuckGo video results", "Bing video discovery", "Brave Search"]
-      : kind === "shopping"
-        ? ["DuckDuckGo shopping queries", "Bing shopping queries", "Brave Search"]
-        : ["DuckDuckGo", "Bing", "Brave Search"];
+  const providerNames=kind==="news"
+    ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News"]
+    : kind==="videos"
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","Yahoo Search","YouTube"]
+      : kind==="shopping"
+        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Yahoo Search"]
+        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
   providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
@@ -489,8 +510,8 @@ export async function onRequestGet({ request, env }) {
       return score;
     };
     results.sort((a,b) => commerceScore(b) - commerceScore(a));
-    const merchantMatches = results.filter(item => commerceScore(item) > 0);
-    if (merchantMatches.length) results = merchantMatches;
+    // Retain relevant general pages too. Merchant-only filtering can shrink
+    // broad shopping searches to a single retailer result.
   }
 
   results = results.slice(0, MAX_RESULTS);
