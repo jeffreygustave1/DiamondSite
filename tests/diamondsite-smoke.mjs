@@ -169,6 +169,11 @@ try {
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   report.checks.push({ name: 'browser address bar opens explicit websites in-site', status: 'passed' });
 
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'diamondsite browser smoke query - Search' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
+  report.checks.push({ name: 'switching tabs restores each tab’s independent page state', status: 'passed' });
+
   // API guard tests deliberately stop before the upstream assistant binding,
   // so CI never spends a model call or needs an AI provider secret.
   const assistantUrl = new URL('/api/assistant', base);
