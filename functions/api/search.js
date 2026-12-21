@@ -107,7 +107,11 @@ async function fetchCommons(query) {
 
 async function fetchLocalIndex(env, query) {
   if (!env?.DB) return [];
-  const terms = [...new Set(query.match(/[\\p{L}\\p{N}_-]+/gu) || [])].slice(0, 10);
+  const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
+  const allTerms = [...new Set(query.match(/[\p{L}\p{N}_-]+/gu) || [])];
+  const terms = (allTerms.filter(term => !stopWords.has(term.toLowerCase())).length
+    ? allTerms.filter(term => !stopWords.has(term.toLowerCase()))
+    : allTerms).slice(0, 10);
   if (!terms.length) return [];
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
