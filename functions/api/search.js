@@ -76,8 +76,8 @@ async function fetchBing(query, kind) {
   });
   if (!response.ok) throw new Error("Bing search returned " + response.status);
   const xml = await response.text();
-  const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
-  return items.slice(0, MAX_RESULTS).map(item => {
+  const items = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+  const parsed = items.slice(0, MAX_RESULTS).map(item => {
     const rawUrl = xmlValue(item, "link");
     const url = safeHttpUrl(rawUrl);
     if (!url) return null;
@@ -86,9 +86,16 @@ async function fetchBing(query, kind) {
       url,
       displayUrl: new URL(url).hostname,
       snippet: xmlValue(item, "description"),
-      source: kind === "news" ? "Bing News" : "Bing"
+      source: kind === "news" ? "Bing News" : kind === "videos" ? "Bing Video Search" : "Bing"
     };
   }).filter(Boolean);
+  // Bing's dedicated video RSS endpoint is inconsistent. Fall back to public
+  // web RSS results for video-specific queries rather than returning a blank tab.
+  if (kind === "videos" && !parsed.length) {
+    const fallback = await fetchBing(query + " video", "web");
+    return fallback.map(item => ({ ...item, source: "Bing Video Discovery" }));
+  }
+  return parsed;
 }
 
 async function fetchBraveSearch(query, kind, apiKey) {
@@ -403,7 +410,7 @@ export async function onRequestGet({ request, env }) {
   // Search multiple public-web indexes in parallel on every query. This broadens
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
-  const providerQuery = kind === "shopping" ? query + " products buy price" : query;
+  const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
   const [duckResult, bingResult, braveResult] = await Promise.allSettled([
     fetchDuckDuckGo(providerQuery, kind),
     fetchBing(providerQuery, kind),
@@ -417,9 +424,9 @@ export async function onRequestGet({ request, env }) {
   const providerNames = kind === "news"
     ? ["DuckDuckGo News", "Bing News", "Brave News"]
     : kind === "videos"
-      ? ["DuckDuckGo Videos", "Bing Videos", "Brave Search"]
+      ? ["DuckDuckGo video results", "Bing video discovery", "Brave Search"]
       : kind === "shopping"
-        ? ["DuckDuckGo Shopping queries", "Bing product queries", "Brave Search"]
+        ? ["DuckDuckGo shopping queries", "Bing shopping queries", "Brave Search"]
         : ["DuckDuckGo", "Bing", "Brave Search"];
   providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
 
