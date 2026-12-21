@@ -44,7 +44,13 @@ function diversifyByDomain(items, perDomain = 3) {
 }
 
 function cleanText(value = "") {
-  return String(value).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  return String(value)
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&#x27;/gi, "'").replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&middot;/g, "·").replace(/&mdash;/g, "—")
+    .replace(/&ndash;/g, "–").replace(/&rsquo;/g, "’").replace(/&lsquo;/g, "‘")
+    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function rankAndDedupeImages(items, query) {
@@ -187,7 +193,13 @@ async function fetchYahooSearch(query,kind,page=0) {
     for (const match of blocks) {
       const block = match[1];
       const titleMatch = block.match(/<h4\b[^>]*class=["'][^"']*\bs-title\b[^"']*["'][^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
-      const url = safeHttpUrl(titleMatch?.[1] || "");
+      const rawHref = titleMatch?.[1] || "";
+      let publisherHref = rawHref;
+      const yahooRedirect = rawHref.match(/\/RU=([^/]+)/i);
+      if (yahooRedirect) {
+        try { publisherHref = decodeURIComponent(yahooRedirect[1]); } catch {}
+      }
+      const url = safeHttpUrl(publisherHref) || safeHttpUrl(rawHref);
       const title = cleanText(titleMatch?.[2] || "");
       if (!url || !title) continue;
       const snippet = block.match(/<p\b[^>]*class=["'][^"']*\bs-desc\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i)?.[1] || "";
@@ -1119,16 +1131,5 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  const providerDiagnostics = kind === "news" ? [
-    ["DuckDuckGo News", duckResult],
-    ["Bing News", bingResult],
-    ["Brave News", braveResult],
-    ["Yahoo News", yahooResult],
-    ["Google News", googleNewsResult]
-  ].map(([name, outcome]) => ({
-    name, status: outcome.status,
-    count: outcome.status === "fulfilled" ? outcome.value.length : 0,
-    error: outcome.status === "rejected" ? String(outcome.reason?.message || "request failed").slice(0, 120) : null
-  })) : undefined;
-  return Response.json({ results, sources, notice, providerDiagnostics }, { headers: { "Cache-Control": "public, max-age=60" } });
+  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
