@@ -85,11 +85,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         }
         if navigationAction.targetFrame == nil {
             decisionHandler(.cancel)
-            if originatedInDiamondSite {
-                load(url)
-            } else {
-                load(url)
-            }
+            load(url)
             return
         }
         decisionHandler(.allow)
