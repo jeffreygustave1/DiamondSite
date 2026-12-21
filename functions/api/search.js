@@ -1035,5 +1035,17 @@ export async function onRequestGet({ request, env }) {
   const notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  return Response.json({ results, sources, notice }, { headers: { "Cache-Control": "public, max-age=60" } });
+  const providerDiagnostics = kind === "web" ? [
+    ["DuckDuckGo", duckResult],
+    ["Bing", bingResult],
+    ["Brave", braveResult],
+    ["Yahoo", yahooResult],
+    ["Mojeek", mojeekResult]
+  ].map(([name, outcome]) => ({
+    name,
+    status: outcome.status,
+    count: outcome.status === "fulfilled" ? outcome.value.length : 0,
+    error: outcome.status === "rejected" ? String(outcome.reason?.message || "request failed").slice(0, 120) : null
+  })) : undefined;
+  return Response.json({ results, sources, notice, providerDiagnostics }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
