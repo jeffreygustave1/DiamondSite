@@ -181,14 +181,14 @@ async function fetchLibraryOfCongressImages(query) {
   url.search = new URLSearchParams({ fo: "json", q: query, c: String(MAX_RESULTS) }).toString();
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public image search; contact via website)" },
-    signal: AbortSignal.timeout(7500)
+    signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error("Library of Congress returned " + response.status);
   const data = await response.json();
   return (data.content?.results || []).map(item => {
     if (item.access_restricted === true || item.digitized !== true) return null;
     const urls = Array.isArray(item.image_url) ? item.image_url : [];
-    const image = urls.find(value => /r\.jpg(?:#|$)|pct:25(?:\.0)?\/0\/default\.jpg/i.test(value)) || urls[0];
+    const image = urls.find(value => /r\.jpg(?:#|$)|pct:25(?:\.0)?\/0\/default\.jpg/i.test(value)) || urls[urls.length - 1] || urls[0];
     const thumbnail = safeHttpUrl(image);
     const pageUrl = safeHttpUrl(item.url || item.id);
     if (!thumbnail || !pageUrl) return null;
