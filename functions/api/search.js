@@ -332,12 +332,14 @@ async function fetchYouTubeVideos(query){
 }
 
 async function fetchGoogleNews(query,page=0){
+  // Google News RSS has no supported offset/page parameter and caps the feed.
+  // Slice that one feed locally so later pages return its remaining unique items.
   const offset=Math.max(0,Math.min(20,Number(page)||0))*MAX_RESULTS;
-  const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");url.searchParams.set("start",String(offset));url.searchParams.set("num",String(MAX_RESULTS));
+  const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Google News returned "+response.status);
   const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
-  return blocks.slice(0,MAX_RESULTS).map(block=>{
+  return blocks.slice(offset,offset+MAX_RESULTS).map(block=>{
     const url=safeHttpUrl(xmlValue(block,"link"));
     if(!url)return null;
     const sourceMatch=block.match(/<source\b([^>]*)>([\s\S]*?)<\/source>/i);
