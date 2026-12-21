@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "DiamondSite",
-  "short_name": "Diamond",
+  "short_name": "DiamondSite",
   "description": "A private, independent search and browsing experience.",
   "start_url": "/?source=installed-app",
   "scope": "/",
@@ -11,11 +11,7 @@
   "background_color": "#21160f",
   "theme_color": "#21160f",
   "icons": [
-    {
-      "src": "/icons/diamond.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/diamond.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
   ]
 }
