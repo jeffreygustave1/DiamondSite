@@ -19,7 +19,7 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch { return json({ error: "Invalid request body." }, 400); }
   const message = String(body?.message || "").trim();
   if (!message) return json({ error: "Write a message first." }, 400);
-  if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 4,000 characters." }, 413);
+  if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 12,000 characters." }, 413);
   const requestedMode = String(body?.mode || "auto").toLowerCase();
   const mode = ["auto", "fast", "think", "intelligent", "creative", "precise"].includes(requestedMode) ? requestedMode : "auto";
   const screenShareActive = body?.screenShareActive === true;
