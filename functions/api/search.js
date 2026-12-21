@@ -58,6 +58,21 @@ async function fetchYouTubeVideos(query){
   return results;
 }
 
+async function fetchGoogleNews(query){
+  const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");
+  const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw new Error("Google News returned "+response.status);
+  const xml=await response.text(),blocks=xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[];
+  return blocks.slice(0,MAX_RESULTS).map(block=>{const url=safeHttpUrl(xmlValue(block,"link"));if(!url)return null;return {title:xmlValue(block,"title")||new URL(url).hostname,url,displayUrl:"Google News",snippet:xmlValue(block,"description"),source:"Google News",publishedAt:xmlValue(block,"pubDate")||null}}).filter(Boolean);
+}
+async function fetchWikipediaSearch(query){
+  const url=new URL("https://en.wikipedia.org/w/api.php");url.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:query,gsrlimit:String(MAX_RESULTS),prop:"extracts",exintro:"1",explaintext:"1",format:"json",origin:"*"}).toString();
+  const response=await fetch(url,{headers:{"User-Agent":"DiamondSite/1.0 (public web search)","Accept":"application/json"},signal:AbortSignal.timeout(7000)});
+  if(!response.ok)throw new Error("Wikipedia search returned "+response.status);
+  const data=await response.json();
+  return Object.values(data.query?.pages||{}).map(page=>({title:cleanText(page.title),url:"https://en.wikipedia.org/?curid="+encodeURIComponent(page.pageid),displayUrl:"Wikipedia",snippet:cleanText(page.extract||""),source:"Wikipedia"})).filter(item=>item.title&&item.url);
+}
+
 async function fetchDuckDuckGo(query, kind) {
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
@@ -464,27 +479,29 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query + " buy online price shop" : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,youtubeResult] = await Promise.allSettled([
+  const [duckResult,bingResult,braveResult,wikipediaResult,googleNewsResult,youtubeResult] = await Promise.allSettled([
     fetchDuckDuckGo(providerQuery,kind),
     fetchBing(providerQuery,kind),
     fetchBraveSearch(providerQuery,kind==="videos"?"web":kind,env?.BRAVE_SEARCH_API_KEY),
-    kind==="videos"?Promise.resolve([]):fetchYahooSearch(providerQuery,kind),
+    kind==="videos"?Promise.resolve([]):fetchWikipediaSearch(query),
+    kind==="news"?fetchGoogleNews(query):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([])
   ]);
   const providerResults=[
     duckResult.status==="fulfilled"?duckResult.value:[],
     bingResult.status==="fulfilled"?bingResult.value:[],
     braveResult.status==="fulfilled"?braveResult.value:[],
-    yahooResult.status==="fulfilled"?yahooResult.value:[],
+    wikipediaResult.status==="fulfilled"?wikipediaResult.value:[],
+    googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[]
   ];
   const providerNames=kind==="news"
-    ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News"]
+    ? ["DuckDuckGo News","Bing News","Brave News","Wikipedia","Google News"]
     : kind==="videos"
-      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","Yahoo Search","YouTube"]
+      ? ["DuckDuckGo video discovery","Bing Video Search","Brave Search","YouTube"]
       : kind==="shopping"
-        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Yahoo Search"]
-        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search"];
+        ? ["DuckDuckGo shopping","Bing shopping","Brave Search","Wikipedia"]
+        : ["DuckDuckGo","Bing","Brave Search","Wikipedia"];
   providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
