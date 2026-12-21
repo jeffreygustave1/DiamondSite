@@ -29,7 +29,7 @@ export async function onRequestPost({ request, env }) {
   const images = Array.isArray(body?.images) ? body.images : [];
   if (images.length > MAX_IMAGES) return json({ error: "Choose up to four images per message." }, 413);
   const imageList = screenImage && !images.includes(screenImage) ? [screenImage, ...images] : images;
-  const totalImageChars = imageList.reduce((sum, image) => sum + (typeof image === "string" ? image.length : 0), 0);
+  if (imageList.length > MAX_IMAGES) return json({ error: "Choose up to four images per message." }, 413);\n  const totalImageChars = imageList.reduce((sum, image) => sum + (typeof image === "string" ? image.length : 0), 0);
   if ((screenShareActive || screenshotAttached) && !screenImage && images.length === 0) return json({ error: "Screen sharing is on, but DIAMOND did not receive an image. Restart screen sharing and try again." }, 422);
   if (totalImageChars > MAX_SCREEN_IMAGE) return json({ error: "The selected images are too large. Choose fewer or smaller images." }, 413);
   if (imageList.some(image => typeof image !== "string" || !/^data:image\/(?:jpeg|png|webp);base64,/i.test(image))) return json({ error: "An image format is not supported. Use JPEG, PNG, or WebP." }, 422);
