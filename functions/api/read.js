@@ -20,19 +20,67 @@ function decodeEntities(value) {
     .replace(/&#x([\da-f]+);/gi,(_,n)=>String.fromCodePoint(Math.min(0x10ffff,parseInt(n,16))));
 }
 
-function extractText(html) {
-  const title = decodeEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim();
-  const cleaned = html.replace(/<!--[\s\S]*?-->/g," ")
-    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside|dialog|template)[^>]*>[\s\S]*?<\/\1>/gi," ")
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/article|\/section|\/blockquote|\/tr)[^>]*>/gi,"\n");
-  const preferred = cleaned.match(/<(?:main|article)[^>]*>([\s\S]*?)<\/(?:main|article)>/i)?.[1] || cleaned;
-  const blocks = preferred.replace(/<[^>]+>/g,"\n").split(/\n+/)
-    .map(line=>decodeEntities(line).replace(/[ \t]+/g," ").trim())
+function extractText(html, pageUrl) {
+  const meta = {};
+  for (const match of html.matchAll(/<meta\\b[^>]*(?:property|name)\\s*=\\s*["']([^"']+)["'][^>]*content\\s*=\\s*["']([^"']*)["'][^>]*>/gi)) meta[match[1].toLowerCase()] = decodeEntities(match[2]);
+  for (const match of html.matchAll(/<meta\\b[^>]*content\\s*=\\s*["']([^"']*)["'][^>]*(?:property|name)\\s*=\\s*["']([^"']+)["'][^>]*>/gi)) meta[match[2].toLowerCase()] = decodeEntities(match[1]);
+  const title = decodeEntities((html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || "") .replace(/<[^>]+>/g," ")).replace(/\\s+/g," ").trim();
+  const jsonArticles = [];
+  for (const match of html.matchAll(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+    try {
+      const parsed = JSON.parse(match[1].replace(/^\\s*<!--|-->\\s*$/g,""));
+      const visit = value => {
+        if (!value) return;
+        if (Array.isArray(value)) return value.forEach(visit);
+        if (typeof value !== "object") return;
+        const types = Array.isArray(value["@type"]) ? value["@type"] : [value["@type"]];
+        if (types.some(type => /article|newsarticle|report|blogposting/i.test(String(type||"")))) {
+          jsonArticles.push({
+            body: typeof value.articleBody === "string" ? value.articleBody : "",
+            description: typeof value.description === "string" ? value.description : "",
+            author: typeof value.author === "string" ? value.author : value.author?.name || (Array.isArray(value.author) ? value.author.map(a=>a?.name).filter(Boolean).join(", ") : ""),
+            publishedDate: value.datePublished || value.dateCreated || "",
+            modifiedDate: value.dateModified || ""
+          });
+        }
+        if (value["@graph"]) visit(value["@graph"]);
+        if (value.mainEntity) visit(value.mainEntity);
+        if (value.itemListElement) visit(value.itemListElement);
+      };
+      visit(parsed);
+    } catch {}
+  }
+  const cleaned = html.replace(/<!--[\\s\\S]*?-->/g," ")
+    .replace(/<(script|style|noscript|svg|canvas|nav|footer|header|form|aside|dialog|template)[^>]*>[\\s\\S]*?<\\/\\1>/gi," ")
+    .replace(/<(?:div|section|p|li|h[1-6]|article|blockquote|tr)[^>]*\\b(?:hidden|aria-hidden=["']true["']|role=["'](?:navigation|complementary)["'])[^>]*>[\\s\\S]*?<\\/(?:div|section|p|li|h[1-6]|article|blockquote|tr)>/gi," ")
+    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/article|\\/section|\\/blockquote|\\/tr)[^>]*>/gi,"\\n");
+  const preferred = cleaned.match(/<main\\b[^>]*>([\\s\\S]*?)<\\/main>/i)?.[1] ||
+    cleaned.match(/<article\\b[^>]*>([\\s\\S]*?)<\\/article>/i)?.[1] || cleaned;
+  const blocks = preferred.replace(/<[^>]+>/g,"\\n").split(/\\n+/)
+    .map(line=>decodeEntities(line).replace(/[ \\t]+/g," ").trim())
     .filter(line=>line.length>=35)
-    .filter(line=>!/^(accept all|cookie settings|privacy policy|sign in|subscribe now|advertisement)$/i.test(line));
+    .filter(line=>!/^(accept all|cookie settings|privacy policy|sign in|subscribe now|advertisement|skip to content)$/i.test(line));
   const seen = new Set();
-  const text = blocks.filter(line=>{const key=line.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).join("\n\n");
-  return { title, text: text.slice(0,MAX_TEXT) };
+  let text = blocks.filter(line=>{const key=line.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;}).join("\\n\\n");
+  const article = jsonArticles.sort((a,b)=>b.body.length-a.body.length)[0] || {};
+  if (text.length < 500 && article.body.length > text.length) text = article.body;
+  if (text.length < 250 && article.description) text = article.description + "\\n\\n" + text;
+  let canonical = "";
+  const canonicalMatch = html.match(/<link\\b[^>]*rel=["'][^"']*canonical[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>/i);
+  try { if (canonicalMatch) canonical = new URL(decodeEntities(canonicalMatch[1]),pageUrl).href; } catch {}
+  const publishedDate = article.publishedDate || meta["article:published_time"] || meta["datepublished"] || meta["pubdate"] || "";
+  const modifiedDate = article.modifiedDate || meta["article:modified_time"] || meta["datemodified"] || "";
+  const author = article.author || meta["author"] || meta["article:author"] || "";
+  const description = article.description || meta["description"] || meta["og:description"] || "";
+  return {
+    title: title || meta["og:title"] || "",
+    description: String(description).replace(/\\s+/g," ").trim().slice(0,500),
+    author: String(author).replace(/\\s+/g," ").trim().slice(0,180),
+    publishedDate: String(publishedDate).slice(0,80),
+    modifiedDate: String(modifiedDate).slice(0,80),
+    canonical,
+    text: text.slice(0,9000)
+  };
 }
 
 function extractProductMetadata(html, pageUrl, fallbackTitle) {
@@ -108,7 +156,7 @@ export async function onRequestGet({ request }) {
       const raw=await redirected.text();
       if(raw.length>MAX_PAGE_BYTES)return json({error:"The page is too large to read."},413);
       const extracted=extractText(raw);
-      return json({url:next.href,title:extracted.title||next.hostname,text:extracted.text,product:extractProductMetadata(raw,next.href,extracted.title)});
+      return json({url:next.href,title:extracted.title||next.hostname,description:extracted.description,author:extracted.author,publishedDate:extracted.publishedDate,modifiedDate:extracted.modifiedDate,canonical:extracted.canonical,text:extracted.text,product:extractProductMetadata(raw,next.href,extracted.title)});
     }
     if (!response.ok) return json({error:"The page could not be retrieved."},502);
     const type=(response.headers.get("content-type")||"").toLowerCase();
@@ -116,6 +164,6 @@ export async function onRequestGet({ request }) {
     const raw=await response.text();
     if(raw.length>MAX_PAGE_BYTES)return json({error:"The page is too large to read."},413);
     const extracted=extractText(raw);
-    return json({url:url.href,title:extracted.title||url.hostname,text:extracted.text,product:extractProductMetadata(raw,url.href,extracted.title)});
+    return json({url:url.href,title:extracted.title||url.hostname,description:extracted.description,author:extracted.author,publishedDate:extracted.publishedDate,modifiedDate:extracted.modifiedDate,canonical:extracted.canonical,text:extracted.text,product:extractProductMetadata(raw,url.href,extracted.title)});
   } catch { return json({error:"The page timed out or blocked automated reading."},504); }
 }
