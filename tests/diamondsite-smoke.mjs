@@ -103,9 +103,9 @@ try {
 
   // Verify image search filter parameters are accepted by the live API.
   const filteredImages = new URL('/api/search', base);
-  filteredImages.searchParams.set('q', 'blue mountain lake');
+  filteredImages.searchParams.set('q', 'blue sky');
   filteredImages.searchParams.set('kind', 'images');
-  filteredImages.searchParams.set('safeSearch', 'strict');
+  filteredImages.searchParams.set('safeSearch', 'moderate');
   filteredImages.searchParams.set('color', 'blue');
   const filteredResponse = await page.request.get(filteredImages.toString(), { timeout: 60000 });
   assert(filteredResponse.ok(), 'Filtered image search returned HTTP ' + filteredResponse.status());
