@@ -634,6 +634,58 @@
     body.browser-search-mode .browser-menu{right:58px;top:120px}
     @media(max-width:600px){body.browser-search-mode .global-controls{top:68px!important;right:8px!important;gap:11px!important}.browser-menu{right:52px;width:min(278px,calc(100vw - 64px));max-height:76vh}.browser-tab-context{width:min(278px,calc(100vw - 20px))}}
 
+  
+    /* Restore DiamondSite branding and keep browser controls in the Edge-style top-right toolbar. */
+    header .brand,
+    body.browser-newtab-mode>header .brand,
+    body.browser-search-mode>header .brand,
+    body.browser-mode>header .brand{
+      display:block!important;visibility:visible!important;pointer-events:auto!important;
+      position:fixed!important;left:10px!important;top:5px!important;z-index:2147483645!important;
+      width:54px!important;height:54px!important;overflow:visible!important;
+    }
+    header .brand .gem{display:block!important;width:54px!important;height:54px!important;max-width:54px!important;max-height:54px!important;object-fit:contain!important}
+    header .brand span{display:none!important}
+    /* The three-line browser menu is not a homepage control. */
+    body:not(.browser-search-mode) .browser-menu-wrap{display:none!important}
+    /* After a search, profile, DIAMOND and menu sit in one horizontal row at the right of the address bar. */
+    body.browser-search-mode .global-controls{
+      position:fixed!important;top:76px!important;right:14px!important;left:auto!important;
+      width:auto!important;display:flex!important;flex-direction:row!important;align-items:center!important;
+      justify-content:flex-end!important;gap:10px!important;z-index:2147483647!important;pointer-events:auto!important;
+    }
+    body.browser-search-mode .global-controls>.global-control-wrap:first-child,
+    body.browser-search-mode .global-controls>.global-control-wrap:nth-child(2),
+    body.browser-search-mode .global-controls>.ai-launch,
+    body.browser-search-mode .global-controls>.browser-menu-wrap{
+      display:flex!important;position:relative!important;inset:auto!important;top:auto!important;right:auto!important;
+      left:auto!important;bottom:auto!important;order:initial!important;transform:none!important;pointer-events:auto!important;
+    }
+    body.browser-search-mode .global-controls>.global-control-wrap:first-child .member-avatar{
+      width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;
+    }
+    body.browser-search-mode .global-controls>.ai-launch{
+      width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;
+      border-radius:50%!important;padding:2px!important;
+    }
+    body.browser-search-mode .global-controls>.ai-launch img{width:34px!important;height:34px!important;max-width:34px!important;max-height:34px!important}
+    body.browser-search-mode .global-controls>.ai-launch .ai-launch-label{display:none!important}
+    body.browser-search-mode .global-controls .browser-menu-launch{
+      width:40px!important;height:40px!important;min-width:40px!important;display:grid!important;
+      border-radius:50%!important;background:rgba(28,17,11,.10)!important;
+    }
+    body.browser-search-mode .browser-menu{top:124px!important;right:14px!important}
+    body.browser-search-mode .profile-popover{top:46px!important;right:0!important;left:auto!important}
+    @media(max-width:600px){
+      header .brand,body.browser-search-mode>header .brand{left:5px!important;top:4px!important;width:44px!important;height:44px!important}
+      header .brand .gem{width:44px!important;height:44px!important;max-width:44px!important;max-height:44px!important}
+      body.browser-search-mode .global-controls{top:70px!important;right:7px!important;gap:6px!important}
+      body.browser-search-mode .global-controls>.global-control-wrap:first-child .member-avatar{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important}
+      body.browser-search-mode .global-controls>.ai-launch{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important}
+      body.browser-search-mode .global-controls .browser-menu-launch{width:35px!important;height:35px!important;min-width:35px!important}
+      body.browser-search-mode .browser-menu{top:112px!important;right:7px!important;width:min(278px,calc(100vw - 14px))!important}
+    }
+
   </style>
 </head>
 <body>
