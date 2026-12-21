@@ -1,14 +1,19 @@
 const MAX_PAGE_BYTES = 900000;
 const MAX_TEXT = 7000;
 
+function isBlockedPublicHost(host) {
+  if (!host || host.includes(":") || !host.includes(".")) return true;
+  if (host === "localhost" || /\.(?:localhost|local|internal|test|invalid|lan|home\.arpa|intranet|private|onion)$/.test(host)) return true;
+  // WHATWG URL parsing canonicalizes integer, hexadecimal, and octal IPv4
+  // spellings. Reject all literal IPv4 addresses, not just private ranges.
+  return /^[0-9.]+$/.test(host);
+}
+
 function safePublicUrl(value) {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password) return null;
-    const host = url.hostname.toLowerCase();
-    if (!host || host.includes(":") || /^[0-9]{1,3}([.][0-9]{1,3}){3}$/.test(host) || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        /^(?:127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(host) ||
-        host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return null;
+    if (isBlockedPublicHost(url.hostname.toLowerCase())) return null;
     return url;
   } catch { return null; }
 }
