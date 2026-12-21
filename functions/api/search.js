@@ -92,9 +92,9 @@ function normalizePublishedAt(value) {
   if (!raw) return null;
   // Require an explicit year for absolute dates; Date.parse("3") and similar
   // ambiguous strings can otherwise be interpreted as historical calendar dates.
-  const absolute = /\\b(?:19|20)\\d{2}\\b/.test(raw) ? Date.parse(raw) : NaN;
+  const absolute = /\b(?:19|20)\d{2}\b/.test(raw) ? Date.parse(raw) : NaN;
   if (Number.isFinite(absolute)) return new Date(absolute).toISOString();
-  const relative = raw.match(/^(\\d+|a|an)\\s*(minute|hour|day|week)s?\\s+ago$/i);
+  const relative = raw.match(/^(\d+|a|an)\s*(minute|hour|day|week)s?\s+ago$/i);
   if (relative) {
     const amount = /^(?:a|an)$/i.test(relative[1]) ? 1 : Number(relative[1]);
     const units = { minute: 60000, hour: 3600000, day: 86400000, week: 604800000 };
