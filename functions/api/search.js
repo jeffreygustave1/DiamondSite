@@ -223,11 +223,12 @@ function isNasaRelatedQuery(query) {
   return /\b(nasa|space|astronom(y|ical)|planet(s|ary)?|mars|jupiter|saturn|moon|lunar|apollo|artemis|hubble|james webb|jwst|galaxy|galaxies|nebula|asteroid(s)?|comet(s)?|solar system|sunspot(s)?|eclipse|rocket(s)?|spacecraft|iss|international space station|earth observation|aurora|cosmos)\b/i.test(query);
 }
 
-async function fetchNasaImages(query) {
+async function fetchNasaImages(query, page=0) {
   const url = new URL("https://images-api.nasa.gov/search");
   url.searchParams.set("q", query);
   url.searchParams.set("media_type", "image");
   url.searchParams.set("page_size", String(MAX_RESULTS));
+  if (page > 0) url.searchParams.set("page", String(page + 1));
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public NASA image search)" },
     signal: AbortSignal.timeout(6500)
@@ -269,10 +270,11 @@ async function fetchCommons(query) {
   }).filter(item => item.thumbnail && item.pageUrl);
 }
 
-async function fetchBingImages(query) {
+async function fetchBingImages(query, page=0) {
   const url = new URL("https://www.bing.com/images/search");
   url.searchParams.set("q", query);
   url.searchParams.set("form", "HDRSC3");
+  if (page > 0) url.searchParams.set("first", String(page * 35 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "text/html" },
     signal: AbortSignal.timeout(7000)
@@ -422,7 +424,7 @@ export async function onRequestGet({ request, env }) {
       const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
       geoUrl.searchParams.set("q", query);
       geoUrl.searchParams.set("format", "jsonv2");
-      geoUrl.searchParams.set("limit", "8");
+      geoUrl.searchParams.set("limit", "20");
       geoUrl.searchParams.set("addressdetails", "1");
       const response = await fetch(geoUrl, {
         headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
@@ -447,6 +449,23 @@ export async function onRequestGet({ request, env }) {
 
   if (kind === "images") {
     const sources = [];
+    // Page zero blends all sources. Later pages use providers with page parameters.
+    if (page > 0) {
+      const nasaEnabled = isNasaRelatedQuery(query);
+      const [nasaResult, bingResult] = await Promise.allSettled([
+        nasaEnabled ? fetchNasaImages(query,page) : Promise.resolve([]),
+        fetchBingImages(query,page)
+      ]);
+      const candidates = [
+        ...(nasaResult.status === "fulfilled" ? nasaResult.value : []),
+        ...(bingResult.status === "fulfilled" ? bingResult.value : [])
+      ];
+      const seen = new Set();
+      const results = candidates.filter(item => item?.thumbnail && !seen.has(item.thumbnail) && seen.add(item.thumbnail));
+      if (nasaResult.status === "fulfilled" && nasaResult.value.length) sources.push("NASA Images");
+      if (bingResult.status === "fulfilled" && bingResult.value.length) sources.push("Bing Images");
+      return Response.json({results,sources,hasMore:results.length>0,notice:results.length+" additional image results · "+(sources.join(" + ")||"No more paged image results available")},{headers:{"Cache-Control":"public, max-age=120"}});
+    }
     let results = await fetchLocalImages(env,query);
     if (results.length) sources.push("DiamondSite Image Index");
     // Openverse's public search endpoint has recently exhibited widespread
