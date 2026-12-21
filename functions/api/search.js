@@ -452,37 +452,50 @@ export async function onRequestGet({ request, env }) {
             const center = geoItems?.[0];
             const lat = Number(center?.lat), lon = Number(center?.lon);
             if (Number.isFinite(lat) && Number.isFinite(lon)) {
-              const selectors = rule.filters.flatMap(filter => ["node", "way", "relation"].map(type => type + "(around:12000," + lat + "," + lon + ")" + filter));
-              const overpassQuery = "[out:json][timeout:15];(" + selectors.join(";") + ";);out center tags;";
-              const poiResponse = await fetch("https://overpass-api.de/api/interpreter", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
-                body: "data=" + encodeURIComponent(overpassQuery),
-                signal: AbortSignal.timeout(18000)
+              const photonUrl = new URL("https://photon.komoot.io/api/");
+              photonUrl.searchParams.set("q", query);
+              photonUrl.searchParams.set("limit", "60");
+              photonUrl.searchParams.set("lat", String(lat));
+              photonUrl.searchParams.set("lon", String(lon));
+              photonUrl.searchParams.set("lang", "en");
+              const poiResponse = await fetch(photonUrl, {
+                headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
+                signal: AbortSignal.timeout(9000)
               });
               if (poiResponse.ok) {
                 const payload = await poiResponse.json();
+                const allowed = rule.filters.map(filter => {
+                  const match = filter.match(/\["(amenity|shop|tourism|leisure)"="([^"]+)"\]/);
+                  return match ? match[1] + ":" + match[2] : "";
+                }).filter(Boolean);
                 const seen = new Set();
-                const results = (payload.elements || []).map(element => {
-                  const tags = element.tags || {}, point = element.center || element;
-                  const placeLat = Number(point.lat), placeLon = Number(point.lon);
-                  const name = cleanText(tags.name || tags.brand || tags.operator || "");
-                  if (!name || !Number.isFinite(placeLat) || !Number.isFinite(placeLon)) return null;
-                  const key = element.type + ":" + element.id;
+                const results = (payload.features || []).map(feature => {
+                  const props = feature.properties || {};
+                  const coords = feature.geometry?.coordinates || [];
+                  const placeLon = Number(coords[0]), placeLat = Number(coords[1]);
+                  if (!Number.isFinite(placeLat) || !Number.isFinite(placeLon)) return null;
+                  const dLat = (placeLat - lat) * Math.PI / 180;
+                  const dLon = (placeLon - lon) * Math.PI / 180;
+                  const haversine = 2 * 6371000 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(placeLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2));
+                  if (haversine > 18000) return null;
+                  const osmType = String(props.osm_key || "") + ":" + String(props.osm_value || "");
+                  if (allowed.length && !allowed.includes(osmType)) return null;
+                  const name = cleanText(props.name || "");
+                  if (!name) return null;
+                  const key = String(props.osm_type || "") + ":" + String(props.osm_id || "");
                   if (seen.has(key)) return null;
                   seen.add(key);
-                  const address = [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"] || tags["addr:town"] || locality, tags["addr:state"]].filter(Boolean).join(" ");
-                  const subtype = tags.amenity || tags.shop || tags.tourism || tags.leisure || rule.label.toLowerCase().replace(/ /g, "_");
+                  const address = [props.housenumber, props.street, props.city || props.locality || locality, props.state, props.postcode].filter(Boolean).join(", ");
                   return {
                     title: name,
                     url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(placeLat) + "&mlon=" + encodeURIComponent(placeLon) + "#map=17/" + encodeURIComponent(placeLat) + "/" + encodeURIComponent(placeLon),
                     displayUrl: "OpenStreetMap",
-                    snippet: [rule.label, tags.cuisine, tags.brand].filter(Boolean).join(" · "),
-                    address: cleanText(address || locality),
-                    category: cleanText(String(subtype).replace(/_/g, " ")),
-                    lat: placeLat, lon: placeLon, source: "OpenStreetMap"
+                    snippet: [rule.label, props.osm_value].filter(Boolean).join(" · "),
+                    address: cleanText(address),
+                    category: cleanText(String(props.osm_value || rule.label).replace(/_/g, " ")),
+                    lat: placeLat, lon: placeLon, distance: Math.round(haversine), source: "OpenStreetMap"
                   };
-                }).filter(Boolean).slice(0, 40);
+                }).filter(Boolean).sort((x,y) => x.distance - y.distance).slice(0, 40);
                 return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore: false, notice: results.length + " " + rule.label.toLowerCase() + " locations near " + locality + " · OpenStreetMap" }, { headers: { "Cache-Control": "public, max-age=300" } });
               }
             }
