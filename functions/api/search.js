@@ -630,10 +630,15 @@ async function fetchInternetArchiveImages(query, page=0) {
   return details.filter(item => item.status === "fulfilled" && item.value).map(item => item.value);
 }
 
-async function fetchBingImages(query, page=0) {
+async function fetchBingImages(query, page=0, filters={}) {
   const url = new URL("https://www.bing.com/images/search");
   url.searchParams.set("q", query);
   url.searchParams.set("form", "HDRSC3");
+  const filterParts = [];
+  if (filters.size && filters.size !== "any") filterParts.push("imagesize-" + filters.size);
+  if (filters.orientation && filters.orientation !== "any") filterParts.push("aspect-" + filters.orientation);
+  if (filters.type && filters.type !== "any") filterParts.push("photo-" + filters.type);
+  if (filterParts.length) url.searchParams.set("qft", "+" + filterParts.map(value => "filterui:" + value).join("+"));
   if (page > 0) url.searchParams.set("first", String(page * 35 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "text/html" },
@@ -901,6 +906,7 @@ export async function onRequestGet({ request, env }) {
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
   const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
+  const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any" };
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
 
@@ -1085,7 +1091,7 @@ export async function onRequestGet({ request, env }) {
       const nasaEnabled = isNasaRelatedQuery(query);
       const [nasaResult, bingResult, archiveResult] = await Promise.allSettled([
         nasaEnabled ? fetchNasaImages(query,page) : Promise.resolve([]),
-        fetchBingImages(query,page),
+        fetchBingImages(query,page,imageFilters),
         fetchInternetArchiveImages(query,page)
       ]);
       const candidates = [
@@ -1109,7 +1115,7 @@ export async function onRequestGet({ request, env }) {
       fetchCommons(query),
       nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
       fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
-      fetchBingImages(query),
+      fetchBingImages(query,0,imageFilters),
       fetchInternetArchiveImages(query)
     ]);
     const externalProviders = [
