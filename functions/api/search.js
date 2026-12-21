@@ -2,6 +2,20 @@ const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
 
 
+
+function isLikelyVideoResult(item) {
+  if (!item?.url) return false;
+  let parsed;
+  try { parsed = new URL(item.url); } catch { return false; }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+  if (/^(duckduckgo\.com|bing\.com|wikipedia\.org|britannica\.com|merriam-webster\.com|dictionary\.com)$/.test(host)) return false;
+  if (/\/y\.js(?:$|\?)/i.test(parsed.pathname + parsed.search)) return false;
+  if (/youtube\.com$|youtu\.be$|vimeo\.com$|dailymotion\.com$|tiktok\.com$|twitch\.tv$|rumble\.com$|ted\.com$|pbs\.org$|khanacademy\.org$|ocw\.mit\.edu$|vevo\.com$/.test(host)) return true;
+  const pathAndText = (parsed.pathname + " " + item.title + " " + item.snippet).toLowerCase();
+  return /\/(video|videos|watch|embed|talks|playlist|episode|documentary)(\/|$)/i.test(parsed.pathname) &&
+    /\b(video|watch|trailer|documentary|lecture|talk|episode|interview|webinar|livestream|full episode)\b/i.test(pathAndText);
+}
+
 function webResultRank(item, query) {
   const title = cleanText(item?.title || "").toLowerCase();
   const snippet = cleanText(item?.snippet || "").toLowerCase();
@@ -1025,8 +1039,8 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "videos" && page > 0) {
-    const results = await fetchBing(query, "videos", page).catch(() => []);
-    return Response.json({results,sources:results.length?["Bing Video Search"]:[],hasMore:results.length>0,notice:results.length+" additional video results · "+(results.length?"Bing Video Search":"No more paged video results available")},{headers:{"Cache-Control":"public, max-age=120"}});
+    const results = (await fetchBing(query, "videos", page).catch(() => [])).filter(isLikelyVideoResult);
+    return Response.json({results,sources:results.length?["Bing Video Search"]:[],hasMore:results.length>0,notice:results.length+" additional video results · "+(results.length?"verified video pages":"No more video results available")},{headers:{"Cache-Control":"public, max-age=120"}});
   }
 
   const sources = [];
@@ -1076,8 +1090,8 @@ export async function onRequestGet({ request, env }) {
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
   ]);
   const providerResults=[
-    duckResult.status==="fulfilled"?duckResult.value:[],
-    bingResult.status==="fulfilled"?bingResult.value:[],
+    duckResult.status==="fulfilled"?(kind==="videos"?duckResult.value.filter(isLikelyVideoResult):duckResult.value):[],
+    bingResult.status==="fulfilled"?(kind==="videos"?bingResult.value.filter(isLikelyVideoResult):bingResult.value):[],
     braveResult.status==="fulfilled"?braveResult.value:[],
     yahooResult.status==="fulfilled"?yahooResult.value:[],
     mojeekResult.status==="fulfilled"?mojeekResult.value:[],
@@ -1103,6 +1117,10 @@ export async function onRequestGet({ request, env }) {
         results.push(item);
       }
     }
+  }
+
+  if (kind === "videos") {
+    results = results.filter(isLikelyVideoResult);
   }
 
   if (kind === "shopping") {
