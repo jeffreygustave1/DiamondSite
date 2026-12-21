@@ -91,6 +91,16 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         decisionHandler(.allow)
     }
 
+    // Let WebKit present its native, per-site permission prompt for camera and microphone.
+    // The app's Info.plist usage descriptions explain why each permission is requested.
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.prompt)
+    }
+
     // window.open and target=_blank stay inside the current browser tab for now.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
