@@ -176,12 +176,12 @@ async function fetchWikipediaSearch(query){
 
 function parseDuckDuckGoLite(html, source) {
   if (!html || /anomaly-modal|challenge-form|bots use DuckDuckGo too/i.test(html)) return [];
-  const links = [...html.matchAll(/<a\\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\\s\\S]*?)<\\/a>/gi)];
+  const links = [...html.matchAll(/<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)];
   const results = [];
   const seen = new Set();
   for (const match of links) {
     const attrs = match[1] + " " + match[3];
-    if (!/class=["'][^"']*\\bresult-link\\b/i.test(attrs)) continue;
+    if (!/class=["'][^"']*\bresult-link\b/i.test(attrs)) continue;
     let href = match[2].replace(/&amp;/g, "&");
     try {
       const parsed = new URL(href, "https://lite.duckduckgo.com");
@@ -194,7 +194,7 @@ function parseDuckDuckGoLite(html, source) {
     const title = cleanText(match[4]);
     if (!title) continue;
     const after = html.slice(match.index + match[0].length, match.index + match[0].length + 1100);
-    const snippetMatch = after.match(/<td\\b[^>]*class=["'][^"']*\\bresult-snippet\\b[^"']*["'][^>]*>([\\s\\S]*?)<\\/td>/i);
+    const snippetMatch = after.match(/<td\b[^>]*class=["'][^"']*\bresult-snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/td>/i);
     results.push({
       title, url, displayUrl: new URL(url).hostname,
       snippet: cleanText(snippetMatch?.[1] || ""), source
