@@ -89,6 +89,32 @@ async function fetchBing(query, kind) {
   }).filter(Boolean);
 }
 
+async function fetchBraveSearch(query, kind, apiKey) {
+  if (!apiKey) return [];
+  const endpoint = kind === "news" ? "https://api.search.brave.com/res/v1/news/search" : "https://api.search.brave.com/res/v1/web/search";
+  const url = new URL(endpoint);
+  url.searchParams.set("q", query);
+  url.searchParams.set("count", String(MAX_RESULTS));
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json", "X-Subscription-Token": apiKey },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Brave Search returned " + response.status);
+  const data = await response.json();
+  const items = kind === "news" ? (data.results || []) : (data.web?.results || []);
+  return items.slice(0, MAX_RESULTS).map(item => {
+    const resultUrl = safeHttpUrl(item.url);
+    if (!resultUrl) return null;
+    return {
+      title: cleanText(item.title) || new URL(resultUrl).hostname,
+      url: resultUrl,
+      displayUrl: new URL(resultUrl).hostname,
+      snippet: cleanText(item.description || item.extra_snippets?.join(" ") || ""),
+      source: kind === "news" ? "Brave News" : "Brave Search"
+    };
+  }).filter(Boolean);
+}
+
 async function fetchCommons(query) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
@@ -253,20 +279,25 @@ export async function onRequestGet({ request, env }) {
   // Search multiple public-web indexes in parallel on every query. This broadens
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
-  const [duckResult, bingResult] = await Promise.allSettled([
+  const [duckResult, bingResult, braveResult] = await Promise.allSettled([
     fetchDuckDuckGo(query, kind),
-    fetchBing(query, kind)
+    fetchBing(query, kind),
+    fetchBraveSearch(query, kind, env?.BRAVE_SEARCH_API_KEY)
   ]);
-  const duckResults = duckResult.status === "fulfilled" ? duckResult.value : [];
-  const bingResults = bingResult.status === "fulfilled" ? bingResult.value : [];
-
-  if (duckResults.length) sources.push(kind === "news" ? "DuckDuckGo News" : "DuckDuckGo");
-  if (bingResults.length) sources.push(kind === "news" ? "Bing News" : "Bing");
+  const providerResults = [
+    duckResult.status === "fulfilled" ? duckResult.value : [],
+    bingResult.status === "fulfilled" ? bingResult.value : [],
+    braveResult.status === "fulfilled" ? braveResult.value : []
+  ];
+  const providerNames = kind === "news"
+    ? ["DuckDuckGo News", "Bing News", "Brave News"]
+    : ["DuckDuckGo", "Bing", "Brave Search"];
+  providerResults.forEach((items, index) => { if (items.length) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
-  const maxExternal = MAX_RESULTS - results.length;
-  for (let i = 0; i < Math.max(duckResults.length, bingResults.length) && results.length < MAX_RESULTS; i++) {
-    for (const item of [duckResults[i], bingResults[i]]) {
+  for (let i = 0; i < Math.max(...providerResults.map(items => items.length)) && results.length < MAX_RESULTS; i++) {
+    for (const items of providerResults) {
+      const item = items[i];
       if (item?.url && !externalSeen.has(item.url) && results.length < MAX_RESULTS) {
         externalSeen.add(item.url);
         results.push(item);
