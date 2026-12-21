@@ -218,6 +218,8 @@
     .settings-group input{accent-color:#bd8752}
     .compose-glass{display:flex;align-items:flex-end;gap:8px;padding:8px;border:1px solid rgba(190,139,96,.72);border-radius:18px;background:rgba(28,17,11,.22);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%)}
     .ai-compose .compose-glass textarea{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;padding:10px 4px!important;min-height:42px!important;height:42px!important;margin:0}
+    /* Hide the native textarea scrollbar controls shown beside the composer; keep text scrolling usable. */
+    #aiPrompt{scrollbar-width:none!important;-ms-overflow-style:none!important}#aiPrompt::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
     .compose-plus,.compose-send{flex:0 0 38px;width:38px;height:38px;border-radius:50%!important;display:grid;place-items:center;font-size:22px;padding:0!important}
     .compose-screen{flex:0 0 38px;width:38px;height:38px;border-radius:50%!important;display:grid;place-items:center;font-size:18px;padding:0!important;cursor:pointer;opacity:.92}.compose-screen.active{background:rgba(190,139,96,.28)!important;border-color:#e1b989!important;box-shadow:0 0 0 3px rgba(190,139,96,.14),0 0 18px rgba(190,139,96,.28)!important}
     .compose-send{font-size:20px;font-weight:800}
