@@ -177,6 +177,10 @@ async function fetchBHShopping(query, page=0) {
       }
     });
   }
+  if (!results.length && starts.length) {
+    const sample = html.slice(starts[0].index, starts[1]?.index || html.length);
+    throw new Error("B&H product cards parsed as zero results; name=" + Boolean(sample.match(/data-selenium=["']miniProductPageProductName["']/i)) + "; link=" + Boolean(sample.match(/miniProductPageProductNameLink/i)) + "; price=" + Boolean(sample.match(/uppedDecimalPriceFirst/i)) + ".");
+  }
   return results;
 }
 
