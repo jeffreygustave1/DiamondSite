@@ -525,6 +525,9 @@
     @media(max-width:520px){
       body.browser-search-mode .global-controls>.global-control-wrap:nth-child(2){top:108px!important;right:11px!important;}
     }
+
+    /* A fresh new-tab homepage keeps its own central search field; hide the browser address/search toolbar above it. */
+    body.browser-newtab-mode #browserShell .browser-toolbar{display:none!important}
 </style>
 </head>
 <body>
