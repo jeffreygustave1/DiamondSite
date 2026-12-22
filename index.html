@@ -747,14 +747,21 @@
       pointer-events:auto!important
     }
 
-\n    .ai-search-answer .snippet{white-space:pre-wrap;line-height:1.75}\n    .ai-search-answer .ai-research-coverage{margin:.7rem 0 0;font-size:.78rem;line-height:1.5;opacity:.76}\n\n    .ai-search-answer .ai-source-list li small{display:block;margin:.2rem 0 .55rem;opacity:.72;font-size:.78rem;line-height:1.4}\n</style>
+\n    .ai-search-answer .snippet{white-space:pre-wrap;line-height:1.75}\n    .ai-search-answer .ai-research-coverage{margin:.7rem 0 0;font-size:.78rem;line-height:1.5;opacity:.76}\n\n    .ai-search-answer .ai-source-list li small{display:block;margin:.2rem 0 .55rem;opacity:.72;font-size:.78rem;line-height:1.4}\n
+    /* DIAMOND ID: one shared identity across the Diamond ecosystem. */
+    .diamond-id-button{font-size:11px!important;font-weight:750!important;white-space:nowrap;padding:9px 12px!important;color:#f7e8d8!important;border-color:rgba(205,158,111,.86)!important}
+    .diamond-id-signout{font-size:10px!important;padding:8px 10px!important}
+    .diamond-id-status{font-size:10px;color:#d6b998;max-width:140px;line-height:1.35}
+    .diamond-id-status[data-state="error"]{color:#ffb3a8}
+    @media(max-width:600px){.diamond-id-button{font-size:10px!important;padding:8px 9px!important}.diamond-id-status{display:none}}
+</style>
 
 
 <link rel="stylesheet" href="https://diamondchat.pages.dev/diamondchat-logo-fit.css?v=20261222.2">
 <link rel="stylesheet" href="https://diamondchat.pages.dev/diamond-gif-fit.css?v=20261222.4">
 </head>
 <body>
-  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
+  <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next<br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <form class="search-shell" id="searchForm">
@@ -1203,6 +1210,20 @@
   function refreshSources(){const list=$('devSourceList');list.replaceChildren();[...document.scripts].forEach((script,index)=>{const b=document.createElement('button');b.textContent=script.src||'Inline script '+(index+1);b.addEventListener('click',()=>{$('devSourcePreview').textContent=script.src?'External script: '+script.src+' (browser security does not expose cross-origin source text here).':script.textContent});list.append(b)})}
   document.querySelectorAll('[data-device-width]').forEach(button=>button.addEventListener('click',()=>{const frame=document.getElementById('browserFrame');const width=button.dataset.deviceWidth; if(!frame||!frame.src){log('warn',['Open a website in the browser first to use viewport preview.']);return}frame.style.width=width==='100%'?'100%':width+'px';frame.style.maxWidth='100%';frame.style.margin='0 auto';frame.style.display='block';log('info',['Browser frame width set to',width])}));
   log('info',['DiamondSite Developer Tools ready. F12 toggles this panel.']);
+})();
+</script>
+
+<script src="https://diamondbot.pages.dev/diamond-identity.js" data-client-id="xmc1CgdM5IByyuwAOFKOLPmvH6eBiyhc" data-button-id="diamondIdButton" data-status-id="diamondIdStatus"></script>
+<script>
+(()=>{
+  const signout=document.getElementById('diamondIdSignOut');
+  const status=document.getElementById('diamondIdStatus');
+  const refresh=()=>{if(signout)signout.hidden=!window.DiamondIdentity?.isSignedIn()};
+  signout?.addEventListener('click',()=>window.DiamondIdentity?.signOut());
+  window.addEventListener('diamond:authenticated',event=>{if(status)status.textContent='Connected as @'+event.detail.diamondId;refresh()});
+  window.addEventListener('diamond:signedout',()=>{if(status)status.textContent='';refresh()});
+  window.addEventListener('diamond:identity-clicked',event=>{if(status)status.textContent='DIAMOND ID: @'+event.detail.diamondId});
+  refresh();
 })();
 </script>
 </body>
