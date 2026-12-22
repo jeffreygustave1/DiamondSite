@@ -1226,6 +1226,7 @@
   window.addEventListener('diamond:authenticated',event=>{if(status)status.textContent='Connected as @'+event.detail.diamondId;const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Connected as @'+event.detail.diamondId;refresh()});
   window.addEventListener('diamond:signedout',()=>{if(status)status.textContent='';const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';refresh()});
   window.addEventListener('diamond:identity-clicked',event=>{if(status)status.textContent='DIAMOND ID: @'+event.detail.diamondId});
+  const saved=window.DiamondIdentity?.getIdentity();if(saved){if(status)status.textContent='Connected as @'+saved.diamondId;const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Connected as @'+saved.diamondId;}
   refresh();
 })();
 </script>
