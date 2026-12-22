@@ -3,7 +3,7 @@ export async function onRequest() {
   const binary = Uint8Array.from(atob(ICON_BASE64), char => char.charCodeAt(0));
   return new Response(binary, { headers: {
     "content-type": "image/png",
-    "cache-control": "public, max-age=31536000, immutable",
+    "cache-control": "public, max-age=0, must-revalidate",
     "x-content-type-options": "nosniff"
   }});
 }
