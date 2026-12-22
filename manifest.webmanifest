@@ -11,7 +11,7 @@
   "background_color": "#21160f",
   "theme_color": "#21160f",
   "icons": [
-    {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any"},
-    {"src": "/icons/diamond.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+    {"src": "/apple-touch-icon.png?v=lounge-20261221", "sizes": "180x180", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/diamond.svg?v=lounge-20261221", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
   ]
 }
