@@ -1,6 +1,6 @@
 const RELEASE = "2026.12.21.2";
 const SITE = "DiamondSite";
-const INTEGRATION = "shared-ui-only";
+const INTEGRATION = "shared-engine";
 
 export async function onRequestGet() {
   return Response.json({
