@@ -753,6 +753,7 @@
     .diamond-id-signout{font-size:10px!important;padding:8px 10px!important}
     .diamond-id-status{font-size:10px;color:#d6b998;max-width:140px;line-height:1.35}
     .diamond-id-status[data-state="error"]{color:#ffb3a8}
+    .profile-popover .diamond-id-button{margin-top:8px;width:100%}
     @media(max-width:600px){.diamond-id-button{font-size:10px!important;padding:8px 9px!important}.diamond-id-status{display:none}}
 </style>
 
@@ -815,7 +816,7 @@
         <button type="button" id="browserReload" aria-label="Reload" title="Reload">↻</button>
         <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
           <div class="global-controls" aria-label="DiamondSite browser controls">
-    <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>Guest profile</strong><span>Member sign-in is not connected yet.</span></section></div>
+    <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>DIAMOND ID</strong><span id="diamondSiteIdentityStatus">Use your DIAMOND ID to connect this browser across the Diamond ecosystem.</span><button type="button" id="diamondIdMainButton" class="diamond-id-button">Continue with DIAMOND</button></section></div>
     <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
     <div class="global-control-wrap browser-menu-wrap"><button class="browser-menu-launch" id="browserMenuButton" type="button" aria-label="Open DiamondSite menu" aria-expanded="false"><span></span><span></span><span></span></button>
       <section class="browser-menu" id="browserMenu" aria-label="DiamondSite menu" hidden>
@@ -1220,8 +1221,10 @@
   const status=document.getElementById('diamondIdStatus');
   const refresh=()=>{if(signout)signout.hidden=!window.DiamondIdentity?.isSignedIn()};
   signout?.addEventListener('click',()=>window.DiamondIdentity?.signOut());
-  window.addEventListener('diamond:authenticated',event=>{if(status)status.textContent='Connected as @'+event.detail.diamondId;refresh()});
-  window.addEventListener('diamond:signedout',()=>{if(status)status.textContent='';refresh()});
+  const mainButton=document.getElementById('diamondIdMainButton');
+  mainButton?.addEventListener('click',()=>window.DiamondIdentity?.signIn());
+  window.addEventListener('diamond:authenticated',event=>{if(status)status.textContent='Connected as @'+event.detail.diamondId;const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Connected as @'+event.detail.diamondId;refresh()});
+  window.addEventListener('diamond:signedout',()=>{if(status)status.textContent='';const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';refresh()});
   window.addEventListener('diamond:identity-clicked',event=>{if(status)status.textContent='DIAMOND ID: @'+event.detail.diamondId});
   refresh();
 })();
