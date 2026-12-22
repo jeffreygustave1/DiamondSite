@@ -11,6 +11,6 @@
   "background_color": "#21160f",
   "theme_color": "#21160f",
   "icons": [
-    {"src": "/icons/diamond-signature.svg?v=brand-label-20261222", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+    {"src": "/icons/diamondsite-home-icon.png?v=png-20261222", "sizes": "any", "type": "image/png", "purpose": "any"}
   ]
 }
