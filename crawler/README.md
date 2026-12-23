@@ -34,6 +34,8 @@ Cloudflare D1 Insights identified the old crawl-frontier selector as the dominan
 - Fresh databases receive the index through `schema.sql`.
 - The exact worker SQL is checked by `tests/crawler-frontier-query.py`, which asserts that SQLite uses the new index and does not plan a correlated scalar subquery.
 - The source change and migration are not deployed or applied to the live D1 database. Do not apply the migration or deploy the Worker until a verified backup exists and the production change is explicitly approved.
+- After approval and backup verification, from the repository root apply the tracked migrations with `npx wrangler d1 migrations apply diamondsite-dev --remote --config crawler/wrangler.toml`, then deploy with `npx wrangler deploy --config crawler/wrangler.toml --keep-vars`. The latter preserves the existing dashboard-managed `TRIGGER_TOKEN`; never put its value in Git or Wrangler vars.
+- Verify the deployed Worker retains its 15-minute schedule, D1 binding, disabled `workers.dev` hostname, and authenticated `POST /run` behavior. Do not enable public Worker access as part of this fix.
 - The Cloudflare Pages production and preview configurations currently point to the same `diamondsite-dev` database. Keep this as a release blocker until the production environment receives its own isolated database.
 
 ## Current crawl guardrails
