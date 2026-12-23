@@ -204,7 +204,7 @@ try {
 
   await page.locator('#browserAddress').fill('address bar plain text query');
   await page.locator('#browserAddress').press('Enter');
-  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'address bar plain text query', { timeout: 60000 });
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'address bar plain text query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
   report.checks.push({ name: 'plain text in browser address bar runs DiamondSite Web search', status: 'passed' });
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
@@ -218,7 +218,7 @@ try {
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
   await page.locator('#query').fill('second independent tab query');
   await page.locator('#query').press('Enter');
-  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query', { timeout: 60000 });
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
   await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'address bar plain text query - Search' }).click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
