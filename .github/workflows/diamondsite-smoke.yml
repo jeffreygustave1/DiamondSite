@@ -1,0 +1,33 @@
+name: DiamondSite free browser smoke tests
+
+on:
+  push:
+    branches:
+      - build/diamondsite-search-foundation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out DiamondSite
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Test live DiamondSite
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/diamondsite-smoke.mjs

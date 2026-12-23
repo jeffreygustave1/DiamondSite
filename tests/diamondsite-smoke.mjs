@@ -1,0 +1,263 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+
+const base = (process.env.DIAMONDSITE_URL || 'https://diamondsite.pages.dev').replace(/\/$/, '');
+const cases = [
+  { kind: 'web', q: 'artificial intelligence research', expectResults: true },
+  { kind: 'news', q: 'artificial intelligence news', expectResults: false },
+  { kind: 'images', q: 'moon landscape', expectResults: true },
+  { kind: 'videos', q: 'artificial intelligence explainers', expectResults: true },
+  { kind: 'maps', q: 'coffee shop Houston TX', expectResults: true },
+  { kind: 'shopping', q: 'Sony WH-1000XM6', expectResults: false }
+];
+
+const browser = await chromium.launch({ headless: true });
+const report = { target: base, checks: [], errors: [] };
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const consoleErrors = [];
+  page.on('pageerror', error => consoleErrors.push(error.message));
+  const home = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  assert(home && home.ok(), `Homepage returned ${home?.status()}`);
+  assert.equal(await page.title(), 'DiamondSite');
+  await page.locator('#query').waitFor({ state: 'visible' });
+  for (const kind of ['web','images','videos','maps','news','shopping','ai']) {
+    assert.equal(await page.locator(`.tab[data-kind="${kind}"]`).count(), 1, `Missing ${kind} tab`);
+  }
+  report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
+
+  for (const item of cases) {
+    const url = new URL('/api/search', base);
+    url.searchParams.set('q', item.q);
+    url.searchParams.set('kind', item.kind);
+    const response = await page.request.get(url.toString(), { timeout: 60000 });
+    assert(response.ok(), `${item.kind} API returned HTTP ${response.status()}`);
+    const data = await response.json();
+    assert(Array.isArray(data.results), `${item.kind} API did not return a results array`);
+    const count = data.results.length;
+    const sources = Array.isArray(data.sources) ? data.sources : [];
+    if (item.expectResults) assert(count > 0, `${item.kind} returned zero results`);
+    if (item.kind === 'news') {
+      const dated = data.results.filter(result => result.publishedAt);
+      const timestamps = dated.map(result => Date.parse(result.publishedAt));
+      assert(timestamps.every(Number.isFinite), 'News publication dates must be normalized ISO-compatible timestamps');
+      assert(timestamps.every((value, index) => index === 0 || timestamps[index - 1] >= value), 'Dated news results must be ordered newest first');
+    }
+    let structuredProducts = 0;
+    let discoveryLinks = 0;
+    if (item.kind === 'shopping') {
+      for (const result of data.results) {
+        if (result.product) {
+          structuredProducts++;
+          assert(typeof result.product.title === 'string' && result.product.title.length > 0, 'Structured shopping item is missing its product title');
+          assert(typeof result.product.merchant === 'string' && result.product.merchant.length > 0, 'Structured shopping item is missing its merchant');
+        } else {
+          discoveryLinks++;
+          assert(!result.price && !result.availability, 'Unverified shopping discovery link must not expose a fabricated price or availability');
+          const host = new URL(result.url).hostname.toLowerCase();
+          assert(!host.includes('duckduckgo.com') && !(host === 'bing.com'), 'Shopping discovery must link to a publisher or merchant, not an ad/search redirect');
+        }
+      }
+    }
+    if (item.kind === 'shopping') {
+      for (const result of data.results.filter(entry => entry.product)) {
+        assert(/^https:\/\//i.test(result.url), 'Product listing must use HTTPS');
+        assert(typeof result.product.currency === 'string' && result.product.currency.length === 3, 'Structured product is missing ISO currency');
+        const normalizedTitle = String(result.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        assert(normalizedTitle.includes('sony') && normalizedTitle.includes('1000xm6'), 'Exact-model Shopping query returned an unrelated structured product');
+        if (result.product.price !== null && result.product.price !== undefined && result.product.price !== '') {
+          const numericPrice = Number(String(result.product.price).replace(/[^0-9.]/g, ''));
+          assert(Number.isFinite(numericPrice) && numericPrice > 0, 'Structured product price must be a positive numeric amount');
+        }
+      }
+    }
+    report.checks.push({
+      name: `${item.kind} search API`,
+      status: count > 0 ? 'passed' : 'responded-empty',
+      count,
+      ...(item.kind === 'shopping' ? {
+        structuredProducts,
+        discoveryLinks,
+        merchantCount: new Set(data.results.filter(entry => entry.product?.merchant).map(entry => entry.product.merchant)).size,
+        currencies: [...new Set(data.results.filter(entry => entry.product?.currency).map(entry => entry.product.currency))],
+        notice: data.notice
+      } : {}),
+      sources,
+      ...(item.kind === 'news' ? { datedResults: data.results.filter(result => result.publishedAt).length } : {}),
+      errors: Array.isArray(data.errors) ? data.errors : []
+    });
+  }
+
+  // Exercise provider pagination and make sure later pages remain valid, deduplicated result sets.
+  for (const item of [
+    { kind: 'web', q: 'artificial intelligence research' },
+    { kind: 'images', q: 'moon landscape' },
+    { kind: 'videos', q: 'artificial intelligence explainers' },
+    { kind: 'news', q: 'artificial intelligence news' }
+  ]) {
+    const url = new URL('/api/search', base);
+    url.searchParams.set('q', item.q);
+    url.searchParams.set('kind', item.kind);
+    url.searchParams.set('page', '1');
+    const response = await page.request.get(url.toString(), { timeout: 60000 });
+    assert(response.ok(), item.kind + ' page 2 API returned HTTP ' + response.status());
+    const data = await response.json();
+    assert(Array.isArray(data.results), item.kind + ' page 2 did not return a results array');
+    if (['web','news'].includes(item.kind)) assert.equal(data.page, 1, item.kind + ' pagination response must identify the requested page');
+    const urls = data.results.map(result => result.url).filter(Boolean);
+    assert.equal(new Set(urls).size, urls.length, item.kind + ' page 2 contains duplicate URLs');
+    report.checks.push({ name: item.kind + ' pagination API', status: 'passed', count: data.results.length, hasMore: Boolean(data.hasMore), sources: data.sources || [] });
+  }
+
+  // Verify image search filter parameters are accepted by the live API.
+  const filteredImages = new URL('/api/search', base);
+  filteredImages.searchParams.set('q', 'blue sky');
+  filteredImages.searchParams.set('kind', 'images');
+  filteredImages.searchParams.set('safeSearch', 'moderate');
+  filteredImages.searchParams.set('color', 'blue');
+  const filteredResponse = await page.request.get(filteredImages.toString(), { timeout: 60000 });
+  assert(filteredResponse.ok(), 'Filtered image search returned HTTP ' + filteredResponse.status());
+  const filteredData = await filteredResponse.json();
+  assert(Array.isArray(filteredData.results), 'Filtered image search did not return a results array');
+  assert((filteredData.sources || []).every(source => source === 'Bing Images'), 'Filtered image search included a provider that cannot guarantee the selected filters');
+  report.checks.push({ name: 'image filters API', status: 'passed', count: filteredData.results.length, sources: filteredData.sources || [] });
+
+  // Verify the public page reader rejects private-network targets.
+  const blockedReaderTargets = [
+    'https://127.0.0.1/',
+    'https://2130706433/',
+    'https://0x7f000001/',
+    'https://0177.0.0.1/',
+    'https://10.0.0.1/',
+    'https://192.168.1.1/',
+    'https://169.254.169.254/',
+    'https://100.64.0.1/',
+    'https://router.local/',
+    'https://service.internal/',
+    'https://router.home.arpa/',
+    'https://device.lan/',
+    'https://host.intranet/',
+    'https://service.private/'
+  ];
+  const blockedReaderStatuses = [];
+  for (const target of blockedReaderTargets) {
+    const privateReadUrl = new URL('/api/read', base);
+    privateReadUrl.searchParams.set('url', target);
+    const privateReadResponse = await page.request.get(privateReadUrl.toString(), { timeout: 15000 });
+    assert([400, 403].includes(privateReadResponse.status()), 'Reader must reject private or reserved target: ' + target);
+    blockedReaderStatuses.push(privateReadResponse.status());
+  }
+  report.checks.push({ name: 'reader private and reserved destination protection', status: 'passed', blockedTargets: blockedReaderTargets.length, statuses: [...new Set(blockedReaderStatuses)] });
+
+  // Verify the public reader returns usable article text and metadata.
+  const readUrl = new URL('/api/read', base);
+  readUrl.searchParams.set('url', 'https://www.nasa.gov/');
+  const readResponse = await page.request.get(readUrl.toString(), { timeout: 60000 });
+  assert(readResponse.ok(), `Reader API returned HTTP ${readResponse.status()}`);
+  const readData = await readResponse.json();
+  assert(typeof readData.text === 'string' && readData.text.length > 100, 'Reader returned no meaningful page text');
+  report.checks.push({ name: 'public page reader', status: 'passed', title: readData.title, textLength: readData.text.length, hasDescription: Boolean(readData.description) });
+
+  // Exercise the actual search form and category-tab event handlers without opening external sites.
+  await page.locator('#query').fill('artificial intelligence research');
+  await page.locator('#query').press('Enter');
+  await page.locator('.tab[data-kind="web"]').waitFor({ state: 'visible', timeout: 15000 });
+  await page.locator('.tab[data-kind="web"]').click();
+  await page.waitForFunction(() => {
+    const status = document.querySelector('#status')?.textContent || '';
+    return !/searching|loading/i.test(status) && document.querySelector('#results')?.children.length > 0;
+  }, { timeout: 60000 });
+  report.checks.push({ name: 'web search UI interaction', status: 'passed' });
+
+  await page.locator('.tab[data-kind="news"]').click();
+  assert.equal(await page.locator('.tab[data-kind="news"]').getAttribute('aria-pressed'), 'true');
+  report.checks.push({ name: 'category tab selection', status: 'passed' });
+
+  // A fresh tab intentionally hides the address toolbar and keeps the homepage
+  // search box as its primary entry point. Once search results open, the browser
+  // address toolbar becomes available for direct website navigation.
+  await page.locator('#browserNewTab').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
+  await page.locator('#query').fill('diamondsite browser smoke query');
+  await page.locator('#query').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && !/searching|loading/i.test(document.querySelector('#status')?.textContent || ''), { timeout: 60000 });
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
+  report.checks.push({ name: 'new-tab homepage search routes through DiamondSite Web', status: 'passed' });
+
+  await page.locator('#browserBack').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
+  assert.equal(await page.locator('#browserBack').isVisible(), false, 'Fresh-tab mode intentionally hides the browser toolbar');
+  report.checks.push({ name: 'browser back returns to the clean new-tab homepage', status: 'passed' });
+
+  // Re-enter search mode from the clean homepage before testing the address bar,
+  // which is intentionally hidden while the new-tab screen is active.
+  await page.locator('#query').fill('restore browser toolbar for address tests');
+  await page.locator('#query').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'), { timeout: 60000 });
+  await page.locator('#browserAddress').waitFor({ state: 'visible', timeout: 15000 });
+
+  await page.locator('#browserAddress').fill('https://example.com');
+  await page.locator('#browserAddress').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  report.checks.push({ name: 'browser address bar opens explicit websites in-site', status: 'passed' });
+
+  await page.locator('#browserAddress').fill('address bar plain text query');
+  await page.locator('#browserAddress').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'address bar plain text query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
+  report.checks.push({ name: 'plain text in browser address bar runs DiamondSite Web search', status: 'passed' });
+  await page.locator('#browserBack').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  await page.locator('#browserForward').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
+  report.checks.push({ name: 'browser history restores website and address-bar search entries', status: 'passed' });
+
+  await page.locator('#browserNewTab').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
+  await page.locator('#query').fill('second independent tab query');
+  await page.locator('#query').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'address bar plain text query - Search' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'second independent tab query - Search' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
+  report.checks.push({ name: 'switching tabs restores each tab’s independent page state', status: 'passed' });
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') || document.body.classList.contains('browser-mode') || document.body.classList.contains('browser-newtab-mode'), { timeout: 15000 });
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
+  report.checks.push({ name: 'browser session restores active tab and search after reload', status: 'passed' });
+
+  // API guard tests deliberately stop before the upstream assistant binding,
+  // so CI never spends a model call or needs an AI provider secret.
+  const assistantUrl = new URL('/api/assistant', base);
+  const rejectedOrigin = await page.request.post(assistantUrl.toString(), {
+    headers: { 'content-type': 'application/json', origin: 'https://attacker.example' },
+    data: { message: 'hello' }
+  });
+  assert.equal(rejectedOrigin.status(), 403, 'Assistant must reject cross-origin requests');
+  const emptyAssistantMessage = await page.request.post(assistantUrl.toString(), {
+    headers: { 'content-type': 'application/json', origin: new URL(base).origin },
+    data: { message: '   ' }
+  });
+  assert.equal(emptyAssistantMessage.status(), 400, 'Assistant must reject empty messages before calling upstream');
+  report.checks.push({ name: 'assistant origin and empty-message guards (no model call)', status: 'passed' });
+
+  await page.locator('#aiLaunch').click();
+  await page.locator('#aiPanel').waitFor({ state: 'visible' });
+  await page.locator('#aiPrompt').waitFor({ state: 'visible' });
+  report.checks.push({ name: 'DIAMOND assistant panel and composer', status: 'passed' });
+
+  if (consoleErrors.length) report.errors.push(...consoleErrors.map(message => `Browser page error: ${message}`));
+  assert.equal(consoleErrors.length, 0, 'Browser JavaScript errors were reported');
+} catch (error) {
+  report.errors.push(error.stack || error.message);
+} finally {
+  await browser.close();
+}
+console.log(JSON.stringify(report, null, 2));
+if (report.errors.length) process.exitCode = 1;
