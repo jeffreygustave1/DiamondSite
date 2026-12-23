@@ -6,7 +6,7 @@ This folder contains an opt-in crawler worker and the D1 schema for a future fir
 
 - A dedicated Cloudflare D1 database named `diamondsite-dev` has been created for development (US jurisdiction).
 - The schema in `schema.sql` has been applied to that database, including the domain allowlist, crawl queue, host policy cache, page records, FTS5 index, and synchronization triggers.
-- Cloudflare Pages project `diamondsite` has a preview-only D1 binding named `DB` pointing to this development database. The production environment has no D1 binding.
+- Cloudflare Pages project `diamondsite` currently binds `DB` to this same development database in both preview and production configuration. This is not environment isolation. Do not store production customer data in this database; a separate production database and a reviewed binding cutover are required before production use.
 - The latest preview deployment was created before the binding was added. A subsequent preview deployment is needed for Pages Functions to receive the new binding.
 - The optional `/api/search` local-index integration is present in the development branch. Until the next preview deployment, it continues using public search sources.
 - The development crawler Worker `diamondsite-crawler-dev` is deployed with a 15-minute Cron schedule. Production has not been changed.
@@ -24,11 +24,21 @@ This folder contains an opt-in crawler worker and the D1 schema for a future fir
 3. D1 FTS5 provides an initial text-search index.
 4. The Pages preview search endpoint can query this index and blend its results with public-source fallbacks.
 
-The crawler processes at most three pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. It runs every 15 minutes in development. Cross-domain discovery does not auto-approve new hosts: every hostname must first be added to the allowlist and enabled. Keep monitoring D1 reads/writes and Worker usage as the index grows.
+The crawler processes at most six pages per scheduled invocation, caps HTML at 750 KB, caps extracted text at 18,000 characters, and limits crawl depth to four. It runs every 15 minutes in development. Cross-domain discovery does not auto-approve new hosts: every hostname must first be added to the allowlist and enabled. Keep monitoring D1 reads/writes and Worker usage as the index grows.
+
+## D1 read-amplification correction
+
+Cloudflare D1 Insights identified the old crawl-frontier selector as the dominant read amplifier. Its correlated subquery searched the queue again for every candidate row. The worker now uses a single window-function pass to select the next due item per enabled hostname, and the schema adds an expression index on `(status, datetime(next_fetch_at), hostname, depth, id)` so the due-row filter can use an index.
+
+- Existing databases need the additive migration `migrations/0002_crawl_queue_due_datetime_index.sql`.
+- Fresh databases receive the index through `schema.sql`.
+- The exact worker SQL is checked by `tests/crawler-frontier-query.py`, which asserts that SQLite uses the new index and does not plan a correlated scalar subquery.
+- The source change and migration are not deployed or applied to the live D1 database. Do not apply the migration or deploy the Worker until a verified backup exists and the production change is explicitly approved.
+- The Cloudflare Pages production and preview configurations currently point to the same `diamondsite-dev` database. Keep this as a release blocker until the production environment receives its own isolated database.
 
 ## Current crawl guardrails
 
-- Maximum three pages per scheduled invocation.
+- Maximum six pages per scheduled invocation.
 - 750 KB maximum HTML response and 18,000 characters of extracted text per page.
 - Maximum crawl depth of four.
 - At least 30 seconds between requests to the same hostname.
