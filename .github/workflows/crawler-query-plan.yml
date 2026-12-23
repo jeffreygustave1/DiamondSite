@@ -1,0 +1,28 @@
+name: DiamondSite crawler query plan checks
+
+on:
+  push:
+    branches: [crawler-read-amplification]
+    paths:
+      - "crawler/**"
+      - "tests/crawler-frontier-query.py"
+      - ".github/workflows/crawler-query-plan.yml"
+  pull_request:
+    branches: [build/diamondsite-search-foundation]
+    paths:
+      - "crawler/**"
+      - "tests/crawler-frontier-query.py"
+      - ".github/workflows/crawler-query-plan.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  crawler-query-plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify crawler query plan and due-host behavior
+        run: python3 tests/crawler-frontier-query.py
+      - name: Syntax-check crawler Worker
+        run: node --check crawler/worker.js

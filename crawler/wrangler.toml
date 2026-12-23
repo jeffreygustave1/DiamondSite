@@ -1,0 +1,14 @@
+name = "diamondsite-crawler-dev"
+main = "worker.js"
+compatibility_date = "2026-12-20"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "diamondsite-dev"
+database_id = "5fd349f6-3a21-4cbf-85e8-f52f72b6f52e"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
