@@ -1057,7 +1057,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-renderer.js" defer></script><script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row,#aiMessages .ai-assistant-row{margin:0;max-width:92%;display:flex;flex-direction:column;gap:4px;min-width:0}#aiMessages .ai-user-row{align-self:flex-end;align-items:flex-end}#aiMessages .ai-assistant-row{align-self:flex-start;align-items:flex-start}#aiMessages :is(.ai-user-row,.ai-assistant-row)>.ai-msg{max-width:100%}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-<link rel="stylesheet" href="/assets/home-atmosphere.css?v=8"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="https://diamondchat.pages.dev/diamond-browser-intents.js"></script><script defer src="/assets/diamond-voice-search.js?v=2"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><script defer src="/assets/haiti-spotlight-v2.js"></script><script defer src="/assets/original-3d-preview-v3.js?v=2"></script><style id="diamondHomeBalancedLayout">
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=9"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="https://diamondchat.pages.dev/diamond-browser-intents.js"></script><script defer src="/assets/diamond-voice-search.js?v=2"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><script defer src="/assets/haiti-spotlight-v2.js"></script><script defer src="/assets/original-3d-preview-v3.js?v=2"></script><style id="diamondHomeBalancedLayout">
 /* The previous news/sidebar arrangement made cinema shelves a tall right-hand
    column with an empty left side. Give discovery and entertainment their own
    responsive, full-width rows, preserving every existing card/player ID. */
@@ -1176,7 +1176,11 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next <br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
     <section id="homeSearchLayout" aria-label="Homepage search and local conditions">
-      <section id="homeWeather" class="home-atmosphere-card" aria-label="Local weather">
+    <form class="search-shell" id="searchForm">
+      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"><button type="button" class="diamond-voice-button" id="homeVoiceSearch" data-diamond-voice-target="query" data-diamond-voice-status="homeVoiceStatus" data-diamond-voice-cancel="homeVoiceCancel" aria-label="Start voice search" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button></div><div class="diamond-voice-feedback"><span id="homeVoiceStatus" role="status" aria-live="polite" hidden></span><button type="button" id="homeVoiceCancel" hidden>Cancel</button></div>
+    <p class="diamond-address-hint">Public U.S. street-address searches can show an approximate Census map match. Do not enter private or confidential addresses.</p></form>
+      <section id="homeLocalPanel" class="home-atmosphere-card" aria-label="Local weather and time">
+      <section id="homeWeather" class="home-local-weather" aria-label="Local weather">
         <div class="atmosphere-label">Weather</div>
         <div class="home-weather-reading"><span id="homeWeatherIcon" aria-hidden="true">◇</span><span id="homeWeatherTemp">—</span><span id="homeWeatherDesc">Choose your area</span></div>
         <span id="homeWeatherLocation">Local weather</span>
@@ -1188,11 +1192,9 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
           <label for="homeWeatherCity">Or choose a U.S. city</label><select id="homeWeatherCity" aria-label="Choose U.S. city"><option value="">Choose a city…</option></select>
         </details>
       </section>
-    <form class="search-shell" id="searchForm">
-      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"><button type="button" class="diamond-voice-button" id="homeVoiceSearch" data-diamond-voice-target="query" data-diamond-voice-status="homeVoiceStatus" data-diamond-voice-cancel="homeVoiceCancel" aria-label="Start voice search" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button></div><div class="diamond-voice-feedback"><span id="homeVoiceStatus" role="status" aria-live="polite" hidden></span><button type="button" id="homeVoiceCancel" hidden>Cancel</button></div>
-    <p class="diamond-address-hint">Public U.S. street-address searches can show an approximate Census map match. Do not enter private or confidential addresses.</p></form>
-      <section id="homeClock" class="home-atmosphere-card" aria-label="Local time">
+      <section id="homeClock" class="home-local-clock" aria-label="Local time">
         <div class="atmosphere-label">Local time</div><time id="homeClockTime">—</time><span id="homeClockDate"></span><span id="homeClockZone">Device time zone</span>
+      </section>
       </section>
       <details id="homeWeatherForecast" class="home-atmosphere-card weather-forecast-panel" hidden><summary id="homeWeatherForecastSummary">Upcoming forecast</summary><p>National Weather Service forecast · Hourly times are local to the forecast location. Actual available days only.</p><h3>Hourly</h3><div id="homeWeatherHourly" aria-label="Hourly forecast"></div><h3>Next days</h3><div id="homeWeatherDaily" aria-label="Multi-day forecast"></div></details>
     </section>
