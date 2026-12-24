@@ -1056,7 +1056,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row,#aiMessages .ai-assistant-row{margin:0;max-width:92%;display:flex;flex-direction:column;gap:4px;min-width:0}#aiMessages .ai-user-row{align-self:flex-end;align-items:flex-end}#aiMessages .ai-assistant-row{align-self:flex-start;align-items:flex-start}#aiMessages :is(.ai-user-row,.ai-assistant-row)>.ai-msg{max-width:100%}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-<link rel="stylesheet" href="/assets/home-atmosphere.css?v=7"><script defer src="/assets/home-atmosphere.js?v=3"></script><script defer src="/assets/diamond-voice-search.js?v=1"></script><link rel="stylesheet" href="/assets/continuous-discovery-v2.css"><script defer src="/assets/continuous-discovery-v2.js"></script><style id="diamondHomeBalancedLayout">
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=7"><script defer src="/assets/home-atmosphere.js?v=4"></script><script defer src="/assets/diamond-voice-search.js?v=1"></script><link rel="stylesheet" href="/assets/continuous-discovery-v2.css"><script defer src="/assets/continuous-discovery-v2.js"></script><style id="diamondHomeBalancedLayout">
 /* The previous news/sidebar arrangement made cinema shelves a tall right-hand
    column with an empty left side. Give discovery and entertainment their own
    responsive, full-width rows, preserving every existing card/player ID. */
@@ -1100,8 +1100,8 @@ select:focus-visible{outline:2px solid #d8b77e;outline-offset:2px}
         <p id="homeWeatherStatus" role="status" aria-live="polite">Location is optional.</p><p id="homeWeatherMotionNote">Illustrative sky preview — choose a city for local conditions</p>
         <a id="homeWeatherSource" href="https://www.weather.gov/" target="_blank" rel="noopener noreferrer" hidden>National Weather Service</a>
         <details id="homeWeatherChoices"><summary>Set or change location</summary>
-          <p>U.S. weather only. Optional device location sends an approximate 0.1° grid for weather; DiamondSite does not save your selection.</p>
-          <div class="weather-choice-buttons"><button id="homeWeatherUseLocation" type="button">Use my location</button><button id="homeWeatherRefresh" type="button">Refresh</button><button id="homeWeatherClear" type="button">Clear</button></div>
+          <p>U.S. weather only. Optional device location sends an approximate 0.1° grid for weather; Your chosen city or rounded approximate location is remembered only in this regular browser, never synced to your account. Change or forget it anytime.</p>
+          <div class="weather-choice-buttons"><button id="homeWeatherUseLocation" type="button">Use my location</button><button id="homeWeatherRefresh" type="button">Refresh</button><button id="homeWeatherClear" type="button">Forget location</button></div>
           <label for="homeWeatherCity">Or choose a U.S. city</label><select id="homeWeatherCity" aria-label="Choose U.S. city"><option value="">Choose a city…</option></select>
         </details>
       </section>
