@@ -1,0 +1,156 @@
+/* DiamondSite-owned browser tools. No account/server writes. Native browser
+   controls and third-party frames cannot expose their private device data. */
+(()=>{
+"use strict";
+const KEYS={favorites:"diamondsite-favorites",history:"diamondsite-history-v1",downloads:"diamondsite-downloads-v1",extensions:"diamondsite-tools-v1",theme:"diamondsite-theme-v1"};
+const FEATURES={
+  split:{name:"Split screen",description:"Two independently navigable website panes."},
+  find:{name:"Find on page",description:"Find text in the DiamondSite-owned page."},
+  apps:{name:"DIAMOND app shortcuts",description:"Open real DIAMOND ecosystem websites."},
+  screenshot:{name:"Screen capture",description:"Save a screenshot after your device's capture chooser grants access."}
+};
+const $=id=>document.getElementById(id);
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
+const write=(key,data)=>{try{localStorage.setItem(key,JSON.stringify(data));return true}catch{return false}};
+const list=key=>{const value=read(key,[]);return Array.isArray(value)?value:[]};
+const safe=value=>{try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:""}catch{return ""}};
+const mode=()=>document.body.classList.contains("browser-mode")?"website":document.body.classList.contains("browser-search-mode")?"search":"home";
+const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el};
+let dialog,heading,content,notice,theme="dark",returnFocus=null;
+function message(msg){if(notice)notice.textContent=msg}
+function btn(text,fn,options={}){const b=make("button",text,options.cls);b.type="button";b.disabled=Boolean(options.disabled);b.addEventListener("click",fn);return b}
+function add(node,parent=content){parent.append(node);return node}
+function help(text){return add(make("p",text,"browser-tools-help"))}
+function row(title,detail){const r=make("div",undefined,"browser-tools-row"),description=make("div",undefined,"browser-tools-row-copy");description.append(make("strong",title));if(detail)description.append(make("small",detail));r.append(description);const actions=make("div",undefined,"browser-tools-actions");r.append(actions);add(r);return actions}
+function actionRow(text,fn,options={}){return add(btn(text,fn,options))}
+function prepare(){
+ if(dialog)return;
+ dialog=make("dialog",undefined,"diamond-browser-tools");dialog.id="diamondBrowserTools";dialog.setAttribute("aria-labelledby","diamondBrowserToolsTitle");
+ const head=make("div",undefined,"browser-tools-head");heading=make("h2");heading.id="diamondBrowserToolsTitle";const close=btn("×",()=>closeDialog());close.setAttribute("aria-label","Close browser tools");head.append(heading,close);
+ content=make("div",undefined,"browser-tools-content");notice=make("p",undefined,"browser-tools-notice");notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");dialog.append(head,content,notice);document.body.append(dialog);
+ dialog.addEventListener("close",()=>{returnFocus?.focus({preventScroll:true});returnFocus=null});
+ dialog.addEventListener("cancel",event=>{event.preventDefault();closeDialog()});
+}
+function show(title,render){
+ prepare();if(!dialog.open)returnFocus=document.activeElement;
+ heading.textContent=title;content.replaceChildren();notice.textContent="";
+ if(!dialog.open){if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","")}
+ render();return true;
+}
+function closeDialog(){if(!dialog)return;if(typeof dialog.close==="function"&&dialog.open)dialog.close();else dialog.removeAttribute("open")}
+function current(){
+ try{const t=activeTab(),e=t?.history?.[t.index];if(mode()==="website"&&t?.url){const url=safe(e?.originalUrl||t.url);return url?{type:"website",title:String(t.title||url).slice(0,200),url}:null}
+ if(mode()==="search"&&e?.query)return {type:"search",title:String(e.query).slice(0,180)+" – Search",query:String(e.query).slice(0,180),kind:String(e.kind||"web")};
+ }catch{}return null;
+}
+function keyOf(e){return e?.type==="search"?"search:"+e.kind+":"+e.query:e?.url?"url:"+e.url:""}
+function recordCurrent(){
+ const e=current();if(!e)return;
+ const old=list(KEYS.history),key=keyOf(e);
+ if(old[0]&&keyOf(old[0])===key)return;
+ write(KEYS.history,[{...e,time:Date.now(),id:String(Date.now())+"-"+Math.random().toString(36).slice(2,8)},...old].slice(0,300));
+}
+function openEntry(e){
+ closeDialog();
+ if(e.type==="search"&&e.query){input.value=String(e.query);kind=["web","news","images","videos","maps","shopping","ai"].includes(e.kind)?e.kind:"web";document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.kind===kind)));runSearch(input.value);return}
+ const url=safe(e.url);if(url)openInDiamondBrowser(url,e.title||new URL(url).hostname);
+}
+function favoriteView(){return show("Favorites",()=>{
+ const currentPage=current(),data=list(KEYS.favorites);help("Bookmarks are stored on this device only; you can reopen or remove them anytime.");
+ actionRow("Add current page or search",()=>{const e=current();if(!e)return;const old=list(KEYS.favorites);if(old.some(x=>keyOf(x)===keyOf(e))){message("Already in your favorites.");return}write(KEYS.favorites,[{...e,time:Date.now()},...old].slice(0,300));favoriteView();message("Saved to favorites.")},{disabled:!currentPage});
+ if(!data.length)help("No saved favorites yet.");
+ data.forEach((e,index)=>{const a=row(e.title||e.url,e.type==="search"?e.query:e.url);a.append(btn("Open",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.favorites,list(KEYS.favorites).filter((_,i)=>i!==index));favoriteView()}))});
+})}
+function historyView(){return show("Browsing history",()=>{
+ const data=list(KEYS.history);help("Regular DiamondSite browsing only, recorded locally on this device. InPrivate browsing and AI conversations are not recorded here.");
+ actionRow("Clear browsing history…",()=>clearView(["history"]));
+ if(!data.length)help("No browsing history recorded.");
+ data.forEach(e=>{const a=row(e.title||e.url,(e.type==="search"?e.query:e.url)+" · "+new Date(e.time).toLocaleString());a.append(btn("Reopen",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.history,list(KEYS.history).filter(x=>x.id!==e.id));historyView()}))});
+})}
+function saveBlob(blob,filename,kind,extra={}){
+ const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.style.display="none";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ const e={id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),filename,kind,time:Date.now(),size:blob.size,state:"Save requested",...extra};
+ write(KEYS.downloads,[e,...list(KEYS.downloads)].slice(0,100));return e;
+}
+function downloadText(text,filename,kind){const value=String(text);return saveBlob(new Blob([value],{type:"text/plain;charset=utf-8"}),filename,kind,{text:value.slice(0,25000)})}
+function downloadView(){return show("Downloads",()=>{
+ help("These are files explicitly created by DiamondSite. We cannot inspect Safari, Chrome, or Edge's downloads or confirm where your device saved a file. Open the device's Downloads area for publisher-provided files.");
+ const e=current();
+ actionRow("Save current page link (.txt)",()=>{if(!e)return;downloadText(e.type==="website"?e.url:"Search: "+e.query+"\nhttps://diamondsite.pages.dev/", "diamondsite-link.txt","Page link");downloadView();message("Your device was asked to save the file.")},{disabled:!e});
+ actionRow("Export bookmarks (.json)",()=>{const value=JSON.stringify(list(KEYS.favorites),null,2);saveBlob(new Blob([value],{type:"application/json"}),"diamondsite-bookmarks.json","Bookmarks",{text:value.slice(0,25000)});downloadView();message("Bookmark export initiated.")});
+ actionRow("Capture screenshot…",captureView);
+ const entries=list(KEYS.downloads);if(!entries.length)help("No DiamondSite-initiated downloads yet.");
+ entries.forEach(item=>{const a=row(item.filename,item.state+" · "+Math.ceil(item.size/1024)+" KB · "+new Date(item.time).toLocaleString());if(item.text)a.append(btn("Save again",()=>{const type=item.filename.endsWith(".json")?"application/json":"text/plain";saveBlob(new Blob([item.text],{type}),item.filename,item.kind,{text:item.text});downloadView()}));a.append(btn("Remove record",()=>{write(KEYS.downloads,list(KEYS.downloads).filter(x=>x.id!==item.id));downloadView()}))});
+ help("Removing a record does not delete the downloaded file from your device.");
+})}
+function featureState(){const value=read(KEYS.extensions,{});return value&&typeof value==="object"?value:{}}
+function available(action){return !FEATURES[action]||!(["disabled","removed"].includes(featureState()[action]))}
+function syncTools(){for(const [id] of Object.entries(FEATURES)){const e=document.querySelector('[data-browser-action="'+id+'"]');if(e){e.disabled=!available(id);e.title=e.disabled?"Enable this DIAMOND tool in Extensions.":""}}}
+function extensionView(){return show("DIAMOND tools & extensions",()=>{
+ help("These are real, built-in DiamondSite tools. Enable, disable, remove, or restore their local shortcuts. This web app cannot install or uninstall native Safari, Chrome, or Edge extensions, or connect an unverified external extension.");
+ const state=featureState();for(const [id,feature] of Object.entries(FEATURES)){const current=state[id]||"enabled",a=row(feature.name,feature.description+" · "+current);a.append(btn(current==="enabled"?"Disable":current==="removed"?"Restore":"Enable",()=>setFeature(id,current==="enabled"?"disabled":"enabled")));if(current!=="removed")a.append(btn("Remove",()=>setFeature(id,"removed")))}
+ help("Third-party extension connection is not available in this web app. To manage a native browser extension, open your device browser’s extension settings.");
+})}
+function setFeature(id,value){const state=featureState();state[id]=value;write(KEYS.extensions,state);syncTools();extensionView()}
+function clearView(defaults=[]){return show("Clear DiamondSite browsing data",()=>{
+ help("Only selected local DiamondSite browsing data will be removed. This does not delete your DIAMOND account, AI memories, conversations, passwords, external cookies, downloaded files, or device browser history.");
+ const options=[["history","Browsing history"],["favorites","Favorites"],["downloads","Download records (not actual files)"],["extensions","Local tool preferences"],["session","Current browsing tabs and session"]];
+ const selections=new Map();
+ for(const [id,label] of options){const el=make("label",undefined,"browser-tools-checkbox"),check=make("input");check.type="checkbox";check.checked=defaults.includes(id);el.append(check,document.createTextNode(label));add(el);selections.set(id,check)}
+ const agree=make("label",undefined,"browser-tools-checkbox"),box=make("input");box.type="checkbox";agree.append(box,document.createTextNode("I understand the selected local data will be removed."));add(agree);
+ const confirmButton=btn("Clear selected data",()=>{if(!box.checked)return;for(const [id,check] of selections){if(!check.checked)continue;if(id==="session"){if(typeof resetBrowserWorkspace==="function")resetBrowserWorkspace()}else localStorage.removeItem(KEYS[id])}syncTools();closeDialog();browserNotice("Selected DiamondSite browsing data cleared.")},{cls:"browser-tools-danger",disabled:true});add(confirmButton);
+ const update=()=>{confirmButton.disabled=!box.checked||![...selections.values()].some(x=>x.checked)};box.addEventListener("change",update);for(const check of selections.values())check.addEventListener("change",update);
+ actionRow("Cancel",closeDialog);
+})}
+function newWindowView(privateWindow){return show(privateWindow?"New InPrivate window":"New window",()=>{
+ help(privateWindow?"The separate DIAMOND InPrivate page has no account, chat, saved history or local browsing storage. Public providers and your network can retain independent records. Native incognito is controlled by your device browser, not DiamondSite.":"Open another independent DiamondSite browsing window or browser tab. Your device decides how new windows are displayed.");
+ const link=make("a",privateWindow?"Open InPrivate window ↗":"Open new window ↗","browser-tools-link");link.href=privateWindow?"/private.html":"/";link.target="_blank";link.rel="noopener noreferrer";link.addEventListener("click",closeDialog);add(link);
+})}
+function passwordView(){return show("Password manager",()=>{
+ help("DiamondSite does not store, display or read passwords. Use your device's secure password manager or the website's own sign-in screen.");
+ help(/iPhone|iPad|iPod/i.test(navigator.userAgent)?"On iPhone or iPad, open the Passwords app or Settings → Passwords (depending on iOS version).":/Chrome/i.test(navigator.userAgent)?"In Chrome, open its menu → Passwords and autofill → Google Password Manager. In Edge, use Settings → Profiles → Passwords.":"Open your browser’s Settings → Passwords or your system password manager.");
+})}
+function safeView(){return show("Page security",()=>{
+ const e=current(),url=e?.url?new URL(e.url):new URL(location.href);help("Address: "+url.origin);
+ help(url.protocol==="https:"?"This URL uses HTTPS encryption for its connection. HTTPS does not guarantee that the site is legitimate or free of scams/malware.":"This URL is not HTTPS. Avoid entering private information.");
+ help("DiamondSite cannot independently inspect every third-party frame or certify that a website is safe. Do not enter credentials if you are unsure of the address.");
+ if(e?.url){const a=make("a","Open publisher in original browser ↗","browser-tools-link");a.href=e.url;a.target="_blank";a.rel="noopener noreferrer";add(a)}
+})}
+function printView(){return show("Print",()=>{
+ if(mode()==="website"){help("External pages control their own printing. Open the original site to print it using your device browser.");const e=current();if(e?.url){const a=make("a","Open original site ↗","browser-tools-link");a.href=e.url;a.target="_blank";a.rel="noopener noreferrer";add(a)}}
+ else{help("Print the DiamondSite-owned page using your device print dialog.");actionRow("Print this page…",()=>{closeDialog();window.print()})}
+})}
+function findView(){return show("Find on page",()=>{
+ if(mode()==="website"){help("DiamondSite cannot read text inside third-party frames. Use the external site's own Find command in the original browser.");const e=current();if(e?.url){const a=make("a","Open original site ↗","browser-tools-link");a.href=e.url;a.target="_blank";a.rel="noopener noreferrer";add(a)}return}
+ help("Search visible DiamondSite page text.");const field=make("input");field.placeholder="Find text…";field.setAttribute("aria-label","Find text on page");add(field);
+ actionRow("Find next",()=>{const q=field.value.trim();if(!q)return;const root=document.querySelector("main"),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{const p=n.parentElement;return p&&!p.closest("#browserShell,script,style")&&p.getClientRects().length?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT}});let n;while((n=walker.nextNode())){const i=n.textContent.toLowerCase().indexOf(q.toLowerCase());if(i===-1)continue;const range=document.createRange();range.setStart(n,i);range.setEnd(n,i+q.length);closeDialog();const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);n.parentElement.scrollIntoView({block:"center",behavior:"smooth"});return}message("No matching visible text.")});
+})}
+function shareView(){return show("Share page",()=>{
+ const e=current(),url=e?.url||location.origin+(e?.type==="search"?"/":"");help(e?.type==="search"?"Share DiamondSite or copy the current search phrase; the query is not placed in a shared URL.":"Share this address using your device's share sheet or copy it.");
+ const field=make("input");field.readOnly=true;field.value=e?.type==="search"?e.query:url;field.setAttribute("aria-label","Share address or search");add(field);
+ if(navigator.share)actionRow("Open device share sheet",()=>navigator.share(e?.type==="search"?{text:e.query,url}:{title:e?.title||"DiamondSite",url}).catch(()=>message("Sharing was canceled or unavailable.")));
+ actionRow("Copy",async()=>{try{await navigator.clipboard.writeText(field.value);message("Copied.")}catch{field.focus();field.select();message("Select Copy using your device menu.")}});
+})}
+function captureView(){return show("Screenshot",()=>{
+ help("Choose a screen, tab or window in your device's capture dialog. DiamondSite will save one image from the source you explicitly authorize, then immediately stop sharing. Do not capture private information unnecessarily.");
+ if(!navigator.mediaDevices?.getDisplayMedia){help("This browser does not expose screen capture to web apps. Use your device screenshot controls instead.");return}
+ actionRow("Choose screen and save screenshot…",async()=>{let stream;try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const video=document.createElement("video");video.muted=true;video.srcObject=stream;await video.play();const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;if(!canvas.width||!canvas.height)throw Error("capture unavailable");canvas.getContext("2d").drawImage(video,0,0);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)throw Error("capture unavailable");saveBlob(blob,"diamondsite-screenshot-"+Date.now()+".png","Screenshot");message("Screenshot save requested. Your device controls where it is stored.")}catch{message("Screen capture was canceled, unavailable or blocked.")}finally{stream?.getTracks().forEach(t=>t.stop())}});
+})}
+function castView(){return show("Cast media",()=>{
+ help("Casting is available only for an eligible DiamondSite-owned media player when the device provides a remote playback chooser. Third-party frames control their own cast features.");
+ const video=[...document.querySelectorAll("video")].find(v=>!v.paused&&!v.ended);
+ if(video?.remote?.prompt)actionRow("Choose remote playback device",()=>video.remote.prompt().catch(()=>message("No compatible device selected or playback unsupported.")));
+ else if(video?.webkitShowPlaybackTargetPicker)actionRow("Choose AirPlay device",()=>{try{video.webkitShowPlaybackTargetPicker()}catch{message("AirPlay is not available.")}});
+ else help("No supported active player/cast chooser is available. Use your device browser's Cast or Screen Mirroring controls.");
+})}
+function applyTheme(value,save=true){theme=["dark","white","auto"].includes(value)?value:"dark";const light=theme==="white"||(theme==="auto"&&matchMedia("(prefers-color-scheme:light)").matches);document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.dataset.themePreference=theme;document.documentElement.style.colorScheme=light?"light":"dark";if(save)write(KEYS.theme,theme)}
+function appearanceView(){return show("Appearance & customization",()=>{
+ help("Customize DiamondSite-owned surfaces. External website pages keep their publisher’s own appearance.");
+ for(const [value,label] of [["dark","Dark"],["white","White"],["auto","Automatic (device preference)"]]){const b=btn(label,()=>{applyTheme(value);appearanceView()});b.setAttribute("aria-pressed",String(theme===value));add(b)}
+ const zoom=make("input");zoom.type="range";zoom.min="50";zoom.max="200";zoom.step="10";zoom.value=String(Number(sessionStorage.getItem("diamondsite-zoom")||100));zoom.setAttribute("aria-label","Page zoom percent");const z=make("label","Page zoom: "+zoom.value+"%");add(z);add(zoom);zoom.addEventListener("input",()=>{document.documentElement.style.zoom=zoom.value+"%";sessionStorage.setItem("diamondsite-zoom",zoom.value);z.textContent="Page zoom: "+zoom.value+"%"});
+ const label=make("label",undefined,"browser-tools-checkbox"),box=make("input");box.type="checkbox";box.checked=document.body.classList.contains("reduce-motion");label.append(box,document.createTextNode("Reduce motion"));add(label);box.addEventListener("change",()=>document.body.classList.toggle("reduce-motion",box.checked));
+})}
+const handlers={favorites:favoriteView,history:historyView,downloads:downloadView,extensions:extensionView,passwords:passwordView,"clear-data":()=>clearView(),inprivate:()=>newWindowView(true),"new-window":()=>newWindowView(false),print:printView,find:findView,share:shareView,safe:safeView,screenshot:captureView,cast:castView,customize:appearanceView,appearance:appearanceView};
+window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open)};
+applyTheme(read(KEYS.theme,"dark"),false);matchMedia("(prefers-color-scheme:light)").addEventListener?.("change",()=>{if(theme==="auto")applyTheme("auto",false)});syncTools();
+})();
