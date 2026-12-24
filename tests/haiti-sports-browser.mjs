@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';import {chromium} from 'playwright';
+const base=(process.env.DIAMONDSITE_URL||'https://diamondsite.pages.dev').replace(/\/$/,'');
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
+ const fresh=new Date().toISOString();const rows=[{title:'Fixture published sports headline',url:'https://www.espn.com/nfl/story/_/id/12345/fixture',category:'Football',source:'ESPN',publishedAt:fresh,thumbnail:null},{title:'Fixture published soccer headline',url:'https://www.espn.com/soccer/story/_/id/12346/fixture',category:'Soccer',source:'ESPN',publishedAt:fresh,thumbnail:null}];
+ await page.route('**/api/sports-headlines',route=>route.fulfill({json:{items:rows,fetchedAt:Date.now(),source:'ESPN',unavailable:false}}));
+ await page.goto(base,{waitUntil:'domcontentloaded'});const culture=page.locator('[data-haiti-spotlight]'),football=page.locator('[data-haiti-football]'),sports=page.locator('[data-sports-headlines]');
+ await culture.locator('.haiti-card').nth(5).waitFor({state:'attached'});await football.locator('.haiti-feed-card').nth(4).waitFor({state:'attached'});assert.equal(await culture.locator('.haiti-card').count(),6);assert.equal(await culture.locator('.haiti-photo-credit').count(),5);
+ assert.match(await culture.textContent(),/Citadelle Laferrière/);assert.match(await culture.textContent(),/Bassin Bleu/);assert.match(await culture.textContent(),/Soup Joumou/);assert.match(await culture.textContent(),/Jacmel/);assert.match(await culture.textContent(),/CC BY|Public domain/);
+ const thumb=culture.locator('.haiti-thumb img').first();await thumb.scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const img=document.querySelector('[data-haiti-spotlight] .haiti-thumb img');return !img||img.complete});const natural=await culture.locator('.haiti-thumb img').evaluateAll(imgs=>imgs.map(img=>img.naturalWidth));console.log('Haiti actual displayed photo widths',natural);assert(natural.some(w=>w>0));
+ assert.match(await football.textContent(),/Haiti Women vs Ghana/);assert.match(await football.textContent(),/Feb 26, 2027/);assert.match(await football.textContent(),/Haiti Men vs Nicaragua/);assert.match(await football.textContent(),/March 2027 · exact schedule pending/);assert.match(await football.textContent(),/USA 2 – 0 Haiti/);assert.match(await football.textContent(),/Nov 18, 2026/);
+ await sports.scrollIntoViewIfNeeded();await sports.getByText(rows[0].title,{exact:true}).waitFor();assert.equal(await sports.locator('.haiti-sports-list .haiti-feed-card').count(),2);assert.match(await sports.textContent(),/Headlines provided by ESPN/);assert.equal(await sports.locator('img,video,audio,iframe').count(),0);
+ for(const width of [1440,390]){await page.setViewportSize({width,height:900});for(const section of [culture,football,sports]){const metrics=await section.evaluate(el=>({w:el.clientWidth,scroll:el.scrollWidth,filter:getComputedStyle(el.querySelector('.haiti-copy strong')).filter}));assert(metrics.scroll-metrics.w<=2);assert.equal(metrics.filter,'none')}}
+ const live=await page.request.get(base+'/api/sports-headlines',{timeout:20000});assert(live.ok());const real=await live.json();assert.equal(real.source,'ESPN');assert(real.items.length<=12);assert(real.items.every(row=>row.source==='ESPN'&&Date.parse(row.publishedAt)>Date.now()-7*86400000-3600000));console.log('Live ESPN RSS rows:',real.items.length,real.items[0]?.title||'Feed unavailable');
+ assert.equal(await page.locator('#homeHaitiSpotlight video,#homeHaitiSpotlight audio').count(),0);
+ console.log('PASS culture/photo credits, official dated national team facts, responsive compact layouts, current attributed ESPN fixture and live endpoint without media.');
+}finally{await browser.close()}
