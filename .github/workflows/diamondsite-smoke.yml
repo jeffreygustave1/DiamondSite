@@ -36,6 +36,9 @@ jobs:
       - name: Test extensible movie catalogs and full original films
         run: node --test tests/cinema-feeds.test.mjs
 
+      - name: Test privacy-preserving weather API
+        run: node --test tests/home-weather.test.mjs
+
       - name: Install Playwright
         run: |
           npm install --no-save playwright
@@ -81,3 +84,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/logo-fit-browser.mjs
+
+      - name: Test live homepage weather and clock
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/home-weather-browser.mjs
