@@ -147,3 +147,15 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/haiti-sports-browser.mjs
+
+      - name: Test selected native browser tab/window/screen sharing
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/selected-capture-browser.mjs
+
+      - name: Test actual silent original 3D inline preview playback
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/original-3d-preview-browser.mjs
