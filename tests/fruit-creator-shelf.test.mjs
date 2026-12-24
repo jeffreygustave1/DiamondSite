@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {current,entries,ROTATION_MS}=require('../assets/fruit-creator-shelf-v2.js');
+const {current,entries,ROTATION_MS}=require('../assets/fruit-creator-shelf-v3.js');
 test('fruit creator catalog uses distinct original external links and stills',()=>{
  assert.equal(new Set(entries.map(x=>x.url)).size,5);
  assert.ok(entries.some(x=>x.url==='https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd'));
