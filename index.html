@@ -1040,6 +1040,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/assets/diamond-browser-tools.css?v=20261224.1">
 <script src="/assets/diamond-browser-tools.js?v=20261224.1" defer></script>
+<link rel="stylesheet" href="/assets/daily-discover-v1.css">
 </head>
 <body class="browser-newtab-mode">
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1474,6 +1475,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
           image.src=photo;
           media.append(image);
         }const category=document.createElement('span');category.className='news-category';category.textContent=item.category||item.source||'Latest';media.append(category);const body=document.createElement('div');body.className='news-copy';const title=document.createElement('strong');title.textContent=item.title||item.url;const snippet=document.createElement('p');snippet.textContent=item.snippet||'';const meta=document.createElement('small');const date=item.publishedAt?new Date(item.publishedAt):null;meta.textContent=(item.source||'Publisher')+(date&&!Number.isNaN(date.getTime())?' · '+date.toLocaleDateString([],{month:'short',day:'numeric'}):'');body.append(title,snippet,meta);card.append(media,body);feed.append(card)});if(!feed.children.length)throw new Error('No stories returned');stamp.textContent='Updated '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+' · '+(data.sources||[]).length+' live sources · refreshes every 5 min'}catch(error){feed.innerHTML='<div class="news-empty">Live headlines are temporarily unavailable. Your search is ready, and the feed will retry automatically.</div>';stamp.textContent='Waiting for publisher feeds'}}
+    document.addEventListener('diamondsite:open-discovery',event=>{const url=safeUrl(event.detail?.url);if(!/^https:\/\//.test(url))return;event.preventDefault();openExternalWebsite(url,String(event.detail?.title||url).slice(0,150));});
     document.querySelectorAll('.topic-chip').forEach(button=>button.addEventListener('click',()=>{input.value=button.dataset.query||'';runSearch(input.value)}));
     refreshDiscovery();document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDiscovery()});setInterval(()=>{if(!document.hidden)refreshDiscovery()},5*60*1000);
     function safeUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:'#'}catch{return '#'}}
@@ -1840,5 +1842,6 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 <script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
 <script src="/assets/creator-spotlight.js?v=20261224.4" defer></script>
+<script src="/assets/daily-discover-v1.js" defer></script>
 </body>
 </html>

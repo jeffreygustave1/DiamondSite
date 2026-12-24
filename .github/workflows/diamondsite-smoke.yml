@@ -25,6 +25,8 @@ jobs:
       - name: Test shared DIAMOND controls
         run: node --test tests/shared-ai-controls.test.mjs tests/assistant-guest-mode.test.mjs tests/ai-search-budget.test.mjs
 
+      - name: Test daily discovery and live article filters
+        run: node --test tests/daily-discover.test.mjs
       - name: Test Web ranking and Wikipedia source intent
         run: node --test tests/web-ranking.test.mjs
 
