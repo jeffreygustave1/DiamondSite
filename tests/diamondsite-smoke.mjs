@@ -268,6 +268,26 @@ try {
   assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
   assert(await page.locator('.browser-toolbar').isVisible());
   report.checks.push({ name: 'mobile swipes navigate browser history and ignore vertical/input gestures', status: 'passed' });
+
+  // Reproduce the user's actual flow: open a real restored search result,
+  // swipe right to that search, then swipe left to the same opened website.
+  const restoredLink = page.locator('#results .result a[href^="http"]').first();
+  await restoredLink.waitFor({state:'visible'});
+  const resultURL = await restoredLink.getAttribute('href');
+  await restoredLink.click();
+  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
+  assert.equal(new URL(page.url()).origin, new URL(base).origin);
+  assert.equal(await page.locator('#browserAddress').inputValue(), resultURL);
+  assert(await page.locator('.browser-toolbar').isVisible());
+  await swipe('.browser-swipe-edge-left',110);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
+  await swipe('#results',-110);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), resultURL);
+  await swipe('.browser-swipe-edge-left',110);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
+  report.checks.push({ name: 'mobile search-result click and bidirectional swipe preserve the same search and page', status:'passed' });
   await page.setViewportSize({width:1440,height:1000});
 
   await page.locator('#browserNewTab').click();
