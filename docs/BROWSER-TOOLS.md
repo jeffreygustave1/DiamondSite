@@ -6,12 +6,12 @@ Regular visitor controls are stored on this device. They are available regardles
 | Go back / Go forward | Active tab navigation history; swipe gestures also remain available |
 | New tab | Independent in-app tab |
 | New window | Opens another DiamondSite window/tab as decided by the device |
-| New InPrivate window | Separate memory-only app, without DIAMOND ID, regular browser history, chat, favorites, downloads or account storage |
+| New InPrivate tab | Same-window navigation to a visually matched, separate memory-only browser shell, without DIAMOND ID, regular browser history, chat, favorites, downloads or account storage |
 | Zoom in, out, reset | Actual DiamondSite page zoom; external publisher iframe layout remains browser controlled |
 | Favorites | Save, reopen and remove local search/site bookmarks |
 | History | Reopen, remove and explicitly clear regular browsing records; selectable retention |
-| Downloads | Initiate a real URL text file, bookmark export or consented screenshot; remove the record without deleting the underlying device file |
-| Extensions | Enable, disable, remove and restore supported built-in tools; no fake native extension install/connect |
+| Downloads | Initiate a real URL text file, visible DiamondSite-owned text, bookmark export or consented screenshot; real initiated-file list, preview/save again where supported; remove the record without deleting the underlying device file |
+| Extensions | Search the registry; add, enable, disable, and remove supported built-in tools; no fake native extension install/connect |
 | Passwords | Secure device/browser password manager instructions; no password collection |
 | Delete browsing data | Specific selected categories plus explicit acknowledgment; excludes account, AI conversations, device history, external cookies and files |
 | Print | Device print dialog for owned pages, original publisher for embedded pages |
@@ -25,6 +25,6 @@ Regular visitor controls are stored on this device. They are available regardles
 | Perform shopping | Shopping search category for current query |
 | Appearance / Customize | Dark, White, automatic OS theme, dim/soft/bright glass text, accent, font size, density, zoom, reduced motion, startup, discovery/news/topics/drama/cinema visibility, favorites bar, history retention, clear-data and built-in tools |
 
-InPrivate is not a substitute for native incognito. It submits public search queries via same-origin POST with request credentials omitted and no application search/index/member history persistence; server calls the public providers using an empty environment and returns no-store responses. The separate page has no storage/account dependencies. Only browsers implementing a credentialless iframe can attempt an isolated website frame; HTTPS only, sandboxed and no referrer. Other browsers offer the copy address / device-private-browser route instead of opening a regular authenticated embedded frame. Publisher, operating-system, network and platform logging remain independently controlled. No user identity or private search query is included in the top-level private URL. Ending or reloading discards the in-memory tabs and history.
+InPrivate is not a substitute for native incognito. It submits public search queries via same-origin POST with request credentials omitted and no application search/index/member history persistence; server calls the public providers using an empty environment and returns no-store responses. The separate page has no storage/account dependencies. Only browsers implementing a credentialless iframe can attempt an isolated website frame; HTTPS only, sandboxed and no referrer. Other browsers offer the copy address / device-private-browser route instead of opening a regular authenticated embedded frame. Publisher, operating-system, network and platform logging remain independently controlled. No user identity or private search query is included in the top-level private URL. Ending or reloading discards the in-memory tabs and history. Exit InPrivate returns to the regular DiamondSite window without carrying private state.
 
 Native OS password vault, actual native extension installation, browser/device download history, browser default-app setting, authenticated website data and unrestricted cross-origin Find/Print/Cast cannot honestly be provided by a PWA. All currently displayed actions use an app-supported equivalent or explain the specific native capability and where to access it, rather than claiming unsupported actions are complete.
