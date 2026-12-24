@@ -39,6 +39,9 @@ jobs:
       - name: Test continuous discovery pagination and deduplication
         run: node --test tests/continuous-discovery.test.mjs
 
+      - name: Test reviewed realistic and fruit creator title rotations
+        run: node --test tests/creator-spotlight.test.mjs tests/fruit-creator-shelf.test.mjs
+
       - name: Test privacy-preserving weather API
         run: node --test tests/home-weather.test.mjs
 
@@ -117,3 +120,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/canonical-composer-browser.mjs
+
+      - name: Test responsive creator shelves and featured app
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/creator-shelf-browser.mjs
