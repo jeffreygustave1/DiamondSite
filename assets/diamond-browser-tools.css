@@ -65,3 +65,38 @@ html[data-theme="light"] body .browser-tools-row-copy small{color:#685344!import
 html[data-hide-discover="true"] [data-home-section="discover"]{display:none!important}
 .browser-tools-setting{display:flex;align-items:center;justify-content:space-between;gap:10px}.browser-tools-setting select{max-width:58%}.browser-tools-settings-heading{font-size:15px;margin:10px 0 3px;padding-top:10px;border-top:1px solid var(--diamond-accent)}
 @media(max-width:450px){.browser-tools-setting{align-items:flex-start;flex-direction:column}.browser-tools-setting select{max-width:100%}}
+
+/* Top browser workspace: one favorite strip immediately after address controls. */
+#browserShell>#diamondFavoritesBar{display:flex;flex:0 0 auto;align-items:center;justify-content:flex-start;min-width:0;min-height:35px;max-height:35px;gap:8px;padding:3px 8px!important;border-top:1px solid rgba(190,139,96,.20);background:transparent;overflow:hidden;color:inherit}
+#browserShell>#diamondFavoritesBar[hidden],#diamondFavoritesBar [hidden]{display:none!important}
+#diamondFavoritesBar .favorite-bar-controls{display:flex;flex:none;gap:3px;align-items:center}
+#diamondFavoritesBar .favorite-bar-controls button{width:28px!important;height:28px!important;min-height:28px!important;min-width:28px!important;border:0!important;border-radius:7px;padding:0!important;display:grid;place-items:center;font-size:16px;background:transparent!important;box-shadow:none!important;color:inherit}
+#diamondFavoritesBar .favorite-bar-strip{display:flex;flex:1 1 auto;min-width:0;gap:5px;align-items:center;overflow-x:auto;scrollbar-width:none;scroll-behavior:auto}
+#diamondFavoritesBar #pinnedTabsBar{flex:0 1 auto;max-width:50%;border-right:1px solid rgba(190,139,96,.25);padding-right:5px}
+#diamondFavoritesBar .favorite-bar-strip button{display:block;min-height:27px;max-width:190px!important;width:auto!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;background:transparent!important;box-shadow:none!important;border:1px solid rgba(190,139,96,.24)!important;border-radius:7px;padding:4px 8px!important;color:inherit;font-size:11px}
+#diamondFavoritesBar .favorite-bar-strip button[aria-selected=true]{border-color:rgba(190,139,96,.8)!important;background:rgba(190,139,96,.14)!important}
+#diamondFavoritesBar button:focus-visible{outline:2px solid #d4b68d!important}
+body.browser-mode.browser-chrome-hidden #diamondFavoritesBar{display:none!important}
+body.browser-newtab-mode.diamond-favorites-bar-visible:not(.browser-chrome-hidden){padding-top:var(--diamond-shell-height,142px)!important}
+body.browser-search-mode.diamond-favorites-bar-visible:not(.browser-chrome-hidden)>main{padding-top:calc(var(--diamond-shell-height,142px) + 10px)!important}
+#browserTabs{width:100%!important;min-width:0!important;overflow-x:auto!important;scrollbar-width:none!important}
+#browserTabs .browser-tab[data-browser-tab]{flex:0 0 clamp(148px,14vw,210px)!important;min-width:148px!important;max-width:210px!important;min-height:34px;white-space:nowrap}
+#browserTabs .browser-tab[data-browser-tab] .tab-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#browserTabs .browser-tab .tab-group-tag{max-width:62px;flex:none;overflow:hidden;text-overflow:ellipsis;border:1px solid rgba(190,139,96,.44);padding:2px 4px;border-radius:4px;font-size:9px;font-weight:700}
+#browserTabActions{position:sticky!important;left:0!important;z-index:5!important;border:0!important;outline-offset:2px;box-shadow:none!important;background:transparent!important;padding:0!important;cursor:pointer}
+#browserTabActions[aria-expanded=true]{background:rgba(190,139,96,.18)!important}
+#browserNewTab{position:sticky!important;right:0!important;z-index:4!important;min-width:32px!important;width:32px!important;max-width:32px!important;flex:0 0 32px!important;padding:0!important;background:rgba(45,33,28,.96)!important}
+#browserTabContext{width:min(330px,calc(100vw - 16px))!important;max-height:min(76dvh,670px)!important;overflow:auto!important;padding:10px!important}
+#browserTabContext .tab-actions-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+#browserTabContext .tab-actions-heading button{width:28px!important;min-height:28px!important;padding:2px 7px!important;display:grid;place-items:center}
+#browserTabContext input{display:block;width:100%;box-sizing:border-box;color:inherit;background:rgba(255,255,255,.07);border:1px solid rgba(190,139,96,.44);padding:8px;border-radius:8px;font:inherit;font-size:12px;margin:6px 0}
+#browserTabContext #tabActionsOpenList,#browserTabContext #tabActionsRecentList{max-height:145px;overflow:auto}
+#browserTabContext :is(#tabActionsOpenList,#tabActionsRecentList) button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#browserTabContext button[aria-current=true]{background:rgba(190,139,96,.15)}
+#browserTabContext button:disabled{opacity:.38;cursor:not-allowed}
+#browserTabContext strong{font-size:12px}
+html[data-theme="light"] #browserTabContext,html[data-theme="light"] #browserNewTab{background:#f8f4ef!important;color:#685344!important}
+html[data-theme="light"] #browserTabContext button{color:#685344!important}
+@media(max-width:650px){#browserTabs .browser-tab[data-browser-tab]{flex:0 0 118px!important;min-width:118px!important;max-width:148px!important}
+#browserShell>#diamondFavoritesBar{gap:4px;padding:3px 5px!important}#diamondFavoritesBar .favorite-bar-strip button{max-width:142px!important;padding:4px 6px!important}
+#browserTabContext{max-height:76dvh!important}}
