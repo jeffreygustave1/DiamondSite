@@ -10,6 +10,7 @@ test("DiamondSite mounts canonical DiamondChat composer without copied controls"
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.css"/);
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-voice-composer\.js"/);
   assert.match(html, /DiamondComposer\.mount/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-message-renderer\.js/);
   assert.match(html, /DiamondMessageRenderer\.render\(node,text\)/);
   assert.match(html, /id="siteDiamondOptions"/);
   assert.match(html, /isMember:\(\)=>false/);
