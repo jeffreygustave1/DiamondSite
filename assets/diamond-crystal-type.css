@@ -76,3 +76,59 @@ body :is(button:disabled,[aria-disabled="true"],.disabled){-webkit-text-fill-col
   body #results .result a{color:LinkText!important}
   body :is(button:disabled,[aria-disabled="true"]){color:GrayText!important}
 }
+
+/* Sculpted liquid-crystal lettering: a narrow bright refraction band above a
+   champagne facet, with a solid readable lower face. Repeat the optical band
+   per line for paragraphs/snippets instead of fading long blocks to transparency. */
+:root{
+  --crystal-liquid-top:#fffef9;--crystal-liquid-refraction:#fff3dd;
+  --crystal-liquid-face:#f4dfc5;--crystal-liquid-bottom:#d9b99a;
+  --crystal-link-top:#fff6df;--crystal-link-bottom:#e6bf88;
+  --crystal-outline:rgba(255,246,228,.22);
+  --crystal-small:0 -.5px 0 rgba(255,245,225,.22),0 1px 1px rgba(0,0,0,.48);
+  --crystal-label:0 -.65px 0 var(--crystal-edge),0 1px 1px var(--crystal-depth),0 0 5px var(--crystal-halo);
+}
+:root[data-theme="light"],body[data-theme="light"],:root.theme-light,body.theme-light{
+  --crystal-liquid-top:#493222;--crystal-liquid-refraction:#785438;
+  --crystal-liquid-face:#593c28;--crystal-liquid-bottom:#3e2d21;
+  --crystal-link-top:#765027;--crystal-link-bottom:#573719;
+  --crystal-outline:rgba(255,255,255,.25);
+}
+@media(prefers-color-scheme:light){
+  :root[data-theme="automatic"],body[data-theme="automatic"],:root[data-theme="auto"],body[data-theme="auto"]{
+    --crystal-liquid-top:#493222;--crystal-liquid-refraction:#785438;--crystal-liquid-face:#593c28;--crystal-liquid-bottom:#3e2d21;--crystal-link-top:#765027;--crystal-link-bottom:#573719;--crystal-outline:rgba(255,255,255,.25)
+  }
+}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+  body :is(.intro h1,.home-discovery h2,.home-discovery h3,.ai-brand>span,.settings-group h3,#diamondSiteFooter h2,.cinema-viewer h2,.cinema-viewer h3,.ai-search-answer h2){
+    background-image:linear-gradient(164deg,var(--crystal-liquid-top) 0%,var(--crystal-liquid-refraction) 25%,var(--crystal-liquid-bottom) 45%,var(--crystal-liquid-top) 49%,var(--crystal-liquid-refraction) 55%,var(--crystal-liquid-face) 78%,var(--crystal-liquid-bottom) 100%)!important;
+    -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent;
+    -webkit-text-stroke:.15px var(--crystal-outline);
+    text-shadow:none!important;
+    filter:drop-shadow(0 1px 1px var(--crystal-depth))!important;
+  }
+  body :is(.intro p,#homeDiscovery .discover-note,#homeDiscovery .news-excerpt,#homeDiscovery .news-title,#results .snippet,#results .result-site strong,#results .result-site small,#diamondSiteFooter p,#diamondSiteFooter a,.cinema-viewer .cinema-status,.ai-research-coverage):not(:has(img,video,iframe,button)){
+    background-image:linear-gradient(180deg,var(--crystal-liquid-top) 0%,var(--crystal-liquid-refraction) 32%,var(--crystal-liquid-face) 56%,var(--crystal-liquid-bottom) 100%)!important;
+    background-size:100% 1.4em!important;background-repeat:repeat-y!important;
+    -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent;
+    text-shadow:none!important;
+  }
+  body #results .result a:not(.ai-inline-citation):not(:has(img,button)){
+    background-image:linear-gradient(180deg,var(--crystal-link-top) 5%,var(--crystal-liquid-refraction) 38%,var(--crystal-link-bottom) 58%,var(--crystal-link-top) 90%)!important;
+    background-size:100% 1.35em!important;background-repeat:repeat-y!important;
+    -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent;
+    -webkit-text-stroke:.1px var(--crystal-outline);text-shadow:none!important;
+  }
+}
+/* Text-bearing controls and status labels keep their own colored glass panels.
+   Solid lettering with two edges is preferable to clipping the control surface. */
+body :is(.tab,.browser-tab,.browser-footer,.browser-menu button,.global-popover button,.discovery-panel-title,.news-category,.cinema-actions button,.cinema-picker label,.ai-mode,.ai-context,.ai-status,.settings-group label,.diamond-footer-mark,.status,.source,.result-actions button,.ai-msg):not(:disabled){
+  -webkit-text-stroke:.08px var(--crystal-outline);text-shadow:var(--crystal-label)!important;
+}
+body :is(input,textarea,select,option,pre,code,kbd,samp,.browser-address,.dev-log,.ai-inline-citation,.ai-evidence-tag,button:disabled,[aria-disabled="true"]){
+  -webkit-text-stroke:0!important;-webkit-text-fill-color:currentColor!important;text-shadow:none!important;
+}
+@media(forced-colors:active){
+  body :is(main,header,footer,#aiPanel,#browserShell,.cinema-viewer) *{-webkit-text-stroke:0!important;-webkit-text-fill-color:currentColor!important;background-clip:border-box!important;text-shadow:none!important;filter:none!important}
+  body :is(.intro h1,.home-discovery h2,.home-discovery h3,.intro p,#results .snippet,#results .result a){background-image:none!important}
+}
