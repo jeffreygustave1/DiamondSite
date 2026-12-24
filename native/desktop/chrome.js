@@ -1,16 +1,29 @@
 "use strict";
 const api=window.diamondToolbar, $=id=>document.getElementById(id);
+const tabNodes=new Map();
 const act=(name,value)=>api.command(name,value).catch(()=>{$("status").textContent="Action unavailable.";});
 for(const id of ["back","forward","reload","home","ai","live-toggle","preview","preview-off","private","new","default"]) $(id).addEventListener("click",()=>act(id));
 $("nav").addEventListener("submit",event=>{event.preventDefault();act("navigate",$("address").value);$("address").blur();});
 api.onState(state=>{
-  $("tabs").replaceChildren();
+  const ids=new Set(state.tabs.map(t=>t.id));
+  for(const [id,node] of tabNodes)if(!ids.has(id)){node.group.remove();tabNodes.delete(id);}
   for(const tab of state.tabs){
-    const group=document.createElement("div");group.className="tab";
-    const choose=document.createElement("button");choose.textContent=tab.isPrivate?"Private tab":tab.title;
-    choose.className=tab.id===state.active?"active":"";choose.addEventListener("click",()=>act("select",tab.id));
-    const close=document.createElement("button");close.textContent="×";close.setAttribute("aria-label","Close tab");close.addEventListener("click",()=>act("close",tab.id));
-    group.append(choose,close);$("tabs").append(group);
+    let node=tabNodes.get(tab.id);
+    if(!node){
+      const group=document.createElement("div");group.className="tab";
+      const choose=document.createElement("button");
+      const icon=document.createElement("img");icon.className="favicon";icon.alt="";icon.width=16;icon.height=16;icon.referrerPolicy="no-referrer";
+      const label=document.createElement("span");label.className="tab-label";
+      choose.append(icon,label);choose.addEventListener("click",()=>act("select",tab.id));
+      const close=document.createElement("button");close.textContent="×";close.setAttribute("aria-label","Close tab");close.addEventListener("click",()=>act("close",tab.id));
+      group.append(choose,close);$("tabs").append(group);
+      node={group,choose,icon,label};tabNodes.set(tab.id,node);
+    }
+    node.label.textContent=tab.isPrivate?"Private tab":tab.title;
+    node.choose.className=tab.id===state.active?"active":"";
+    const favicon=!tab.isPrivate&&/^data:image\/(?:gif|png|jpeg|webp|x-icon|vnd\.microsoft\.icon);base64,/i.test(tab.favicon||"")?tab.favicon:null;
+    if(favicon){ if(node.icon.getAttribute("src")!==favicon)node.icon.setAttribute("src",favicon);node.icon.hidden=false;}
+    else {node.icon.removeAttribute("src");node.icon.hidden=true;}
   }
   if(document.activeElement!==$("address")) $("address").value=state.url||"";
   $("back").disabled=!state.canBack;$("forward").disabled=!state.canForward;

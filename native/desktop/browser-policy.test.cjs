@@ -53,3 +53,16 @@ test("page preview is local-only eligible and excludes private, assistant and se
  assert.equal(p.canPreviewPage("https://accounts.example.com/oauth"),false);
  assert.equal(p.canPreviewPage("file:///secret"),false);
 });
+test("tab icons preserve raster GIF bytes and never fetch third-party or unsafe schemes",async()=>{
+ const bytes=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
+ let calls=[];
+ const icon=await p.siteFavicon("https://example.com/home",["https://tracker.example/icon.gif","file:///secret","https://example.com/icon.gif"],async(url,opts)=>{
+   calls.push([url,opts.credentials,opts.redirect]);
+   return new Response(bytes,{headers:{"Content-Type":"image/gif"}});
+ });
+ assert.deepEqual(calls,[["https://example.com/icon.gif","omit","error"]]);
+ assert.equal(icon,"data:image/gif;base64,"+bytes.toString("base64"));
+ assert.equal(p.rasterIcon(Buffer.from("<svg/>"),"image/svg+xml"),null);
+ assert.equal(p.rasterIcon(Buffer.from("<script>"),"image/gif"),null);
+ assert.equal(await p.siteFavicon("https://example.com/",["data:image/svg+xml;base64,PHN2Zy8+"],()=>{throw Error("unexpected fetch");}),null);
+});

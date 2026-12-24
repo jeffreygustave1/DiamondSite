@@ -2,7 +2,7 @@
 const { app, BaseWindow, WebContentsView, session, ipcMain, Menu, dialog } = require("electron");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
-const { HOME, AI, safeURL, addressTarget, isolatedPartition, guestPreferences, defaultSettingsGuide, searchQuery, lookupSearch, canPreviewPage } = require("./browser-policy.cjs");
+const { HOME, AI, safeURL, addressTarget, isolatedPartition, guestPreferences, defaultSettingsGuide, searchQuery, lookupSearch, canPreviewPage, siteFavicon } = require("./browser-policy.cjs");
 const smoke = process.argv.includes("--smoke");
 const chromePath = path.join(__dirname,"chrome.html");
 const chromeURL = pathToFileURL(chromePath).href;
@@ -27,7 +27,7 @@ function publish() {
   if(!chrome || chrome.webContents.isDestroyed()) return;
   const tab=tabs.get(active);const wc=tab?.view.webContents;
   chrome.webContents.send("diamond:state",{
-    tabs:[...tabs.values()].map(t=>({id:t.id,isPrivate:t.isPrivate,title:t.isPrivate?"Private tab":(t.view.webContents.getTitle()||"New tab").slice(0,120)})),
+    tabs:[...tabs.values()].map(t=>({id:t.id,isPrivate:t.isPrivate,title:t.isPrivate?"Private tab":(t.view.webContents.getTitle()||"New tab").slice(0,120),favicon:t.isPrivate?null:t.favicon})),
     active,url:searchState?.query||wc?.getURL()||"",canBack:!!searchState||wc?.navigationHistory.canGoBack()||false,
     canForward:wc?.navigationHistory.canGoForward()||false,isPrivate:tab?.isPrivate||false,message,search:searchState,preview:previewState,live:!!liveState
   });
@@ -77,7 +77,7 @@ function newTab({url=null,isPrivate=false,focus=true}={}) {
   const ses=session.fromPartition(partition,{cache:!isPrivate});
   configureSiteSession(ses);
   const view = new WebContentsView({webPreferences:guestPreferences(partition)});
-  const wc=view.webContents, tab={id:++nextId,isPrivate,view,ses,partition};
+  const wc=view.webContents, tab={id:++nextId,isPrivate,view,ses,partition,favicon:null,faviconEpoch:0,faviconKey:""};
   tabs.set(tab.id,tab);
   // No arbitrary protocols, local files or credentials in the address or redirect.
   // Site security policy and Chromium TLS verification are left enabled.
@@ -97,7 +97,20 @@ function newTab({url=null,isPrivate=false,focus=true}={}) {
     return {action:"deny"};
   });
   for(const event of ["did-navigate","did-navigate-in-page","did-stop-loading","page-title-updated","did-finish-load"]) wc.on(event,publish);
+  wc.on("page-favicon-updated",async(_event,urls)=>{
+    // Private tabs stay anonymous in chrome. Never fetch cross-origin favicon URLs.
+    if(tab.isPrivate||wc.isDestroyed()||!tabs.has(tab.id))return;
+    const pageURL=wc.getURL();
+    const key=pageURL+"\n"+JSON.stringify(Array.isArray(urls)?urls.slice(0,4):[]);
+    if(tab.faviconKey===key)return;
+    tab.faviconKey=key;
+    const epoch=++tab.faviconEpoch;
+    const icon=await siteFavicon(pageURL,urls,(url,opts)=>ses.fetch(url,opts));
+    if(wc.isDestroyed()||!tabs.has(tab.id)||tab.faviconEpoch!==epoch||wc.getURL()!==pageURL)return;
+    tab.favicon=icon;publish();
+  });
   wc.on("did-start-navigation",details=>{
+    if(details.isMainFrame&&!details.isSameDocument){tab.favicon=null;tab.faviconKey="";tab.faviconEpoch++;publish();}
     if(active===tab.id && details.isMainFrame && (previewState||liveState)){previewState=null;liveState=null;message="Allow Live stopped on navigation.";layout();publish();}
   });
   wc.on("render-process-gone",()=>{message="Page process stopped. Reload or close the tab.";publish();});
@@ -156,7 +169,7 @@ ipcMain.handle("diamond:toolbar",async(event,command,value)=>{
     case "state": publish();return true;
     case "back": if(searchState||previewState){searchState=null;previewState=null;layout();publish();return true;} if(wc?.navigationHistory.canGoBack())wc.navigationHistory.goBack();return true;
     case "forward": if(wc?.navigationHistory.canGoForward())wc.navigationHistory.goForward();return true;
-    case "reload": if(wc?.getURL())wc.reload();return true;
+    case "reload": if(wc?.getURL()){ /* Reload the active WebContents in place; retain its regular session. */ wc.reload();}return true;
     case "new": newTab({url:HOME});return true;
     case "private": newTab({isPrivate:true});return true;
     case "home": if(!tab?.isPrivate)return navigate(tab,HOME);return false;

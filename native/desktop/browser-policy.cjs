@@ -70,4 +70,39 @@ function canPreviewPage(url,isPrivate=false) {
   return !["diamondsite.pages.dev","diamondchat.pages.dev"].includes(u.hostname) &&
     !/(?:^|[./_-])(login|signin|sign-in|oauth|auth|account|checkout|payment|password)(?:$|[./_?-])/i.test(u.hostname+u.pathname);
 }
-module.exports = {HOME,AI,safeURL,addressTarget,isolatedPartition,guestPreferences,defaultSettingsGuide,searchQuery,searchResults,lookupSearch,canPreviewPage};
+const FAVICON_MAX=131072;
+function rasterIcon(bytes,mediaType) {
+  const b=Buffer.from(bytes);
+  if(!b.length||b.length>FAVICON_MAX)return null;
+  const mime=String(mediaType||"").split(";")[0].trim().toLowerCase();
+  let valid=false;
+  if(mime==="image/gif")valid=["GIF87a","GIF89a"].includes(b.subarray(0,6).toString("ascii"));
+  if(mime==="image/png")valid=b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  if(mime==="image/jpeg")valid=b[0]===255&&b[1]===216&&b[2]===255;
+  if(mime==="image/webp")valid=b.subarray(0,4).toString()==="RIFF"&&b.subarray(8,12).toString()==="WEBP";
+  if(["image/x-icon","image/vnd.microsoft.icon"].includes(mime))valid=b.subarray(0,4).equals(Buffer.from([0,0,1,0]));
+  return valid?"data:"+mime+";base64,"+b.toString("base64"):null;
+}
+async function siteFavicon(pageURL,urls,fetchImpl) {
+  const page=safeURL(pageURL);
+  if(!page||!Array.isArray(urls)||typeof fetchImpl!=="function")return null;
+  for(const item of urls.slice(0,4)){
+    if(typeof item!=="string"||item.length>FAVICON_MAX*2)continue;
+    const data=/^data:(image\/[a-z.+-]+);base64,([a-z0-9+/=]+)$/i.exec(item);
+    if(data){const icon=rasterIcon(Buffer.from(data[2],"base64"),data[1]);if(icon)return icon;continue;}
+    const target=safeURL(item);
+    if(!target||new URL(target).origin!==new URL(page).origin)continue;
+    try{
+      const res=await fetchImpl(target,{credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"force-cache",signal:AbortSignal.timeout(2500)});
+      if(!res.ok||!res.body)continue;
+      const mime=res.headers.get("content-type")||"";
+      if(!/^image\/(gif|png|jpeg|webp|x-icon|vnd\.microsoft\.icon)(?:;|$)/i.test(mime))continue;
+      const reader=res.body.getReader(),chunks=[];let bytes=0;
+      try {for(;;){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>FAVICON_MAX)throw Error("Icon too large");chunks.push(Buffer.from(value));}}
+      finally {await reader.cancel().catch(()=>{});}
+      const icon=rasterIcon(Buffer.concat(chunks),mime);if(icon)return icon;
+    }catch{}
+  }
+  return null;
+}
+module.exports = {HOME,AI,safeURL,addressTarget,isolatedPartition,guestPreferences,defaultSettingsGuide,searchQuery,searchResults,lookupSearch,canPreviewPage,rasterIcon,siteFavicon};

@@ -6,9 +6,11 @@ const http=require("node:http");
 const https=require("node:https");
 const fs=require("node:fs");
 const path=require("node:path");
-const response=(_req,res)=>{
+const GIF=Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7","base64");
+const response=(req,res)=>{
+ if(req.url==="/favicon.gif"){res.writeHead(200,{"Content-Type":"image/gif","Cache-Control":"public, max-age=3600"});res.end(GIF);return;}
  res.writeHead(200,{"Content-Type":"text/html","X-Frame-Options":"DENY","Content-Security-Policy":"frame-ancestors 'none'","Set-Cookie":"diamond-fixture=regular; Path=/"});
- res.end("<!doctype html><title>Unframeable fixture</title><h1>Loaded as top-level page</h1>");
+ res.end("<!doctype html><title>Unframeable fixture</title><link rel=icon type=image/gif href=/favicon.gif><h1>Loaded as top-level page</h1>");
 };
 async function listen(server){
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
@@ -26,9 +28,9 @@ async function runSmoke(api){
    const port=await listen(server), tlsPort=await listen(tls);
    const url="http://127.0.0.1:"+port+"/";
    const badTls="https://127.0.0.1:"+tlsPort+"/";
-   const tab=api.tabs.get(api.active());
+   let tab=api.tabs.get(api.active());
    assert.equal(await api.navigate(tab,url),true);
-   const wc=tab.view.webContents;
+   let wc=tab.view.webContents;
    assert.equal(wc.getURL(),url);
    assert.equal(wc.getTitle(),"Unframeable fixture");
    // A hidden native view has no actual display surface. Show only the synthetic fixture,
@@ -45,15 +47,35 @@ async function runSmoke(api){
    const toolbar=api.toolbar().webContents;
    await waitFor(()=>toolbar.executeJavaScript("document.readyState==='complete'"));
    assert.equal(await toolbar.executeJavaScript("Boolean(window.diamondToolbar && document.querySelector('#address'))"),true);
+   await waitFor(()=>tab.favicon==="data:image/gif;base64,"+GIF.toString("base64"));
+   await waitFor(()=>toolbar.executeJavaScript("Array.from(document.querySelectorAll('.favicon')).some(i=>i.src.startsWith('data:image/gif;base64,'))"));
+   // Use the actual toolbar refresh command and assert persisted synthetic login state.
+   await wc.executeJavaScript("document.cookie='diamond-login=fixture; path=/; max-age=3600'; localStorage.setItem('diamond-fixture-login','present');");
+   let reloadFinished=false;
+   wc.once("did-finish-load",()=>{reloadFinished=true;});
+   assert.equal(await toolbar.executeJavaScript("window.diamondToolbar.command('reload')"),true);
+   await waitFor(()=>reloadFinished);
+   assert.equal(wc.getURL(),url);
+   assert.deepEqual(await wc.executeJavaScript("({cookie:document.cookie.includes('diamond-login=fixture'),storage:localStorage.getItem('diamond-fixture-login')})"),{cookie:true,storage:"present"});
    assert.equal(await api.navigate(tab,url+"?page=2"),true);
    assert.equal(wc.navigationHistory.canGoBack(),true);
    wc.navigationHistory.goBack();
    await waitFor(()=>wc.getURL()===url);
+   // Closing/reopening a regular tab must share the same durable Chromium profile.
+   const regularSession=tab.partition;
+   await api.closeTab(tab.id,{replace:false});
+   tab=api.newTab();
+   wc=tab.view.webContents;
+   assert.equal(tab.partition,regularSession);
+   assert.equal(await api.navigate(tab,url),true);
+   assert.deepEqual(await wc.executeJavaScript("({cookie:document.cookie.includes('diamond-login=fixture'),storage:localStorage.getItem('diamond-fixture-login')})"),{cookie:true,storage:"present"});
    const privateTab=api.newTab({isPrivate:true});
    assert.notEqual(privateTab.partition,tab.partition);
    assert.equal(privateTab.partition.startsWith("persist:"),false);
    assert.deepEqual(await privateTab.ses.cookies.get({url}),[]);
    assert.equal(await api.navigate(privateTab,url),true);
+   assert.equal(await privateTab.view.webContents.executeJavaScript("document.cookie.includes('diamond-login=fixture')"),false);
+   assert.equal(await privateTab.view.webContents.executeJavaScript("localStorage.getItem('diamond-fixture-login')"),null);
    await privateTab.ses.cookies.set({url,name:"private-only",value:"test"});
    assert.deepEqual(await tab.ses.cookies.get({url,name:"private-only"}),[]);
    api.select(tab.id);
@@ -65,7 +87,7 @@ async function runSmoke(api){
    // A self-signed certificate must not be accepted even in smoke mode.
    assert.equal(await api.navigate(tab,badTls),false);
    assert.equal(await api.navigate(tab,"file:///not-accessible"),false);
-   console.log("Unframeable top-level navigation, trusted toolbar, back navigation, isolated private cookies, blocked local file and rejected bad TLS verified");
+   console.log("Unframeable top-level navigation, trusted toolbar reload, preserved regular cookie/localStorage after refresh and reopen, actual raster favicon, private isolation, blocked local file and rejected bad TLS verified");
  } finally {
    await Promise.all([new Promise(resolve=>server.close(resolve)),new Promise(resolve=>tls.close(resolve))]);
  }

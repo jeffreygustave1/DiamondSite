@@ -2,3 +2,5 @@
 #results{padding:18px 8px;height:calc(100vh - 110px);overflow:auto}#results[hidden]{display:none}.result{display:block;border-bottom:1px solid #776857;padding:12px 5px;max-width:900px}.result button{border:0;background:none;color:#e8d8bf;font-size:17px;white-space:normal;text-align:left;padding:0}.result small{display:block;color:#b8a890;overflow-wrap:anywhere;margin:5px 0}.result p{margin:5px 0;overflow-wrap:anywhere}
 
 #preview-panel{padding:12px 8px;height:calc(100vh - 110px);overflow:auto}#preview-panel[hidden]{display:none}#preview-image{display:block;max-width:100%;margin-top:10px;border:1px solid #776857}
+
+.tab button:first-child{display:flex;gap:6px;align-items:center;min-width:0}.tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.favicon{flex:0 0 16px;object-fit:contain;border-radius:2px}.favicon[hidden]{display:none}
