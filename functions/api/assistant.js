@@ -22,6 +22,9 @@ export async function onRequestPost({ request, env }) {
   // Authenticated DiamondChat uses its private ASSISTANT binding, not this guest gateway.
   const mode = "auto";
   const modeRestricted = supportedMode !== "auto";
+  // Infer only from the existing Site research wrapper and actual source section;
+  // never forward a client-supplied requestClass, membership or entitlement.
+  const requestClass = message.startsWith("Research this query and give a direct, useful answer.") && /SEARCH RESULT SOURCES \(snippets only unless read\):\s*\[1\]/.test(message) && message.includes("SOURCE QUALITY SUMMARY:") && message.includes("SOURCE RELATIONSHIP NOTES:") ? "site-grounded-search" : undefined;
   const screenShareActive = body?.screenShareActive === true;
   const screenshotAttached = body?.screenshotAttached === true;
   const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" ? body.screenImage : "";
@@ -48,7 +51,7 @@ export async function onRequestPost({ request, env }) {
     const upstream = await env.ASSISTANT.fetch("https://diamondchat-internal/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, mode, history, memory: [], images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
+      body: JSON.stringify({ message, mode, requestClass, history, memory: [], images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
     const data = await upstream.json();
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable.", errorCode: data?.errorCode || "MODEL_UNAVAILABLE", requestId: data?.requestId || null }, upstream.status);
