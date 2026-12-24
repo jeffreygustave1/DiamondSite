@@ -3,6 +3,7 @@
    from these external entries: their music rights or tracks are not verified. */
 (function(){
 'use strict';
+const FALLBACK={"schemaVersion":1,"entries":[{"id":"vDMwHnG2foI","title":"My Island, My Rules","officialTitle":"[FULL] I Was the Company Loser... Until I Awakened a Survival System on a Deserted Island!","duration":3854,"genre":"Survival · Adventure","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"EOLpmYI2A7g","title":"The Wicked Stepmom","officialTitle":"[FULL] She Became the Hated Stepmom… Her Husband Gave Her 30 Days to Change!","duration":4535,"genre":"Family · Fantasy","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"j58TnaLUEnw","title":"The Wealthy Family's Adorable Tot","officialTitle":"[FULL] ✨ My Real Mother is a Billionaire?The Wealthy Family's Adorable Tot Searches for Fam","duration":3865,"genre":"Family · Mystery","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"0jrqBGyyo9k","title":"Reborn as the King of Doom","officialTitle":"[FULL] Betrayed by My Enemies | Reborn as the King of Doom","duration":4161,"genre":"Survival · Thriller","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"ownZes4ocYs","title":"Seven Days Off Limits","officialTitle":"[FULL] She Made a 7-Day Bet With Her Best Friend’s Billionaire Dad! | SEVEN DAYS OFF LIMITS","duration":2602,"genre":"Romance · Family","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"dGUKpS-xikA","title":"The Wolf Cub Who Called Me Mom","officialTitle":"[FULL] One Little Boy Made an Entire Wolf Pack Kneel | The Wolf Cub Who Called Me Mom","duration":3774,"genre":"Supernatural · Family","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"7DJzg2gMvVE","title":"Moonlit Luna Rising","officialTitle":"[FULL] I Escaped My Abusive Ex & Awakened as the Alpha's Fated Mate! | Moonlit Luna Rising","duration":4103,"genre":"Fantasy · Romance","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"Rvcl27ChY-Q","title":"Six Minutes","officialTitle":"Six Minutes Film","duration":2544,"genre":"Psychological mystery · Drama","creator":"Afro Futcha","source":"https://afrofutcha.com/how-i-made-six-minutes-my-first-fully-ai-generated-feature-film/","playback":"external","inlineMusicRights":"music-credited"}]};
 function validate(raw){
  const seen=new Set(),out=[];
  for(const x of raw?.schemaVersion===1&&Array.isArray(raw.entries)?raw.entries:[]){
@@ -16,7 +17,7 @@ const move=(i,n,d)=>n>1?(i+d+n)%n:0;
 function runtime(s){s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')}
 const watchUrl=id=>'https://www.youtube.com/watch?v='+encodeURIComponent(id);
 const thumbnail=id=>'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg';
-if(typeof module!=='undefined'&&module.exports){module.exports={validate,move,runtime,watchUrl,thumbnail};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={validate,move,runtime,watchUrl,thumbnail,fallback:FALLBACK};return}
 const root=document.getElementById('realisticAIspotlight');if(!root)return;
 const title=root.querySelector('[data-creator-title]'),note=root.querySelector('[data-creator-meta]'),img=root.querySelector('[data-creator-image]'),
  poster=root.querySelector('[data-creator-poster]'),watch=root.querySelector('[data-creator-watch]'),prev=root.querySelector('[data-creator-prev]'),
@@ -50,7 +51,12 @@ root.addEventListener('focusin',()=>{focus=true;clear()});root.addEventListener(
 document.addEventListener('visibilitychange',schedule);
 if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{visible=r.isIntersecting&&r.intersectionRatio>=.15;schedule()},{threshold:[0,.15]}).observe(root);
 else visible=true;
+// The bundled reviewed catalog is immediately usable even if a Pages/CDN refresh
+// is interrupted. A successful same-origin refresh can add any number of titles.
+items=validate(FALLBACK);let lastId;try{lastId=localStorage.getItem(key)}catch{}
+let savedIndex=items.findIndex(x=>x.id===lastId);if(items.length)select(savedIndex<0?0:savedIndex,false);
 fetch('/assets/ai-creators.json',{cache:'no-cache',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(raw=>{
- items=validate(raw);if(!items.length)throw Error();let id;try{id=localStorage.getItem(key)}catch{}const prior=items.findIndex(x=>x.id===id);select(prior<0?0:prior,false);
-}).catch(()=>{status.textContent='Creator list is temporarily unavailable. The featured creator link still opens on YouTube.';prev.disabled=next.disabled=pause.disabled=true});
+ const updated=validate(raw);if(!updated.length)throw Error();const currentId=items[index]?.id;items=updated;
+ const prior=items.findIndex(x=>x.id===currentId);select(prior<0?0:prior,false);
+}).catch(()=>{if(items.length){status.textContent='Showing reviewed creator spotlights. Each title opens on YouTube.';schedule()}else{status.textContent='Creator list is temporarily unavailable. The featured creator link still opens on YouTube.';prev.disabled=next.disabled=pause.disabled=true}});
 })();

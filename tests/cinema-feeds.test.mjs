@@ -161,8 +161,21 @@ test('realistic AI inline playback only accepts reviewed music-free authorized f
 });
 test('YouTube creator spotlight validates distinct external metadata entries and does not embed videos',()=>{
  const promo=require('../assets/creator-spotlight.js');const data=JSON.parse(readFileSync(new URL('../assets/ai-creators.json',import.meta.url),'utf8'));const entries=promo.validate(data);
- assert.ok(entries.length>=8);assert.equal(entries[0].id,'vDMwHnG2foI');assert.equal(promo.runtime(entries[0].duration),'1:04:14');
+ assert.ok(entries.length>=8);assert.deepEqual(promo.validate(promo.fallback),entries,'bundled verified fallback matches initial creator catalog');assert.equal(entries[0].id,'vDMwHnG2foI');assert.equal(promo.runtime(entries[0].duration),'1:04:14');
  assert.equal(promo.move(0,entries.length,1),1);assert.equal(promo.move(entries.length-1,entries.length,1),0);
  assert.match(promo.watchUrl(entries[0].id),/^https:\/\/www\.youtube\.com\/watch\?v=/);
  assert.equal(promo.validate({schemaVersion:1,entries:[{...entries[0],playback:'inline'}]}).length,0);
+});
+
+test('creator spotlight remains usable when catalog refresh fails; buttons change only external promotion',async()=>{
+ const source=readFileSync(new URL('../assets/creator-spotlight.js',import.meta.url),'utf8');
+ class Fake{constructor(){this.events=new Map;this.children=[];this.open=false;this.disabled=false;this.textContent='';this.attributes={}}addEventListener(n,f){this.events.set(n,f)}fire(n){this.events.get(n)?.({target:this})}appendChild(x){this.children.push(x)}replaceChildren(...x){this.children=x}setAttribute(n,v){this.attributes[n]=v}contains(){return false}}
+ const keys=['title','meta','image','poster','watch','prev','next','pause','status','browse','list'];const controls=Object.fromEntries(keys.map(k=>[k,new Fake]));
+ const root=Object.assign(new Fake,{querySelector:s=>controls[s.slice(14,-1)]});
+ const document={hidden:false,getElementById:()=>root,createDocumentFragment:()=>new Fake,createElement:()=>new Fake,addEventListener:()=>{}};
+ const store=new Map;vm.runInNewContext(source,{document,window:{matchMedia:()=>({matches:false})},fetch:async()=>{throw Error('network')},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},setTimeout:()=>1,clearTimeout:()=>{}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(controls.title.textContent,'My Island, My Rules');assert.equal(controls.watch.href,'https://www.youtube.com/watch?v=vDMwHnG2foI');assert.equal(controls.next.disabled,false);
+ controls.next.fire('click');assert.equal(controls.title.textContent,'The Wicked Stepmom');assert.match(controls.watch.href,/EOLpmYI2A7g$/);
+ controls.browse.open=true;controls.browse.fire('toggle');assert.equal(controls.list.children[0].children.length,8);
 });
