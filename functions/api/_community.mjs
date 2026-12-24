@@ -1,3 +1,4 @@
+import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
 const CLAIM="https://diamondbot.pages.dev/claims/diamond_id";
@@ -84,14 +85,18 @@ export async function communityRequest(request,env,fetchImpl=fetch){
    const statements=[stmt(db,"INSERT INTO community_sessions(token_hash,account_id,handle,expires_at) VALUES(?1,?2,?3,?4)",tokenHash,verified.account_id,verified.handle,now()+TTL)];
    if(old)statements.unshift(stmt(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old)));
    await db.batch(statements);
+   if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
    return json({ok:true,handle:verified.handle},200,{"set-cookie":cookie(token,TTL)});
   }
   if(action==="logout"){
    const old=readCookie(request);if(old){try{await run(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old));}catch{return json({ok:false,error:"Sign-out storage is temporarily unavailable. Local session cleared; token expires shortly."},503,{"set-cookie":cookie("",0)});}}
    return json({ok:true},200,{"set-cookie":cookie("",0)});
   }
-  const auth=await authSession(request,db);if(!auth)return fail("Sign in with DIAMOND to use member chat.",401);
-  const uid=auth.account_id, self=await profileSelf(db,uid);
+  const auth=await authSession(request,db), self=auth?await profileSelf(db,auth.account_id):null;
+  if(action==="me"&&!auth){const guest=await publicGuestMe(request,db,env);return guest?json(guest):fail("Join Global as Guest or sign in with DIAMOND.",401);}
+  if(isPublicAction(action))return await handlePublic({request,env,db,body,auth,self});
+  if(!auth)return fail("Verified DIAMOND membership required for this feature.",401);
+  const uid=auth.account_id;
   if(action==="me")return json({authenticated:true,handle:auth.handle,profile:self||null});
   if(action==="activate"){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
@@ -115,16 +120,6 @@ export async function communityRequest(request,env,fetchImpl=fetch){
   }
   if(action==="blocks"){
    return json({blocks:await all(db,"SELECT m.handle,m.display_name FROM community_blocks b JOIN community_members m ON m.account_id=b.blocked WHERE b.blocker=?1 ORDER BY b.at DESC LIMIT 50",uid)});
-  }
-  if(action==="global"){
-   const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE m.recipient IS NULL AND m.hidden=0 AND m.id<?2 AND "+notBlocked("?1","m.sender")+" ORDER BY m.id DESC LIMIT 51",uid,capBefore(body.before));
-   return json({messages:rows.slice(0,50).reverse(),next:rows.length>50?rows[49].id:null});
-  }
-  if(action==="send-global"){
-   if(typeof body.text!=="string"||!body.text.trim()||body.text.trim().length>2000)return fail("Write 1–2,000 characters.");
-   if(!await rate(db,uid,"message",10))return fail("Message rate limit reached. Try again in a minute.",429);
-   const row=await first(db,"INSERT INTO community_messages(sender,recipient,body,created_at) VALUES(?1,NULL,?2,?3) RETURNING id",uid,body.text.trim(),now());
-   return json({id:row.id},201);
   }
   if(action==="report"){
    if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||!REASONS.has(body.reason))return fail("Choose a valid report reason.");

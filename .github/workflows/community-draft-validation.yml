@@ -2,7 +2,7 @@ name: DiamondSite member community isolated tests
 on:
   push:
     branches: ['draft/diamondsite-member-community']
-    paths: ['community/**','functions/api/community.js','functions/api/_community.mjs','functions/api/_community_calls.mjs','community.html','.github/workflows/community-draft-validation.yml']
+    paths: ['community/**','functions/api/community.js','functions/api/_community.mjs','functions/api/_community_calls.mjs','functions/api/_community_public.mjs','community.html','.github/workflows/community-draft-validation.yml']
   workflow_dispatch:
 jobs:
   synthetic-member-tests:
@@ -13,4 +13,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --test community/test/member-chat.test.mjs
-      - run: node --check community/member-chat.js && node --check community/host.js && node --check functions/api/_community_calls.mjs
+      - run: node --check community/member-chat.js && node --check community/host.js && node --check functions/api/_community_calls.mjs && node --check functions/api/_community_public.mjs
+      - run: npm install --no-save --no-package-lock playwright@1.66.0
+      - run: npx playwright install chromium
+      - run: node --test community/test/panel-browser.test.mjs

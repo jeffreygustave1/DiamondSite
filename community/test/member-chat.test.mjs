@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { communityRequest } from "../../functions/api/_community.mjs";
-const schema=readFileSync(new URL("../migrations/0001_member_community.sql",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../migrations/0002_peer_calls.sql",import.meta.url),"utf8");
+const schema=readFileSync(new URL("../migrations/0001_member_community.sql",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../migrations/0002_peer_calls.sql",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../migrations/0003_public_guest.sql",import.meta.url),"utf8");
 class LocalD1{
  constructor(){this.raw=new DatabaseSync(":memory:");this.raw.exec(schema);}
  prepare(sql){
@@ -29,7 +29,7 @@ const fake=async(url,options)=>{
  return who?Response.json({sub:who[0],preferred_username:who[1],name:"Never use issuer name",email:"not-public@example.invalid",picture:"not-public"}):Response.json({error:"bad token"},{status:401});
 };
 async function call(action,args={},cookie="",options={}){
- const req=new Request(origin+"/api/community",{method:"POST",headers:{"content-type":"application/json","origin":options.origin??origin,"x-diamond-community":options.context??"regular",...(cookie?{cookie}:{})},body:JSON.stringify({action,...args})});
+ const req=new Request(origin+"/api/community",{method:"POST",headers:{"content-type":"application/json","origin":options.origin??origin,"x-diamond-community":options.context??"regular",...(options.ip?{"CF-Connecting-IP":options.ip}:{}),...(cookie?{cookie}:{})},body:JSON.stringify({action,...args})});
  const r=await communityRequest(req,options.env??env,fake);const data=await r.json();
  return {status:r.status,data,cookie:r.headers.get("set-cookie")?.split(";")[0]};
 }
@@ -164,4 +164,60 @@ test("peer calls: explicit member consent, private signaling, block revocation a
  await callAs("call-accept",{callId:revoked.id,consent:true},A);
  await callAs("call-preferences",{allowed:false},B);
  await callAs("call-state",{callId:revoked.id},A,404);
+});
+
+test("guest Global: ephemeral consent, public-only authorization, block/report/rate and no account linkage",async()=>{
+ const publicDb=new LocalD1();
+ const pe={COMMUNITY_ENABLED:"true",COMMUNITY_GUEST_ENABLED:"true",COMMUNITY_DB:publicDb,COMMUNITY_GUEST_RATE_SALT:"synthetic-test-salt-only-000000000000000000000000"};
+ const as=async(action,args={},cookie="",expected=200,override=pe)=>{
+  const r=await call(action,args,cookie,{env:override,ip:"192.0.2.10"});assert.equal(r.status,expected,action+": "+JSON.stringify(r.data));return r;
+ };
+ await as("guest-session",{consent:false},"",400);
+ await as("guest-session",{consent:true},"",503,{...pe,COMMUNITY_GUEST_ENABLED:"false"});
+ const a=(await as("session",{accessToken:aliceToken})).cookie;
+ await as("activate",{displayName:"Synthetic Member",discoverable:true,dmAllowed:true,consent:true},a);
+ const memberPost=(await as("send-global",{text:"synthetic member global"},a,201)).data.id;
+ const g=(await as("guest-session",{consent:true},"",201));
+ assert.ok(g.cookie.startsWith("__Host-ds_public_guest="));assert.equal(g.data.displayName,"Guest");assert.equal(g.data.guest_id,undefined);
+ const guest=g.cookie;
+ const me=await as("me",{},guest);assert.equal(me.data.authenticated,false);assert.equal(me.data.guest,true);
+ for(const action of ["directory","friends","profile","friend-request","send-dm","call-capabilities","call-start","activate"])await as(action,{handle:"member-a",text:"forged",consent:true},guest,401);
+ let feed=(await as("global",{},guest)).data.messages;assert.equal(feed[0].id,memberPost);
+ await as("send-global",{text:"not consented"},guest,400);
+ await as("send-global",{text:"x".repeat(1001),consent:true},guest,400);
+ const guestPost=(await as("send-global",{text:"synthetic guest global",consent:true,sender:"member-a"},guest,201)).data.id;
+ assert.equal(typeof guestPost,"string");
+ feed=(await as("global",{},a)).data.messages;
+ const guestMessage=feed.find(m=>m.id===guestPost);
+ assert.equal(guestMessage.display_name,"Guest");assert.equal(guestMessage.handle,null);assert.equal(guestMessage.own,0);
+ assert.ok(Number.isInteger(guestMessage.feedId));assert.equal(JSON.stringify(guestMessage).includes("guest:"),false);
+ const memberMessage=feed.find(m=>m.id===memberPost);
+ await as("report-public",{feedId:guestMessage.feedId,reason:"spam"},guest,404);
+ await as("report-public",{feedId:memberMessage.feedId,reason:"other"},guest,201);
+ await as("public-moderation-list",{},guest,403);
+ await as("block-public",{feedId:memberMessage.feedId},guest);
+ feed=(await as("global",{},guest)).data.messages;assert.equal(feed.some(m=>m.id===memberPost),false);
+ feed=(await as("global",{},a)).data.messages;assert.equal(feed.some(m=>m.id===guestPost),false);
+ for(let i=0;i<4;i++)await as("send-global",{text:"guest rate "+i,consent:true},guest,201);
+ await as("send-global",{text:"guest overflow",consent:true},guest,429);
+ const moderator=publicDb.raw.prepare("SELECT account_id FROM community_members WHERE handle=?").get("member-a").account_id;
+ const mod=await as("public-moderation-list",{},a,200,{...pe,COMMUNITY_MODERATOR_ACCOUNTS:moderator});
+ assert.equal(mod.data.reports[0].body,"synthetic member global");
+ assert.equal(JSON.stringify(mod.data).includes("192.0.2.10"),false);
+ const stored=publicDb.raw.prepare("SELECT digest FROM community_guest_ingress").all();assert.ok(stored.every(row=>!row.digest.includes("192.0.2.10")));
+ publicDb.raw.prepare("UPDATE community_guest_messages SET expires_at=? WHERE id=?").run(Math.floor(Date.now()/1000)-1,Number(guestPost.slice(1)));
+ const g2=(await as("guest-session",{consent:true},"",201)).cookie;
+ assert.equal((await as("global",{},g2)).data.messages.some(m=>m.id===guestPost),false);
+ const own=(await as("send-global",{text:"guest to remove",consent:true},g2,201)).data.id;
+ await as("guest-leave",{removePosts:true},g2);
+ await as("global",{},g2,401);
+ assert.equal((await as("global",{},a)).data.messages.some(m=>m.id===own),false);
+ // A guest who later verifies gets an independent member session. Old guest token is revoked.
+ const g3=(await as("guest-session",{consent:true},"",201)).cookie;
+ const unlinked=(await as("send-global",{text:"guest before sign-in",consent:true},g3,201)).data.id;
+ const verified=(await as("session",{accessToken:bobToken},g3)).cookie;
+ await as("me",{},g3,401);
+ await as("activate",{displayName:"Synthetic Verified",discoverable:true,dmAllowed:true,consent:true},verified);
+ const after=(await as("global",{},verified)).data.messages.find(m=>m.id===unlinked);
+ assert.equal(after.display_name,"Guest");assert.equal(after.handle,null);assert.equal(after.own,0);
 });

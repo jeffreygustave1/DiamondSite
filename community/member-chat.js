@@ -1,114 +1,183 @@
 (()=>{"use strict";
  const $=id=>document.getElementById(id),status=$("status");
- let active=false,profile=null,peer=null,view=new URL(location.href).searchParams.get("view")==="dm"?"dm":"global",section="conversation",messageCursor=null,memberCursor=null,busy=false,olderLoaded=false;
+ const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
+ let active=false,profile=null,guest=false,view="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
  const embedded=parent!==window;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;};
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
- function button(text,action){const el=node("button",text);el.type="button";el.addEventListener("click",()=>Promise.resolve(action()).catch(handleError));return el;}
- async function api(action,args={}){
+ const button=(text,action)=>{const el=node("button",text);el.type="button";el.addEventListener("click",()=>Promise.resolve(action()).catch(handleError));return el;};
+ async function api(action,args={},signal){
   if(!active)throw Object.assign(Error("Return to this active DiamondSite Chat tab."),{status:403});
-  const response=await fetch("/api/community",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args}),cache:"no-store"});
+  const response=await fetch("/api/community",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args}),cache:"no-store",signal});
   const data=await response.json().catch(()=>({}));
   if(!active)throw Object.assign(Error("Member tab paused."),{status:403});
   if(!response.ok)throw Object.assign(Error(data.error||"Member service unavailable."),{status:response.status});
   return data;
  }
- function clearMessages(){ $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;}
- function hideAll(){profile=null;peer=view==="dm"?peer:null;clearMessages();$("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;}
- function handleError(error){if(error.status===401||error.status===503){hideAll();$("access").hidden=error.status!==401;}note(error.message||"Could not complete that request.");}
- function showSection(id){section=id;for(const key of ["conversation","directory","friends","profileCard"])$(key).hidden=key!==id;$("profileForm").hidden=true;}
- function editProfile(){ $("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;}
- async function initialize(){
-  if(!active)return;hideAll();note("Checking verified member access…");
-  try{
-   const data=await api("me");profile=data.profile;$("ownHandle").textContent="@"+data.handle;
-   if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
-   $("workspace").hidden=false;note("Verified member · regular browser tab");
-   if(view==="dm"&&!peer){showSection("friends");await loadFriends();return;}
-   showSection("conversation");await loadMessages();
-  }catch(e){handleError(e);}
+ const entitled=()=>Boolean(profile||guest);
+ function clearThread(){
+  epoch++;if(read)read.abort();read=null;
+  $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
  }
- function goGlobal(){view="global";peer=null;clearMessages();showSection("conversation");return loadMessages();}
- function renderMessage(m){
-  const el=node("article");const member=button(m.display_name+" · @"+m.handle,()=>openProfile(m.handle));el.append(member);
-  const time=node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}));el.append(time,node("p",m.body));
+ function hideAll(){
+  profile=null;guest=false;peer=null;view="global";clearThread();
+  for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
+  $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
+  $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
+ }
+ function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}note(e.message||"Could not complete that request.");}
+ function setNav(mode){
+  for(const key of Object.keys(tabs)){
+   const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
+   b.disabled=guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
+  }
+ }
+ function showAccess(){hideAll();$("access").hidden=false;note("Join the public Global conversation or verify your DIAMOND membership.");}
+ function showWorkspace(){
+  $("access").hidden=true;$("profileForm").hidden=true;$("workspace").hidden=false;
+  $("showSettings").hidden=!profile;$("guestSignIn").hidden=!guest;$("leaveGuest").hidden=!guest;
+ }
+ function editProfile(){
+  if(guest)return;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
+ }
+ async function initialize(){
+  if(!active)return;hideAll();note("Checking public and member access…");
+  const generation=epoch;
+  try{
+   const data=await api("me");if(generation!==epoch)return;
+   if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView("global");return;}
+   profile=data.profile;$("ownHandle").textContent="@"+data.handle;
+   if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
+   showWorkspace();note("Verified member · regular browser tab");await switchView("global");
+  }catch(e){if(e.status===401)showAccess();else handleError(e);}
+ }
+ function renderMessage(m,mode){
+  const el=node("article");
+  const label=m.display_name+(m.handle?" · @"+m.handle:"");
+  el.append(profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label));
+  el.append(node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})),node("p",m.body));
   if(!m.own){
    const reasons=node("select");reasons.setAttribute("aria-label","Report reason");for(const r of ["spam","harassment","threat","sexual","other"]){const opt=node("option",r);opt.value=r;reasons.append(opt);}
-   el.append(reasons,button("Report",async()=>{if(confirm("Send this message and selected reason to community moderators?")){await api("report",{messageId:m.id,reason:reasons.value});note("Reported for review.");}}),button("Block",async()=>{if(confirm("Block @"+m.handle+" and stop messages/friendship with them?")){await api("block",{handle:m.handle});note("Member blocked.");await goGlobal();}}));
+   el.append(reasons,button("Report",async()=>{if(confirm("Send this message and selected reason to community moderators?")){await api(mode==="private"?"report":"report-public",{...(mode==="private"?{messageId:m.id}:{feedId:m.feedId}),reason:reasons.value});note("Reported for review.");}}),
+   button("Block",async()=>{if(confirm("Block this sender?")){if(profile&&m.handle)await api("block",{handle:m.handle});else await api("block-public",{feedId:m.feedId});note("Sender blocked.");await switchView("global");}}));
   }return el;
  }
  async function loadMessages(before=null){
-  if(!profile||!active||section!=="conversation"||busy)return;
-  busy=true;try{
-   const isDM=view==="dm";if(isDM&&!peer)return;
-   $("conversationTitle").textContent=isDM?"Private conversation · @"+peer:"Global conversation";
-   $("conversationNote").textContent=isDM?"Only you and the accepted friend can read this conversation. Reporting a message shares that specific message with authorized moderators.":"Global posts are visible to verified community members. Choose what you share.";
-   $("message").placeholder=isDM?"Private message":"Message the community";
-   const response=await api(isDM?"dm":"global",{...(isDM?{handle:peer}:{}),...(before?{before}:{})});
-   const elements=response.messages.map(renderMessage);
-   if(before){$("messages").prepend(...elements);olderLoaded=true;}else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
+  if(!entitled()||!active||view==="members"||(view==="private"&&!peer)||read)return;
+  const generation=epoch,mode=view,target=peer,controller=new AbortController();read=controller;
+  try{
+   const isDM=mode==="private";
+   $("conversationTitle").textContent=isDM?"Private conversation · @"+target:"Global conversation";
+   $("conversationNote").textContent=isDM?"Only you and this accepted friend can access the conversation. Reporting shares the selected message with authorized moderators.":"Global posts are public to participants including guests. Guest posts expire after 24 hours.";
+   $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
+   const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
+   // Never render an older Global or private thread response into a different view.
+   if(generation!==epoch||mode!==view||target!==peer||!active)return;
+   const elements=response.messages.map(m=>renderMessage(m,mode));
+   if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
+   else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
    messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;
    if(!response.messages.length&&!before)$("messages").append(node("p","No messages yet."));
-  }catch(e){$("composer").hidden=true;handleError(e);}finally{busy=false;}
+  }catch(e){if(generation===epoch&&e.name!=="AbortError"){$("composer").hidden=true;handleError(e);}}
+  finally{if(read===controller)read=null;}
+ }
+ async function switchView(mode){
+  if(!entitled()||!active||!Object.hasOwn(tabs,mode))return;
+  if(guest&&mode!=="global"){note("Verify your DIAMOND membership to find friends or private-chat.");return;}
+  clearThread();view=mode;peer=null;setNav(mode);$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
+  if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;await loadMessages();}
+  if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
+  if(mode==="private"){$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;await loadPrivateFriends();}
  }
  async function loadDirectory(after=null){
-  const data=await api("directory",{prefix:$("prefix").value.trim(),after:after||""});
+  const generation=epoch;const data=await api("directory",{prefix:$("prefix").value.trim(),after:after||""});if(view!=="members"||generation!==epoch)return;
   if(!after)$("memberRows").replaceChildren();
   for(const member of data.members){const row=node("div");row.className="row";row.append(node("strong",member.display_name+" · @"+member.handle),button("View profile",()=>openProfile(member.handle)));$("memberRows").append(row);}
   if(!data.members.length&&!after)$("memberRows").append(node("p","No discoverable members found."));
   memberCursor=data.next;$("membersMore").hidden=!memberCursor;
  }
  async function loadFriends(){
-  const data=await api("friends");$("friendRows").replaceChildren();
+  const generation=epoch,data=await api("friends");if(view!=="members"||generation!==epoch)return;
+  $("friendRows").replaceChildren();
   for(const m of data.friends){
    const row=node("div");row.className="row";row.append(node("strong",m.display_name+" · @"+m.handle+" · "+(m.status==="accepted"?"Friend":m.direction+" request")));
    if(m.status==="pending"&&m.direction==="incoming")row.append(button("Accept",async()=>{await api("friend-accept",{handle:m.handle});await loadFriends();}));
    row.append(button(m.status==="accepted"?"Remove":"Decline / cancel",async()=>{await api("friend-remove",{handle:m.handle});await loadFriends();}),button("Profile",()=>openProfile(m.handle)));$("friendRows").append(row);
   }
   if(!data.friends.length)$("friendRows").append(node("p","No friends or pending requests."));
-  const blocked=await api("blocks");$("blockRows").replaceChildren();
+  const blocked=await api("blocks");if(view!=="members"||generation!==epoch)return;$("blockRows").replaceChildren();
   for(const b of blocked.blocks){const row=node("div");row.className="row";row.append(node("strong","@"+b.handle),button("Unblock",async()=>{await api("unblock",{handle:b.handle});await loadFriends();}));$("blockRows").append(row);}
  }
+ async function loadPrivateFriends(){
+  const generation=epoch,data=await api("friends");if(view!=="private"||generation!==epoch)return;
+  $("privateRows").replaceChildren();for(const friend of data.friends.filter(m=>m.status==="accepted")){
+   const b=button(friend.display_name+" · @"+friend.handle,()=>openPrivate(friend.handle));b.setAttribute("aria-pressed",String(peer===friend.handle));$("privateRows").append(b);
+  }
+  if(!$("privateRows").children.length)$("privateRows").append(node("p","No accepted friends yet."));
+ }
+ async function openPrivate(handle){
+  if(!profile||!active)return;
+  if(view!=="private")await switchView("private");
+  clearThread();peer=null;$("conversation").hidden=true;$("privateEmpty").hidden=false;
+  const generation=epoch;const data=await api("profile",{handle});
+  if(view!=="private"||generation!==epoch)return;
+  if(!data.canDM){note("Both members must enable private messages and accept the friendship.");return;}
+  peer=data.profile.handle;$("privatePanel").append($("conversation"));$("conversation").hidden=false;$("privateEmpty").hidden=true;
+  await Promise.all([loadPrivateFriends(),loadMessages()]);
+ }
  async function openProfile(handle){
-  const data=await api("profile",{handle});showSection("profileCard");const m=data.profile,r=data.relationship;
+  if(!profile||!active)return;if(view!=="members")await switchView("members");
+  const generation=epoch,serial=++profileSerial,data=await api("profile",{handle});if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
+  $("profileCard").hidden=false;const m=data.profile,r=data.relationship;
   $("profileBody").replaceChildren(node("strong",m.display_name),node("p","Public ID: @"+m.handle),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));
   const actions=$("profileActions");actions.replaceChildren();
-  if(!r)actions.append(button("Add friend",async()=>{await api("friend-request",{handle});await openProfile(handle);}));
-  if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);}));
-  if(r)actions.append(button(r.status==="accepted"?"Remove friend":"Decline / cancel",async()=>{await api("friend-remove",{handle});await openProfile(handle);}));
-  actions.append(button("Send private message",()=>{if(!data.canDM){note("Both members must enable private messages and accept the friendship.");return;}tell("diamond-community:dm",{handle});}));
-  const capability=await api("call-capabilities");
-  const callHint=node("p",capability.notice||"Member audio/video calls are not available in this preview.");callHint.className="call-readiness";actions.append(callHint);
-  // Native/WebRTC device permissions and reviewed relay setup are not enabled in this draft.
+  if(!r)actions.append(button("Add friend",async()=>{await api("friend-request",{handle});await openProfile(handle);await loadFriends();}));
+  if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);await loadFriends();}));
+  if(r)actions.append(button(r.status==="accepted"?"Remove friend":"Decline / cancel",async()=>{await api("friend-remove",{handle});await openProfile(handle);await loadFriends();}));
+  const dm=button("Message",()=>openPrivate(handle));dm.disabled=!data.canDM;actions.append(dm);
+  const capability=await api("call-capabilities");if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
+  const callHint=node("p",capability.notice||"Member audio/video calls are unavailable in this preview.");callHint.className="call-readiness";actions.append(callHint);
   for(const label of ["Audio call · not available","Video call · not available"]){const control=node("button",label);control.type="button";control.disabled=true;actions.append(control);}
-  actions.append(button("Block",async()=>{if(confirm("Block @"+handle+"?")){await api("block",{handle});await goGlobal();}}));
+  actions.append(button("Block",async()=>{if(confirm("Block @"+handle+"?")){await api("block",{handle});await switchView("global");}}));
+  $("profileCard").scrollIntoView({block:"nearest"});
  }
- $("signin").addEventListener("click",()=>{note("Opening DIAMOND sign-in…");tell("diamond-community:signin");});
- $("refresh").addEventListener("click",()=>{if(!profile)initialize();else if(section==="conversation")loadMessages();else if(section==="friends")loadFriends().catch(handleError);else if(section==="directory")loadDirectory().catch(handleError);});
- $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:$("discoverable").checked,dmAllowed:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;$("profileForm").hidden=true;$("workspace").hidden=false;note("Community profile saved.");if(view==="dm"&&!peer){showSection("friends");await loadFriends();}else{showSection("conversation");await loadMessages();}}catch(err){handleError(err);}});
- $("showGlobal").addEventListener("click",()=>goGlobal().catch(handleError));
- $("showMembers").addEventListener("click",()=>{showSection("directory");loadDirectory().catch(handleError);});
- $("showFriends").addEventListener("click",()=>{showSection("friends");loadFriends().catch(handleError);});
+ $("joinGuest").addEventListener("click",async()=>{if(!$("guestConsent").checked){note("Confirm public guest posting consent.");return;}try{await api("guest-session",{consent:true});await initialize();}catch(e){handleError(e);}});
+ for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",()=>{note("Opening DIAMOND sign-in…");tell("diamond-community:signin");});
+ $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});showAccess();}catch(e){handleError(e);}});
+ $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
+ $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:$("discoverable").checked,dmAllowed:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
+ $("cancelProfile").addEventListener("click",()=>{showWorkspace();switchView("global").catch(handleError);});
  $("showSettings").addEventListener("click",editProfile);
+ for(const [mode,id] of Object.entries(tabs))$(id).addEventListener("click",()=>switchView(mode).catch(handleError));
+ $("memberNavigation").addEventListener("keydown",e=>{
+  if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+  const modes=Object.keys(tabs).filter(m=>!$(tabs[m]).disabled),i=modes.indexOf(view);
+  const next=e.key==="Home"?0:e.key==="End"?modes.length-1:(i+(e.key==="ArrowRight"?1:modes.length-1))%modes.length;
+  e.preventDefault();$(tabs[modes[next]]).focus();switchView(modes[next]).catch(handleError);
+ });
  $("directorySearch").addEventListener("submit",e=>{e.preventDefault();loadDirectory().catch(handleError);});
  $("membersMore").addEventListener("click",()=>{if(memberCursor)loadDirectory(memberCursor).catch(handleError);});
  $("older").addEventListener("click",()=>{if(messageCursor)loadMessages(messageCursor);});
- $("composer").addEventListener("submit",async e=>{e.preventDefault();if(!active||busy)return;const text=$("message").value.trim();if(!text)return;try{await api(view==="dm"?"send-dm":"send-global",{text,...(view==="dm"?{handle:peer}:{})});$("message").value="";await loadMessages();}catch(err){handleError(err);}});
+ $("composer").addEventListener("submit",async e=>{
+  e.preventDefault();if(!active||sending||!entitled()||view==="members"||(view==="private"&&!peer))return;
+  const text=$("message").value.trim(),mode=view,target=peer,generation=epoch;if(!text)return;
+  sending=true;try{
+   await api(mode==="private"?"send-dm":"send-global",{text,...(mode==="private"?{handle:target}:{}),...(guest?{consent:true}:{})});
+   if(generation===epoch&&mode===view&&target===peer){$("message").value="";await loadMessages();}
+  }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;}
+ });
  window.addEventListener("message",event=>{
   if(event.origin!==location.origin||event.source!==parent||!embedded||typeof event.data?.type!=="string")return;
   if(event.data.type==="diamond-community:active"){
-   const next=event.data.active===true;
-   if(!next){active=false;hideAll();note("Member tab paused.");return;}
+   const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
    if(!active){active=true;initialize();}
-  }else if(event.data.type==="diamond-community:peer"&&view==="dm"&&/^[a-z0-9._-]{3,32}$/i.test(event.data.handle||"")){
-   peer=event.data.handle.toLowerCase();if(active&&profile){clearMessages();showSection("conversation");loadMessages();}
-  }else if(event.data.type==="diamond-community:auth"&&active)initialize();
-  else if(event.data.type==="diamond-community:signedout"){hideAll();$("access").hidden=false;note("Signed out.");}
+  }else if(event.data.type==="diamond-community:global"&&active&&entitled())switchView("global").catch(handleError);
+  else if(event.data.type==="diamond-community:auth"&&active)initialize();
+  else if(event.data.type==="diamond-community:signedout")showAccess();
   else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
  });
- document.addEventListener("visibilitychange",()=>{if(document.hidden)clearMessages();else if(active&&profile&&section==="conversation")loadMessages();});
- // Moderate polling only on the selected, visible regular tab. No service-worker queue.
- setInterval(()=>{if(active&&profile&&!document.hidden&&section==="conversation"&&!olderLoaded)loadMessages();},30000);
- if(embedded)tell("diamond-community:ready");else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;}
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)clearThread();else if(active&&entitled()&&view!=="members")loadMessages();});
+ setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded)loadMessages();},30000);
+ if(embedded)tell("diamond-community:ready");else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;$("joinGuest").hidden=true;}
 })();

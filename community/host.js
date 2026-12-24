@@ -1,7 +1,6 @@
 (()=>{"use strict";
- const peerByTab=new Map(),pendingKey="diamondsite.community.signin-pending";
+ const pendingKey="diamondsite.community.signin-pending";
  const normal=()=>!document.body.classList.contains("browser-private-mode");
- const validHandle=handle=>typeof handle==="string"&&/^[a-zA-Z0-9._-]{3,32}$/.test(handle);
  function communityTab(tab){try{const u=new URL(tab.url);return u.origin===location.origin&&u.pathname==="/community.html";}catch{return false;}}
  function tell(tab,type,extra={}){
   const frame=browserFrames.get(tab.id);if(!frame?.contentWindow||!communityTab(tab))return;
@@ -10,20 +9,19 @@
  }
  function notify(message){if(typeof browserNotice==="function")browserNotice(message);}
  function sync(){
-  for(const id of peerByTab.keys())if(!browserTabs.some(t=>t.id===id))peerByTab.delete(id);
   for(const tab of browserTabs.filter(communityTab)){
    const allowed=normal()&&tab.id===activeBrowserTab;
-   if(allowed&&peerByTab.has(tab.id))tell(tab,"diamond-community:peer",{handle:peerByTab.get(tab.id)});
    tell(tab,"diamond-community:active",{active:allowed});
   }
  }
- function open(handle=null){
-  if(!normal()){notify("Member Chat is unavailable in InPrivate mode.");return;}
-  const tab=createBrowserTab();
-  if(handle&&validHandle(handle))peerByTab.set(tab.id,handle.toLowerCase());
-  // Private conversation target is in memory only, not URL/history/title/localStorage.
-  const url=location.origin+"/community.html"+(handle?"?view=dm":"");
-  openInDiamondBrowser(url,handle?"DiamondSite Private Chat":"DiamondSite Chat");
+ function open(){
+  if(!normal()){notify("DiamondSite Chat is unavailable in InPrivate mode.");return;}
+  const existing=browserTabs.find(communityTab);
+  if(existing){switchBrowserTab(existing.id);setTimeout(()=>{sync();tell(existing,"diamond-community:global");},0);return;}
+  createBrowserTab();
+  // One community browser tab. Private thread selection never enters URL, tab
+  // history, title, or parent messages; the child panel owns the in-memory view.
+  openInDiamondBrowser(location.origin+"/community.html","DiamondSite Chat");
   setTimeout(sync,0);
  }
  async function api(action,args={}){
@@ -50,7 +48,6 @@
   try{const u=new URL(frame.getAttribute("src"),location.origin);if(u.origin!==location.origin||u.pathname!=="/community.html")return;}catch{return;}
   if(event.data.type==="diamond-community:ready")sync();
   if(event.data.type==="diamond-community:signin")connect();
-  if(event.data.type==="diamond-community:dm"&&validHandle(event.data.handle))open(event.data.handle);
  });
  window.addEventListener("diamond:authenticated",()=>{
   let pending=false;try{pending=sessionStorage.getItem(pendingKey)==="1";sessionStorage.removeItem(pendingKey);}catch{}
