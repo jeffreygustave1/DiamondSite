@@ -50,3 +50,16 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/cinema-feeds-browser.mjs
+
+
+      - name: Test Daily Discover on mobile
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/daily-discover-browser.mjs
+
+      - name: Test browser preferences and privacy tools
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/browser-tools.mjs

@@ -16,7 +16,7 @@ try{
  await page.locator('.daily-filter').nth(1).click();assert.equal(await page.locator('.daily-filter').nth(1).getAttribute('aria-pressed'),'true');
  assert.ok(await page.locator('#newsFeed .news-item:not(.daily-hidden-story)').count()>0);
  await page.locator('.daily-filter').first().click();assert.equal(await page.locator('#newsFeed .daily-hidden-story').count(),0);
- for(let i=0;i<8&&!await cards.locator('xpath=self::a[contains(@href,"developer.mozilla.org")]').count();i++){await page.locator('#dailyDiscover .daily-next').click()}
+ for(let i=0;i<8&&!await page.locator('#dailyDiscover a[href*="developer.mozilla.org"]').count();i++){await page.locator('#dailyDiscover .daily-next').click()}
  const mdn=page.locator('#dailyDiscover a[href*="developer.mozilla.org"]');assert.equal(await mdn.count(),1);
  await mdn.click();
  await page.waitForFunction(()=>document.querySelector('#browserAddress')?.value.includes('developer.mozilla.org'));
