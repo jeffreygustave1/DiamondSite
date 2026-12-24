@@ -297,6 +297,8 @@ try {
   assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'), 'https://example.com/');
   assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://example.com/');
   await checkDockedAssistant('desktop website',true);
+  assert.notEqual(await page.locator('#browserFrameNote').getAttribute('data-embed-status'),'verified-restriction');
+  await page.frameLocator('.browser-frame:not([hidden])').locator('h1').filter({hasText:'Example Domain'}).waitFor({state:'visible',timeout:15000});
   report.checks.push({ name: 'browser address bar opens explicit websites in-site with the toolbar', status: 'passed' });
 
   // Publishers can prohibit embedding full pages. The shell remains navigable
@@ -308,7 +310,24 @@ try {
   assert(await page.locator('#browserOpenOriginal').isVisible());
   assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://chatgpt.com/');
   assert.equal(await page.locator('#browserOpenOriginal').getAttribute('target'), '_blank');
-  await page.locator('#browserBack').click();
+  assert.match(await page.locator('#browserFrameNote').textContent(),/chatgpt\.com explicitly prevents/);
+  await page.locator('#browserAddress').fill('https://www.iana.org/');
+  await page.locator('#browserAddress').press('Enter');
+  assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),'https://www.iana.org/');
+  assert.notEqual(await page.locator('#browserFrameNote').getAttribute('data-embed-status'),'verified-restriction');
+  await page.locator('#browserAddress').fill('https://www.youtube.com/');
+  await page.locator('#browserAddress').press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#browserFrameNote').dataset.embedStatus==='verified-restriction');
+  assert.match(await page.locator('#browserFrameNote').textContent(),/www\.youtube\.com explicitly prevents/);
+  await page.route('https://unavailable.example/**',route=>route.abort('failed'));
+  await page.locator('#browserAddress').fill('https://unavailable.example/');
+  await page.locator('#browserAddress').press('Enter');
+  assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),'https://unavailable.example/');
+  assert.notEqual(await page.locator('#browserFrameNote').getAttribute('data-embed-status'),'verified-restriction');
+  assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'),'https://unavailable.example/');
+  assert(!/explicitly prevents/.test(await page.locator('#browserFrameNote').textContent()));
+  await page.unroute('https://unavailable.example/**');
+  for(let i=0;i<4;i++)await page.locator('#browserBack').click();
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   assert(await page.locator('.browser-frame:not([hidden])').isVisible());
   report.checks.push({ name: 'restricted website fallback preserves toolbar and tab history', status: 'passed' });
