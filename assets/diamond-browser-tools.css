@@ -1,0 +1,63 @@
+/* Browser tools are a proper modal, not a stack of transient status notices. */
+dialog.diamond-browser-tools{box-sizing:border-box;width:min(620px,calc(100vw - 24px));max-height:min(86dvh,780px);margin:auto;padding:0;border:1px solid #a99073;border-radius:18px;color:#d6c6b4;background:#241c18;box-shadow:0 18px 66px #0009;overflow:auto}
+dialog.diamond-browser-tools::backdrop{background:#100c09a8;backdrop-filter:blur(5px)}
+.diamond-browser-tools .browser-tools-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#2a211c;border-bottom:1px solid #947b60;padding:14px 18px}
+.diamond-browser-tools h2{font-size:22px;margin:0;color:#e1cbb0}
+.diamond-browser-tools .browser-tools-content{display:flex;flex-direction:column;gap:9px;padding:14px 18px}
+.diamond-browser-tools .browser-tools-help{line-height:1.55;margin:3px 0;color:inherit}
+.diamond-browser-tools .browser-tools-notice{color:#e0c99e;min-height:20px;padding:0 18px 12px;margin:0}
+.diamond-browser-tools .browser-tools-row{border:1px solid #8b7058;border-radius:11px;padding:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.diamond-browser-tools .browser-tools-row-copy{min-width:0;overflow-wrap:anywhere;flex:1}
+.diamond-browser-tools .browser-tools-row-copy small{display:block;line-height:1.4;opacity:.9;margin-top:4px}
+.diamond-browser-tools .browser-tools-actions{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+.diamond-browser-tools button,.diamond-browser-tools .browser-tools-link{display:inline-flex;align-items:center;justify-content:center;min-height:34px;border:1px solid #a68b6a;border-radius:9px;background:#ffffff0b;color:inherit;padding:8px 11px;text-decoration:none;text-align:center;cursor:pointer;font:inherit}
+.diamond-browser-tools button[aria-pressed="true"]{outline:2px solid var(--diamond-accent,#cba77f)}
+.diamond-browser-tools button:disabled{opacity:.5;cursor:not-allowed}
+.diamond-browser-tools button:focus-visible,.diamond-browser-tools a:focus-visible,.diamond-browser-tools input:focus-visible,.diamond-browser-tools select:focus-visible{outline:2px solid var(--diamond-accent,#cba77f);outline-offset:2px}
+.diamond-browser-tools input:not([type=checkbox]):not([type=range]),.diamond-browser-tools select{width:100%;border:1px solid #a68b6a;border-radius:9px;background:#1a1513;color:inherit;padding:10px;font-size:16px}
+.diamond-browser-tools input[type=range]{width:100%;accent-color:var(--diamond-accent,#cba77f)}
+.diamond-browser-tools input[type=checkbox]{accent-color:var(--diamond-accent,#cba77f)}
+.diamond-browser-tools .browser-tools-checkbox{display:flex;gap:8px;align-items:center;min-height:32px}
+.diamond-browser-tools .browser-tools-danger{border-color:#d09182!important}
+@media(max-width:600px){dialog.diamond-browser-tools{width:calc(100vw - 14px);max-height:90dvh}.diamond-browser-tools .browser-tools-content{padding:12px}.diamond-browser-tools .browser-tools-row{align-items:flex-start;flex-direction:column}.diamond-browser-tools .browser-tools-actions{justify-content:flex-start}}
+:root{--diamond-accent:#bca184;--crystal-ink:#d7c9b9;--crystal-muted:#bcae9d;--crystal-link:#d4b58c;--crystal-liquid-top:#d9cdbb;--crystal-liquid-refraction:#d4c2aa;--crystal-liquid-face:#cab79e;--crystal-liquid-bottom:#b2a08c;--crystal-link-top:#dac5a7;--crystal-link-bottom:#c1a47c;--crystal-outline:rgba(237,210,178,.13);--crystal-edge:rgba(225,198,170,.11);--crystal-halo:rgba(210,181,148,.07)}
+html[data-brightness="soft"]{--crystal-ink:#e2d6c8;--crystal-muted:#cdbba9;--crystal-liquid-top:#e9dfcf;--crystal-liquid-refraction:#e5d2bb;--crystal-liquid-face:#d7c2a6;--crystal-liquid-bottom:#c4a788;--crystal-link-top:#ebd5b9;--crystal-link-bottom:#d2af81}
+html[data-brightness="bright"]{--crystal-ink:#f5e7d9;--crystal-muted:#e0cdb8;--crystal-liquid-top:#f3e7d7;--crystal-liquid-refraction:#f1ddc0;--crystal-liquid-face:#e0c6a5;--crystal-liquid-bottom:#c8aa89;--crystal-link-top:#f0d8b5;--crystal-link-bottom:#e2b989}
+html[data-accent="ice"]{--diamond-accent:#9ebbc9}html[data-accent="rose"]{--diamond-accent:#bc91a0}html[data-accent="silver"]{--diamond-accent:#b4b7bd}
+html[data-theme="dark"] body :is(.intro p,.eyebrow,.result .snippet,.status,.feed-updated,.discovery-panel-title,.discover-note,.browser-footer,.ai-context,.ai-note,.ai-status,.browser-toolbar,.browser-tabs,.tab,.browser-menu,.profile-popover,.diamond-network-footer){color:var(--crystal-muted)!important}
+html[data-theme="dark"] body :is(.intro h1,.home-discovery h2,.home-discovery h3,.result a,.news-title,.ai-brand,#diamondSiteFooter h2){color:var(--crystal-ink)!important}
+html[data-theme="dark"] body :is(#browserAddress,#query,#aiPrompt,.browser-tab,.tab,button){color:var(--crystal-ink)}
+html[data-theme="dark"] body :is(#browserAddress,#query,#aiPrompt)::placeholder{color:#baa895!important;opacity:1}
+html body :is(.browser-address,.tab,.browser-tab,.search-shell,.discovery-panel,.news-item,.member-avatar,.diamond-browser-tools) {border-color:var(--diamond-accent)!important}
+html[data-layout="compact"] body :is(.result,.news-item){padding-block:8px!important}
+html[data-layout="compact"] body .browser-tab{padding-block:4px!important}
+html[data-layout="comfortable"] body .result{padding-block:24px!important}
+html[data-font="large"] body :is(.snippet,.discover-note,.news-copy p,.intro p,.ai-msg,.browser-tools-content p){font-size:17px!important;line-height:1.55!important}
+html[data-font="compact"] body :is(.snippet,.discover-note,.news-copy p,.intro p,.ai-msg,.browser-tools-content p){font-size:13px!important}
+body.diamond-fewer-motion *,body.diamond-fewer-motion *::before,body.diamond-fewer-motion *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
+html[data-hide-news="true"] #homeDiscovery .discovery-grid>.discovery-panel:has(#newsFeed){display:none!important}
+html[data-hide-news="true"] #homeDiscovery .discovery-grid{grid-template-columns:1fr!important}
+html[data-hide-topics="true"] #homeDiscovery .discovery-panel:has(>.topic-chips){display:none!important}
+html[data-hide-cinema="true"] #homeDiscovery :is(#modernMovieDiscovery,#movieSpotlight,#aiMovieSpotlight){display:none!important}
+html[data-hide-drama="true"] #homeDiscovery :is(#realisticAIspotlight,#dramaSpotlight){display:none!important}
+#diamondFavoritesBar{display:flex;align-items:center;gap:6px;padding:5px 9px;overflow:auto;font-size:12px;flex:0 0 auto}
+#diamondFavoritesBar[hidden]{display:none!important}
+#diamondFavoritesBar button{white-space:nowrap;flex:0 0 auto;color:inherit;background:transparent;border:1px solid var(--diamond-accent);border-radius:8px;padding:5px 9px}
+body.browser-mode.browser-chrome-hidden #diamondFavoritesBar{display:none!important}
+/* Actual white appearance, not merely a text palette. Preserve videos/images. */
+html[data-theme="light"]{color-scheme:light!important;--ink:#483c30;--muted:#685848;--glass:rgba(255,255,255,.84);--line:#c9baa8;--crystal-ink:#443425;--crystal-muted:#685344;--crystal-link:#795025;--crystal-liquid-top:#493222;--crystal-liquid-refraction:#785438;--crystal-liquid-face:#593c28;--crystal-liquid-bottom:#3e2d21;--crystal-link-top:#765027;--crystal-link-bottom:#573719;--crystal-outline:rgba(255,255,255,.28);--crystal-edge:rgba(255,255,255,.6);--crystal-depth:rgba(85,50,26,.1)}
+html[data-theme="light"]:has(body.browser-newtab-mode){background:#f9f7f4!important;color-scheme:light!important}
+html[data-theme="light"] body{background:linear-gradient(160deg,#fffefa,#f1ece6)!important;color:#483c30!important}
+html[data-theme="light"] body::before,html[data-theme="light"] body::after{background:none!important}
+html[data-theme="light"] body :is(#browserShell,.browser-tabs,.browser-toolbar,.browser-footer,.global-popover,.browser-menu,#profilePopover,#aiPanel,.ai-head,.ai-compose,.ai-settings,.ai-msg,.ai-context,.browser-tool,.diamond-browser-tools,.browser-tools-head,.browser-tools-row){background:#f8f4ef!important;color:#483c30!important;border-color:#cbbba9!important;box-shadow:none!important}
+html[data-theme="light"] body :is(.search-shell,.discovery-panel,.news-item,.result,.news-copy,.image-card,.shopping-card,.map-card,.diamond-network-footer,.cinema-catalog){background:rgba(255,255,255,.82)!important;color:#483c30!important;border-color:#d3c4b3!important;box-shadow:0 2px 10px #9c80600a!important}
+html[data-theme="light"] body :is(.intro p,.eyebrow,.result .snippet,.status,.feed-updated,.discovery-panel-title,.discover-note,.browser-footer,.ai-context,.ai-note,.ai-status,.browser-toolbar,.browser-tabs,.tab,.browser-menu,.profile-popover,.diamond-network-footer,.browser-tools-help){color:#685344!important}
+html[data-theme="light"] body :is(.intro h1,.home-discovery h2,.home-discovery h3,.news-title,.ai-brand,#diamondSiteFooter h2,.browser-tools-head h2){color:#443425!important}
+html[data-theme="light"] body :is(.result a,.spotlight-links a,.diamond-network-footer a,.browser-tools-link){color:#795025!important}
+html[data-theme="light"] body :is(button,.tab,.browser-tab,.member-avatar,.topic-chip,.news-category,.source,.diamond-id-button){color:#51402e!important;background:rgba(255,255,255,.70)!important;border-color:#c8b49e!important;text-shadow:none!important}
+html[data-theme="light"] body :is(input,textarea,select,option,#browserAddress,#query,#aiPrompt){color:#443425!important;background:#fffdf9!important;border-color:#c9baa8!important}
+html[data-theme="light"] body :is(input,textarea)::placeholder{color:#806d5a!important}
+html[data-theme="light"] body .cinema-viewer{background:#f1ece6!important;color:#4d3a29!important}
+html[data-theme="light"] body .browser-tools-notice{color:#795025!important}
+html[data-theme="light"] body .diamond-browser-tools::backdrop{background:#c8bba780}
+html[data-theme="light"] body .browser-tools-row-copy small{color:#685344!important}
