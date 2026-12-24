@@ -1,5 +1,19 @@
 const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
+const MAX_WEB_PAGE = 9;
+const LOCAL_WEB_LIMIT=24;
+// The owner-reported D1 daily read quota is exhausted until the UTC reset. This
+// one-time bypass expires automatically; later quota errors trip the circuit.
+const KNOWN_D1_RESET=Date.UTC(2026,11,25,0,0,0);
+let webIndexBlockedUntil=KNOWN_D1_RESET;
+function nextUtcReset(now=Date.now()){const d=new Date(now);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+1)}
+function isD1QuotaError(error){return /daily row read limit|daily.*(?:read|rows).*limit|D1.*(?:quota|exceeded).*read/i.test(String(error?.message||error||''))}
+function searchSignal(ms,signal){return signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms)}
+async function boundedSearchText(response,limit=1572864){
+ if(Number(response.headers.get('content-length')||0)>limit)throw Error('Provider response too large');
+ if(!response.body)throw Error('Empty provider response');
+ const reader=response.body.getReader(),decoder=new TextDecoder();let bytes=0,raw='';try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>limit)throw Error('Provider response too large');raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode()}finally{await reader.cancel().catch(()=>{})}return raw
+}
 
 
 
@@ -125,8 +139,13 @@ function isDirectWebResult(item){
   if(!webURLKey(item))return false;
   try{
     const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,"");
-    return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
+    return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l|ck\/a)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
   }catch{return false}
+}
+function matchesSiteOperator(item,query){
+ const scopes=[...String(query||"").matchAll(/(?:^|\s)(-?)site:([A-Za-z0-9.-]+)(\/[^\s]*)?/gi)].map(m=>({negative:m[1]==='-',host:m[2].toLowerCase().replace(/^www\./,''),path:m[3]||''}));
+ if(!scopes.length)return true;
+ try{const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,''),matches=x=>(host===x.host||host.endsWith('.'+x.host))&&(!x.path||u.pathname===x.path||u.pathname.startsWith(x.path.endsWith('/')?x.path:x.path+'/'));return !scopes.some(x=>x.negative&&matches(x))&&(!scopes.some(x=>!x.negative)||scopes.some(x=>!x.negative&&matches(x)))}catch{return false}
 }
 function localWebMatch(item,query,m=webMatch(item,query)){
   if(item.source!=="DiamondSite Index")return true;
@@ -144,7 +163,7 @@ function rankWebResults(items,query){
   // Score each candidate once (not once per sort comparison); Workers' free CPU
   // budget should be spent on actual search work, not repeated text tokenization.
   for(const item of items){
-    if(!isDirectWebResult(item))continue;
+    if(!isDirectWebResult(item)||!matchesSiteOperator(item,query))continue;
     const match=webMatch(item,query),wiki=isWikipedia(item),mirror=isWikipediaMirror(item);
     if(!localWebMatch(item,query,match)||(excludedWiki&&(wiki||mirror)))continue;
     const key=webURLKey(item),prior=seen.get(key),score=webResultRank(item,query,match);
@@ -158,7 +177,7 @@ function rankWebResults(items,query){
   // If enough topical results exist, omit clearly unrelated provider matches.
   // Keep weakly lexical matches when the coverage is sparse; synonyms can be real.
   const topical=direct.filter(entry=>entry.match.coverage>=0.5);
-  const candidates=topical.length>=3?direct.filter(entry=>entry.match.matched>0||!entry.match.terms.length):direct;
+  const candidates=topical.length>=3?direct.filter(entry=>!entry.match.terms.length||(!entry.match.meaningfulTotal||entry.match.meaningfulMatched>0)&&(entry.match.coverage>=0.34||entry.match.titleHits+entry.match.hostHits>0)):direct;
   const ordered=orderWebPublishers(candidates.map(entry=>entry.item)),wikiLimit=ordered.length>=5?2:ordered.length?1:2;
   const selectedWiki=genuineWiki.slice(0,wikiLimit),at=Math.min(6,ordered.length);
   return ordered.slice(0,at).concat(selectedWiki,ordered.slice(at)).slice(0,MAX_RESULTS);
@@ -286,28 +305,19 @@ function safeHttpUrl(value) {
 }
 
 function parseDuckDuckGo(html, source) {
-  const results = [];
-  const blocks = html.match(/<div class="result[^"]*"[^>]*>[\s\S]*?(?=<div class="result[^"]*"|$)/gi) || [];
-  for (const block of blocks) {
-    const link = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-    if (!link) continue;
-    let href = link[1];
-    try {
-      const parsed = new URL(href, "https://duckduckgo.com");
-      const redirect = parsed.searchParams.get("uddg");
-      if (redirect) href = decodeURIComponent(redirect);
-    } catch {}
-    const url = safeHttpUrl(href);
-    if (!url) continue;
-    const snippetMatch = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i) || block.match(/class="result__snippet"[^>]*>([\s\S]*?)<div/i);
-    results.push({
-      title: cleanText(link[2]),
-      url,
-      displayUrl: new URL(url).hostname,
-      snippet: cleanText(snippetMatch?.[1] || ""),
-      source
-    });
-    if (results.length >= MAX_RESULTS) break;
+  if(!html||/anomaly-modal|challenge-form|bots use DuckDuckGo too/i.test(html))return [];
+  const results=[],seen=new Set();
+  // Only top-level result-card class, not nested result__body/result__snippet.
+  const blocks = html.match(/<div\b[^>]*class\s*=\s*["']result(?:\s[^"']*)?["'][^>]*>[\s\S]*?(?=<div\b[^>]*class\s*=\s*["']result(?:\s[^"']*)?["']|$)/gi)||[];
+  for(const block of blocks){
+    const links=[...block.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
+    const match=links.find(x=>/\bclass=["'][^"']*\bresult__a\b[^"']*["']/i.test(x[1]));
+    if(!match)continue;
+    let href=match[1].match(/\bhref=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,"&")||"";
+    try{const u=new URL(href,"https://duckduckgo.com");href=u.searchParams.get("uddg")||u.href}catch{}
+    const url=safeHttpUrl(href),title=cleanText(match[2]);if(!url||!title||seen.has(url))continue;
+    const snippetMatch=block.match(/class=["'][^"']*\bresult__snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div)/i);
+    seen.add(url);results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source});if(results.length>=MAX_RESULTS)break;
   }
   return results;
 }
@@ -501,7 +511,7 @@ function parseDuckDuckGoLite(html, source) {
   return results;
 }
 
-async function fetchDuckDuckGo(query, kind, page=0) {
+async function fetchDuckDuckGo(query, kind, page=0, signal=null) {
   const source = kind === "news" ? "DuckDuckGo News" : "DuckDuckGo";
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
@@ -514,11 +524,11 @@ async function fetchDuckDuckGo(query, kind, page=0) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(6500)
+      signal: searchSignal(6500,signal)
     });
-    if (response.ok) htmlResults = parseDuckDuckGo(await response.text(), source);
+    if (response.ok) htmlResults = parseDuckDuckGo(await boundedSearchText(response), source);
   } catch {}
-  if (htmlResults.length || kind === "news") return htmlResults;
+  if (htmlResults.length || kind === "news" || signal?.aborted) return htmlResults;
   const liteUrl = new URL("https://lite.duckduckgo.com/lite/");
   liteUrl.searchParams.set("q", query);
   if (page > 0) liteUrl.searchParams.set("s", String(page * 30));
@@ -528,10 +538,10 @@ async function fetchDuckDuckGo(query, kind, page=0) {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": "en-US,en;q=0.9"
     },
-    signal: AbortSignal.timeout(6500)
+    signal: searchSignal(6500,signal)
   });
   if (!liteResponse.ok) throw new Error("DuckDuckGo HTML and Lite search returned " + liteResponse.status);
-  return parseDuckDuckGoLite(await liteResponse.text(), source);
+  return parseDuckDuckGoLite(await boundedSearchText(liteResponse), source);
 }
 
 
@@ -541,7 +551,7 @@ function xmlValue(block, tag) {
   return cleanText(match[1].replace(/^<!\\[CDATA\\[|\\]\\]>$/g, ""));
 }
 
-async function fetchBing(query, kind, page=0) {
+async function fetchBing(query, kind, page=0, signal=null) {
   const endpoint = kind === "news" ? "https://www.bing.com/news/search"
     : kind === "videos" ? "https://www.bing.com/videos/search"
     : "https://www.bing.com/search";
@@ -551,10 +561,10 @@ async function fetchBing(query, kind, page=0) {
   if (page > 0) url.searchParams.set("first", String(page * 10 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Bing search returned " + response.status);
-  const xml = await response.text();
+  const xml = await boundedSearchText(response);
   const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
   const parsed = items.slice(0, MAX_RESULTS).map(item => {
     let rawUrl = xmlValue(item, "link");
@@ -586,7 +596,7 @@ async function fetchBing(query, kind, page=0) {
 }
 
 
-async function fetchMojeekSearch(query, page=0) {
+async function fetchMojeekSearch(query, page=0, signal=null) {
   const url = new URL("https://www.mojeek.com/search");
   url.searchParams.set("q", query);
   url.searchParams.set("s", String(page * 10));
@@ -595,40 +605,39 @@ async function fetchMojeekSearch(query, page=0) {
       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
       "Accept": "text/html,application/xhtml+xml"
     },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Mojeek Search returned " + response.status);
-  const html = await response.text();
-  const blocks = [...html.matchAll(/<a\b[^>]*class=["'][^"']*\bob\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>([\s\S]*?)(?=<a\b[^>]*class=["'][^"']*\bob\b|$)/gi)];
-  const results = [];
-  const seen = new Set();
-  for (const match of blocks) {
-    const url = safeHttpUrl(match[1]);
-    const title = cleanText(match[2]);
-    if (!url || !title || seen.has(url) || /mojeek\.com/i.test(url)) continue;
-    seen.add(url);
-    const snippetMatch = match[3].match(/<p\b[^>]*class=["'][^"']*\bs\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
-    results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source:"Mojeek"});
-    if (results.length >= MAX_RESULTS) break;
+  const html = await boundedSearchText(response);
+  const blocks=[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].filter(m=>/\bclass=["'][^"']*\bob\b[^"']*["']/i.test(m[1]));
+  const results=[],seen=new Set();
+  for(let i=0;i<blocks.length;i++){
+    const match=blocks[i],href=match[1].match(/\bhref=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,"&")||"";
+    const url=safeHttpUrl(href),title=cleanText(match[2]);
+    if(!url||!title||seen.has(url)||/(?:^|\.)mojeek\.com$/.test(new URL(url).hostname))continue;
+    const block=html.slice(match.index+match[0].length,blocks[i+1]?.index||html.length);
+    const snippetMatch=block.match(/<p\b[^>]*class=["'][^"']*\bs\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+    seen.add(url);results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source:"Mojeek"});
+    if(results.length>=MAX_RESULTS)break;
   }
   return results;
 }
 
-async function fetchBraveSearch(query, kind, apiKey, page=0) {
-  if (!apiKey) return [];
+async function fetchBraveSearch(query, kind, apiKey, page=0, signal=null) {
+  if (!apiKey || page>9) return [];
   const endpoint = kind === "news" ? "https://api.search.brave.com/res/v1/news/search" : "https://api.search.brave.com/res/v1/web/search";
   const url = new URL(endpoint);
   url.searchParams.set("q", query);
   url.searchParams.set("count", String(Math.min(20, MAX_RESULTS)));
-  if (page > 0) url.searchParams.set("offset", String(page * 20));
+  if (page > 0) url.searchParams.set("offset", String(page));
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "X-Subscription-Token": apiKey },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Brave Search returned " + response.status);
-  const data = await response.json();
+  const data = JSON.parse(await boundedSearchText(response,786432));
   const items = kind === "news" ? (data.results || []) : (data.web?.results || []);
-  return items.slice(0, MAX_RESULTS).map(item => {
+  const results = items.slice(0, MAX_RESULTS).map(item => {
     const resultUrl = safeHttpUrl(item.url);
     if (!resultUrl) return null;
     return {
@@ -636,9 +645,12 @@ async function fetchBraveSearch(query, kind, apiKey, page=0) {
       url: resultUrl,
       displayUrl: new URL(resultUrl).hostname,
       snippet: cleanText(item.description || item.extra_snippets?.join(" ") || ""),
-      source: kind === "news" ? "Brave News" : "Brave Search"
+      source: kind === "news" ? "Brave News" : "Brave Search",
+      publishedAt: normalizePublishedAt(item.page_age||item.age)
     };
   }).filter(Boolean);
+  results.moreAvailable=typeof data.query?.more_results_available==='boolean'?data.query.more_results_available:null;
+  return results;
 }
 
 async function fetchBraveVideos(query,apiKey) {
@@ -828,7 +840,7 @@ async function fetchLocalIndex(env, query, page=0) {
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
   // Narrow the local FTS scan: never pad a phone search with unrelated pages that only match a version number.
-  const localLimit=24;
+  const localLimit=LOCAL_WEB_LIMIT;
   try {
     const found = await env.DB.prepare(
       "SELECT p.title, p.url, p.hostname, p.fetched_at, " +
@@ -845,8 +857,10 @@ async function fetchLocalIndex(env, query, page=0) {
       snippet: cleanText(item.excerpt || ""),
       source: "DiamondSite Index"
     })).filter(item => item.url);
-  } catch {
-    return [];
+  } catch(error) {
+    if(isD1QuotaError(error))webIndexBlockedUntil=nextUtcReset();
+    // Preserve explicit degraded state for the Web adapter without logging the query.
+    const unavailable=[];unavailable.indexError=isD1QuotaError(error)?'quota-paused':'unavailable';return unavailable;
   }
 }
 
@@ -1152,52 +1166,66 @@ async function productSourceShopping(query, apiKey) {
 }
 
 
-// Do not let one slow index hold useful Web results hostage. All providers start
-// immediately; a short grace budget preserves good coverage. If too few results
-// are available, wait for the remaining providers instead of returning a weak set.
-async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=4200) {
-  const outcomes=tasks.map(()=>({status:"fulfilled",value:[]}));
+// Preserve useful quick navigation, but do not quit with only 6–8 results
+// while other direct-web providers are still working.
+async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=4200, options={}) {
+  const outcomes=tasks.map(()=>({status:"pending",value:[]}));
+  const qualities=tasks.map(()=>[]);
   let remaining=tasks.length,softExpired=false,done=false,softTimer,hardTimer;
   return new Promise(resolve=>{
-    const finish=()=>{
+    const finish=(reason="completed")=>{
       if(done)return;
       done=true;clearTimeout(softTimer);clearTimeout(hardTimer);
-      resolve(outcomes.slice());
+      const result=outcomes.map(o=>o.status==="pending"?{status:reason==="deadline"?"timed-out":"deferred",value:[]}:o);
+      if(remaining)options.controller?.abort();
+      resolve(result);
     };
     const maybeFinish=()=>{
       if(done)return;
-      const available=outcomes.filter(item=>item.status==="fulfilled"&&item.value.length);
-      const candidates=available.flatMap(item=>item.value).filter(isDirectWebResult);
-      const direct=candidates.filter(item=>!isWikipedia(item)&&!isWikipediaMirror(item)&&webMatch(item,query).coverage>=0.5);
-      const unique=new Set(direct.map(webURLKey)).size;
-      const publishers=new Set(direct.map(webPublisher)).size;
-      const wikiCount=new Set(candidates.filter(isWikipedia).map(webURLKey)).size;
-      const strongDirect=available.length>=2&&unique>=24&&publishers>=4;
-      const terms=webQueryTerms(query);
-      const navigational=terms.length>0&&terms.length<=2&&unique>=4&&direct.some(item=>terms.includes(webPublisher(item).split(".")[0]));
-      const enoughDirect=softExpired&&((unique>=8&&publishers>=3)||(unique>=6&&publishers>=4)||navigational);
+      const candidates=qualities.flat();
+      const direct=candidates.filter(x=>!x.wiki&&!x.mirror&&x.coverage>=0.5);
+      const unique=new Set(direct.map(x=>x.key)).size,publishers=new Set(direct.map(x=>x.publisher)).size;
+      const wikiCount=new Set(candidates.filter(x=>x.wiki).map(x=>x.key)).size;
+      const externalCount=Number.isInteger(options.externalCount)?options.externalCount:tasks.length;
+      const pendingExternal=outcomes.slice(0,externalCount).some(x=>x.status==="pending");
+      const strongDirect=unique>=26&&publishers>=5;
+      const enoughDirect=softExpired&&(pendingExternal?(unique>=16&&publishers>=4):(unique>=8&&publishers>=3)||(unique>=6&&publishers>=4));
       const enoughWiki=wikiRequested(query)&&softExpired&&wikiCount>=4;
-      if(!remaining||(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect)))finish();
+      if(!remaining)finish();
+      else if(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect))finish("coverage");
     };
     softTimer=setTimeout(()=>{softExpired=true;maybeFinish()},softBudgetMs);
-    hardTimer=setTimeout(finish,hardBudgetMs);
-    tasks.forEach((task,index)=>Promise.resolve(task).then(
-      value=>{outcomes[index]={status:"fulfilled",value:Array.isArray(value)?value:[]}},
-      reason=>{outcomes[index]={status:"rejected",reason}}
-    ).finally(()=>{remaining--;maybeFinish()}));
+    hardTimer=setTimeout(()=>finish("deadline"),hardBudgetMs);
+    tasks.forEach((task,index)=>Promise.resolve(task).then(value=>{
+      const rows=Array.isArray(value)?value:[];
+      outcomes[index]={status:"fulfilled",value:rows};
+      qualities[index]=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query)).map(item=>({key:webURLKey(item),publisher:webPublisher(item),wiki:isWikipedia(item),mirror:isWikipediaMirror(item),coverage:webMatch(item,query).coverage}));
+    },reason=>{outcomes[index]={status:"rejected",reason,value:[]}}).finally(()=>{remaining--;maybeFinish()}));
     if(!remaining)finish();
   });
+}
+function webProviderSummary(outcome,name,disabled="",page=0,query=""){
+ if(disabled)return {name,status:disabled,candidateCount:0,morePossible:false};
+ if(outcome?.status!=="fulfilled")return {name,status:outcome?.status==="rejected"?"unavailable":outcome?.status||"unavailable",candidateCount:0,morePossible:false};
+ const rows=Array.isArray(outcome.value)?outcome.value:[],usable=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query));
+ const count=new Set(usable.map(webURLKey)).size;
+ const state=rows.indexError|| (count?"available":"no-results");
+ const paged=["DuckDuckGo","Bing","Mojeek","Brave Search"].includes(name)&&page<MAX_WEB_PAGE;
+ const morePossible=paged&&state==="available"&&(name==="Brave Search"?rows.moreAvailable===true:count>=3);
+ return {name,status:state,candidateCount:count,morePossible};
 }
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
-  const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
+  const requestedPage=Math.max(0,Number.parseInt(url.searchParams.get("page")||"0",10)||0);
+  const page = Math.min(kind==="web"?MAX_WEB_PAGE:20,requestedPage);
   const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any", color: url.searchParams.get("color") || "any", safeSearch: url.searchParams.get("safeSearch") || "moderate" };
   const imageFiltersActive = imageFilters.size !== "any" || imageFilters.orientation !== "any" || imageFilters.type !== "any" || imageFilters.color !== "any" || imageFilters.safeSearch !== "moderate";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
+  if(kind==="web"&&requestedPage>MAX_WEB_PAGE)return Response.json({results:[],sources:[],notice:"Bounded web pagination finished. Refine your search to discover different results.",page:requestedPage,hasMore:false,nextPage:null,nextSources:[],pageLimit:MAX_WEB_PAGE,partial:false,providerStatus:[]},{headers:{"Cache-Control":"no-store"}});
 
   if (kind === "shopping") {
     const [shopifyResult, productSourceResult, bhResult] = await Promise.allSettled([
@@ -1381,7 +1409,8 @@ export async function onRequestGet({ request, env }) {
   };
 
   // Search the local index concurrently rather than delaying public providers.
-  const indexedPromise = kind === "web" ? fetchLocalIndex(env, query, page) : Promise.resolve([]);
+  const localWebStatus = kind!=="web"||!env?.DB?"disabled":page>0?"first-page-only":Date.now()<webIndexBlockedUntil?"quota-paused":"";
+  const indexedPromise = kind==="web"&&!localWebStatus?fetchLocalIndex(env,query,0):Promise.resolve([]);
 
   if (kind === "news") {
     const feedNews = await fetchLocalFeedNews(env,query,page);
@@ -1399,12 +1428,18 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
+  const ids=["duckduckgo","bing","brave","mojeek"];
+  const selectedWebProviders=new Set(kind!=="web"||page===0?ids:
+    url.searchParams.has("providers")?url.searchParams.get("providers").split(",").filter(x=>ids.includes(x)):["duckduckgo","bing","mojeek"]);
+  const selected=id=>kind!=="web"||selectedWebProviders.has(id);
+  const webController=kind==="web"?new AbortController():null;
+  const webSignal=webController?.signal||null;
   const providerTasks = [
-    kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
-    kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
-    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
+    kind==="shopping"||!selected("duckduckgo")?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page,webSignal),
+    kind==="shopping"||!selected("bing")?Promise.resolve([]):fetchBing(providerQuery,kind,page,webSignal),
+    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):selected("brave")?fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page,webSignal):Promise.resolve([]),
     kind==="news"?fetchYahooSearch(providerQuery,kind,page):Promise.resolve([]),
-    kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
+    kind==="web"&&selected("mojeek")?fetchMojeekSearch(providerQuery,page,webSignal):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query,page):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
@@ -1414,12 +1449,12 @@ export async function onRequestGet({ request, env }) {
   // the small reference fallback. No sequential provider round can extend the deadline.
   const ordinaryReferenceFallback = kind==="web"&&page===0&&!wikiRequested(query)&&!wikiExcluded(query)
     ? fetchWikipediaSearch(query,2,2500) : Promise.resolve([]);
-  let settledProviders, indexed, referenceFallback=[];
+  let settledProviders, indexed, referenceFallback=[],localOutcome=null,referenceOutcome=null;
   if(kind==="web"){
-    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query);
+    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query,1500,4200,{externalCount:providerTasks.length,controller:webController});
     settledProviders=outcomes.slice(0,providerTasks.length);
-    indexed=outcomes[providerTasks.length].status==="fulfilled"?outcomes[providerTasks.length].value:[];
-    const fallback=outcomes[providerTasks.length+1];
+    localOutcome=outcomes[providerTasks.length];indexed=localOutcome.status==="fulfilled"?localOutcome.value:[];
+    const fallback=outcomes[providerTasks.length+1];referenceOutcome=fallback;
     referenceFallback=fallback.status==="fulfilled"?fallback.value:[];
   } else {
     [settledProviders,indexed]=await Promise.all([Promise.allSettled(providerTasks),indexedPromise]);
@@ -1510,8 +1545,22 @@ export async function onRequestGet({ request, env }) {
     ).map(({ _freshnessOrder, ...item }) => item);
   }
   const onlyWiki=kind==="web"&&results.length>0&&results.every(isWikipedia)&&!wikiRequested(query);
-  const notice = results.length
+  const providerStatus=kind==="web"?[
+   webProviderSummary(duckResult,"DuckDuckGo",selected("duckduckgo")?"":"not-selected",page,query),webProviderSummary(bingResult,"Bing",selected("bing")?"":"not-selected",page,query),
+   webProviderSummary(braveResult,"Brave Search",!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",page,query),webProviderSummary(mojeekResult,"Mojeek",selected("mojeek")?"":"not-selected",page,query),
+   webProviderSummary(localOutcome,"DiamondSite Index",localWebStatus,page,query),
+   webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query)
+  ].map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length})):[];
+  const partial=kind==="web"&&providerStatus.some(x=>["unavailable","timed-out","deferred","quota-paused"].includes(x.status));
+  const providerIds={"DuckDuckGo":"duckduckgo","Bing":"bing","Brave Search":"brave","Mojeek":"mojeek"};
+  const nextSources=kind==="web"&&results.length&&page<MAX_WEB_PAGE?providerStatus.filter(x=>x.morePossible&&providerIds[x.name]).map(x=>providerIds[x.name]):[];
+  const webHasMore=nextSources.length>0;
+  let notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : onlyWiki ? " · Other free web sources returned no usable direct website links; these are reference results only." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
+  if(kind==="web"){
+    if(partial)notice+=" · Partial coverage: some sources are unavailable, quota-paused or outside the response budget.";
+    return Response.json({results,sources,notice,page,hasMore:webHasMore,nextPage:webHasMore?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus},{headers:{"Cache-Control":"public, max-age=60"}});
+  }
   return Response.json({ results, sources, notice, page, hasMore: results.length >= MAX_RESULTS }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
