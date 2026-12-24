@@ -131,3 +131,27 @@ body.browser-newtab-mode[data-home-weather="snow"] #homeWeatherBackdrop::before{
 @keyframes diamond-starlight{from{opacity:.27}to{opacity:.50}}
 @media(prefers-reduced-motion:reduce){#homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),#homeWeatherBackdrop .weather-sun::before,#homeWeatherBackdrop .weather-sun::after,#homeWeatherBackdrop::before,#homeWeatherBackdrop::after{animation:none!important}}
 body.diamond-fewer-motion #homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),body.diamond-fewer-motion #homeWeatherBackdrop .weather-sun::before,body.diamond-fewer-motion #homeWeatherBackdrop .weather-sun::after,body.diamond-fewer-motion #homeWeatherBackdrop::before,body.diamond-fewer-motion #homeWeatherBackdrop::after{animation:none!important}
+
+/* Animated even before the visitor elects to share a location: this is a
+   labeled illustrative sky preview, never a claim about actual weather.
+   Distant wisps travel across the visible full-screen sky; foreground text
+   and glass cards retain their separate contrasting surfaces. */
+body.browser-newtab-mode:not([data-home-weather]) #homeWeatherBackdrop{background:linear-gradient(180deg,#263e59 0%,#3d5065 29%,#514842 58%,#241e24 100%)}
+body.browser-newtab-mode:not([data-home-weather])[data-home-time="night"] #homeWeatherBackdrop{background:linear-gradient(180deg,#111d3b,#30344c 48%,#251e2a 100%)}
+body.browser-newtab-mode[data-home-weather="clear"]:not([data-home-weather-night="true"]) #homeWeatherBackdrop{background:radial-gradient(circle at 79% 14%,#e4ab68 0,transparent 28%),linear-gradient(180deg,#344d66,#56616c 37%,#615349 65%,#2e2527 100%)}
+body.browser-newtab-mode:not([data-home-weather]):not([data-home-time="night"]) .weather-sun,body.browser-newtab-mode:not([data-home-weather])[data-home-time="night"] .weather-moon{display:block!important}
+body.browser-newtab-mode:not([data-home-weather]):not([data-home-time="night"]) .weather-sun{animation:diamond-sun-breathe 7s ease-in-out infinite alternate}
+body.browser-newtab-mode:not([data-home-weather])[data-home-time="night"] .weather-moon{animation:diamond-moon-float 10s ease-in-out infinite alternate}
+body.browser-newtab-mode:not([data-home-weather]) .weather-cloud,body.browser-newtab-mode[data-home-weather="clear"] .weather-cloud{display:block!important;opacity:.32;background:rgba(225,236,247,.77)}
+body.browser-newtab-mode[data-home-weather="clear"] .weather-cloud.cloud-three{opacity:.13}
+body.browser-newtab-mode:not([data-home-weather]) .weather-cloud.cloud-three{opacity:.23}
+#homeWeatherBackdrop .weather-cloud.cloud-one{left:3%;top:15%;animation-duration:12s;animation-timing-function:linear}
+#homeWeatherBackdrop .weather-cloud.cloud-two{right:1%;top:35%;animation-duration:16s;animation-timing-function:linear}
+#homeWeatherBackdrop .weather-cloud.cloud-three{left:28%;top:64%;animation-duration:20s;animation-timing-function:linear}
+@keyframes weather-cloud-travel{from{translate:-20vw 0}to{translate:20vw 0}}
+body.browser-newtab-mode:not([data-home-weather]) #homeWeatherBackdrop::before{opacity:.4;background:radial-gradient(ellipse at 30% 25%,rgba(225,235,246,.30),transparent 40%),radial-gradient(ellipse at 78% 55%,rgba(242,215,172,.25),transparent 44%);animation:diamond-sky-light 9s linear infinite alternate}
+html[data-theme="light"] body.browser-newtab-mode:not([data-home-weather]) #homeWeatherBackdrop,html[data-theme="light"] body.browser-newtab-mode[data-home-weather="clear"]:not([data-home-weather-night="true"]) #homeWeatherBackdrop{background:linear-gradient(180deg,#b9d4e9,#e0e7ea 54%,#f6efe3 100%)}
+html[data-theme="light"] body.browser-newtab-mode:not([data-home-weather])[data-home-time="night"] #homeWeatherBackdrop{background:linear-gradient(180deg,#b9c6dd,#dfe5ef 54%,#f5efe9)}
+#homeWeatherMotionNote{font-size:11px;line-height:1.35;opacity:.88;margin:5px 0 0}
+@media(prefers-reduced-motion:reduce){#homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),#homeWeatherBackdrop::before,#homeWeatherBackdrop::after{animation:none!important}}
+body.diamond-fewer-motion #homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),body.diamond-fewer-motion #homeWeatherBackdrop::before,body.diamond-fewer-motion #homeWeatherBackdrop::after{animation:none!important}
