@@ -1050,14 +1050,31 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row{margin:0;max-width:92%;align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}#aiMessages .ai-user-row>.ai-msg.user{max-width:100%;align-self:flex-end}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-</head>
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=1"><script defer src="/assets/home-atmosphere.js?v=1"></script></head>
 <body class="browser-newtab-mode">
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
   <main>
     <section class="intro"><div class="eyebrow">A clearer way to explore</div><h1>Find your next <br>starting point.</h1><p>Search the open web, discover images, and explore knowledge.</p></section>
+    <section id="homeSearchLayout" aria-label="Homepage search and local conditions">
+      <section id="homeWeather" class="home-atmosphere-card" aria-label="Local weather">
+        <div class="atmosphere-label">Weather</div>
+        <div class="home-weather-reading"><span id="homeWeatherIcon" aria-hidden="true">◇</span><span id="homeWeatherTemp">—</span><span id="homeWeatherDesc">Choose your area</span></div>
+        <span id="homeWeatherLocation">Local weather</span>
+        <p id="homeWeatherStatus" role="status" aria-live="polite">Location is optional.</p>
+        <a id="homeWeatherSource" href="https://www.weather.gov/" target="_blank" rel="noopener noreferrer" hidden>National Weather Service</a>
+        <details id="homeWeatherChoices"><summary>Set or change location</summary>
+          <p>U.S. weather only. Optional device location sends an approximate 0.1° grid for weather; DiamondSite does not save your selection.</p>
+          <div class="weather-choice-buttons"><button id="homeWeatherUseLocation" type="button">Use my location</button><button id="homeWeatherRefresh" type="button">Refresh</button><button id="homeWeatherClear" type="button">Clear</button></div>
+          <label for="homeWeatherCity">Or choose a U.S. city</label><select id="homeWeatherCity" aria-label="Choose U.S. city"><option value="">Choose a city…</option></select>
+        </details>
+      </section>
     <form class="search-shell" id="searchForm">
       <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"></div>
     </form>
+      <section id="homeClock" class="home-atmosphere-card" aria-label="Local time">
+        <div class="atmosphere-label">Local time</div><time id="homeClockTime">—</time><span id="homeClockDate"></span><span id="homeClockZone">Device time zone</span>
+      </section>
+    </section>
     <nav class="tabs" aria-label="Search category">
       <button class="tab" type="button" data-kind="ai">AI Mode</button>
       <button class="tab" type="button" data-kind="web" aria-pressed="true">All</button>
