@@ -3,12 +3,6 @@ const MAX_HISTORY = 8;
 const MAX_SCREEN_IMAGE = 14000000;
 const MAX_IMAGES = 4;
 
-function sessionFrom(request) {
-  const raw = request.headers.get("Cookie") || "";
-  const found = raw.match(/(?:^|;\s*)ds_session=([a-f0-9-]{36})/i);
-  return found?.[1] || crypto.randomUUID();
-}
-
 export async function onRequestPost({ request, env }) {
   const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
   const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...headers, ...extra } });
@@ -47,36 +41,20 @@ export async function onRequestPost({ request, env }) {
 
   if (!screenImage && /^(?:can you|do you|are you able to).{0,40}(?:see|view|watch|look at).{0,40}(?:my )?(?:screen|display|desktop)\??$/i.test(message)) return json({ answer: "No. Screen sharing is off, so I cannot see your screen. Turn on the screen-share control and approve the browser permission if you want me to view it.", mode, modeRestricted, workspace: "guest" });
 
-  const sessionId = sessionFrom(request);
-  let memories = [];
-  if (env.DB) {
-    try {
-      await env.DB.prepare("CREATE TABLE IF NOT EXISTS diamondsite_memories (session_id TEXT NOT NULL, memory TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(session_id, memory))").run();
-      const remember = message.match(/^remember(?: that| this)?[:\s]+(.{3,500})$/i);
-      if (remember) await env.DB.prepare("INSERT OR IGNORE INTO diamondsite_memories (session_id, memory) VALUES (?, ?)").bind(sessionId, remember[1].trim()).run();
-      const saved = await env.DB.prepare("SELECT memory FROM diamondsite_memories WHERE session_id = ? ORDER BY created_at DESC LIMIT 12").bind(sessionId).all();
-      memories = (saved.results || []).map(row => String(row.memory).slice(0, 500));
-    } catch {}
-  }
-  const sharedMemories = (Array.isArray(body?.memory) ? body.memory : [])
-    .filter(memory => typeof memory === "string")
-    .slice(0, 12)
-    .map(memory => memory.slice(0, 500));
-  memories = [...new Set([...memories, ...sharedMemories])].slice(0, 12);
+  // Guest requests carry only explicit in-page chat context. Ignore legacy anonymous cookie and memory fields.
+  if (/^(?:please\s+)?(?:remember|save|keep in mind|don't forget|do not forget)(?:\s+that)?[,: ]+/i.test(message)) return json({answer:"I can keep track of that during this open chat, but guest conversations and memories are not saved. Sign in to DiamondChat to save memories.",mode,modeRestricted,workspace:"guest",memorySaved:false});
 
   try {
     const upstream = await env.ASSISTANT.fetch("https://diamondchat-internal/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ message, mode, history, memory: memories, images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
+      body: JSON.stringify({ message, mode, history, memory: [], images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
     const data = await upstream.json();
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
     const answer = String(data?.answer || "").trim();
     if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
-    return json({ answer, mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
-      "set-cookie": "ds_session=" + sessionId + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
-    });
+    return json({ answer, mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: false });
   } catch {
     return json({ error: "DIAMOND is temporarily unavailable. Please try again shortly." }, 503);
   }
