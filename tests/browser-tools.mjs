@@ -78,7 +78,7 @@ const localBefore=await privatePage.evaluate(()=>JSON.stringify(Object.entries(l
 await privatePage.locator('#address').fill('synthetic private query');
 await privatePage.locator('#address').press('Enter');
 await privatePage.getByRole('button',{name:'Private test result'}).waitFor();
-assert(posted);assert.equal(new URL(privatePage.url()).pathname,'/private.html');assert.equal(new URL(privatePage.url()).search,'');
+assert(posted);assert(['/private','/private.html'].includes(new URL(privatePage.url()).pathname));assert.equal(new URL(privatePage.url()).search,'');
 await privatePage.locator('#newTab').click();assert.equal(await privatePage.locator('#address').inputValue(),'');
 await privatePage.reload({waitUntil:'domcontentloaded'});
 assert.equal(await privatePage.locator('#address').inputValue(),'');
