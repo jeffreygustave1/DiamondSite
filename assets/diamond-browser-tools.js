@@ -2,7 +2,7 @@
    controls and third-party frames cannot expose their private device data. */
 (()=>{
 "use strict";
-const KEYS={favorites:"diamondsite-favorites",history:"diamondsite-history-v1",downloads:"diamondsite-downloads-v1",extensions:"diamondsite-tools-v1",theme:"diamondsite-theme-v1"};
+const KEYS={favorites:"diamondsite-favorites",history:"diamondsite-history-v1",downloads:"diamondsite-downloads-v1",extensions:"diamondsite-tools-v1",theme:"diamondsite-theme-v1",prefs:"diamondsite-browser-prefs-v1"};
 const FEATURES={
   split:{name:"Split screen",description:"Two independently navigable website panes."},
   find:{name:"Find on page",description:"Find text in the DiamondSite-owned page."},
@@ -11,7 +11,7 @@ const FEATURES={
 };
 const $=id=>document.getElementById(id);
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
-const write=(key,data)=>{try{localStorage.setItem(key,JSON.stringify(data));return true}catch{return false}};
+const write=(key,data)=>{try{localStorage.setItem(key,JSON.stringify(data));if(key===KEYS.favorites)queueMicrotask(syncFavoritesBar);return true}catch{return false}};
 const list=key=>{const value=read(key,[]);return Array.isArray(value)?value:[]};
 const safe=value=>{try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)&&!u.username&&!u.password?u.href:""}catch{return ""}};
 const mode=()=>document.body.classList.contains("browser-mode")?"website":document.body.classList.contains("browser-search-mode")?"search":"home";
@@ -39,15 +39,15 @@ function show(title,render){
 }
 function closeDialog(){if(!dialog)return;if(typeof dialog.close==="function"&&dialog.open)dialog.close();else dialog.removeAttribute("open")}
 function current(){
- try{const t=activeTab(),e=t?.history?.[t.index];if(mode()==="website"&&t?.url){const url=safe(e?.originalUrl||t.url);return url?{type:"website",title:String(t.title||url).slice(0,200),url}:null}
- if(mode()==="search"&&e?.query)return {type:"search",title:String(e.query).slice(0,180)+" – Search",query:String(e.query).slice(0,180),kind:String(e.kind||"web")};
+ try{const t=activeTab(),e=t?.history?.[t.index];if(e?.type==="website"&&t?.url){const url=safe(e?.originalUrl||t.url);return url?{type:"website",title:String(t.title||url).slice(0,200),url}:null}
+ if(e?.type==="search"&&e?.query)return {type:"search",title:String(e.query).slice(0,180)+" – Search",query:String(e.query).slice(0,180),kind:String(e.kind||"web")};
  }catch{}return null;
 }
 function keyOf(e){return e?.type==="search"?"search:"+e.kind+":"+e.query:e?.url?"url:"+e.url:""}
 function recordCurrent(){
  const e=current();if(!e)return;
- const old=list(KEYS.history),key=keyOf(e);
- if(old[0]&&keyOf(old[0])===key)return;
+ const prefs=getPrefs();if(prefs.history==="off")return;const cutoff=prefs.history==="7"?Date.now()-7*86400000:prefs.history==="30"?Date.now()-30*86400000:0;const old=list(KEYS.history).filter(item=>!cutoff||item.time>=cutoff),key=keyOf(e);
+ syncFavoritesBar();if(old[0]&&keyOf(old[0])===key)return;
  write(KEYS.history,[{...e,time:Date.now(),id:String(Date.now())+"-"+Math.random().toString(36).slice(2,8)},...old].slice(0,300));
 }
 function openEntry(e){
@@ -62,7 +62,7 @@ function favoriteView(){return show("Favorites",()=>{
  data.forEach((e,index)=>{const a=row(e.title||e.url,e.type==="search"?e.query:e.url);a.append(btn("Open",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.favorites,list(KEYS.favorites).filter((_,i)=>i!==index));favoriteView()}))});
 })}
 function historyView(){return show("Browsing history",()=>{
- const data=list(KEYS.history);help("Regular DiamondSite browsing only, recorded locally on this device. InPrivate browsing and AI conversations are not recorded here.");
+ const days=getPrefs().history,cutoff=days==="7"?Date.now()-7*86400000:days==="30"?Date.now()-30*86400000:0;const data=list(KEYS.history).filter(item=>!cutoff||item.time>=cutoff);help("Regular DiamondSite browsing only, recorded locally on this device. InPrivate browsing and AI conversations are not recorded here.");
  actionRow("Clear browsing history…",()=>clearView(["history"]));
  if(!data.length)help("No browsing history recorded.");
  data.forEach(e=>{const a=row(e.title||e.url,(e.type==="search"?e.query:e.url)+" · "+new Date(e.time).toLocaleString());a.append(btn("Reopen",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.history,list(KEYS.history).filter(x=>x.id!==e.id));historyView()}))});
@@ -98,7 +98,7 @@ function clearView(defaults=[]){return show("Clear DiamondSite browsing data",()
  const selections=new Map();
  for(const [id,label] of options){const el=make("label",undefined,"browser-tools-checkbox"),check=make("input");check.type="checkbox";check.checked=defaults.includes(id);el.append(check,document.createTextNode(label));add(el);selections.set(id,check)}
  const agree=make("label",undefined,"browser-tools-checkbox"),box=make("input");box.type="checkbox";agree.append(box,document.createTextNode("I understand the selected local data will be removed."));add(agree);
- const confirmButton=btn("Clear selected data",()=>{if(!box.checked)return;for(const [id,check] of selections){if(!check.checked)continue;if(id==="session"){if(typeof resetBrowserWorkspace==="function")resetBrowserWorkspace()}else localStorage.removeItem(KEYS[id])}syncTools();closeDialog();browserNotice("Selected DiamondSite browsing data cleared.")},{cls:"browser-tools-danger",disabled:true});add(confirmButton);
+ const confirmButton=btn("Clear selected data",()=>{if(!box.checked)return;for(const [id,check] of selections){if(!check.checked)continue;if(id==="session"){if(typeof resetBrowserWorkspace==="function")resetBrowserWorkspace()}else localStorage.removeItem(KEYS[id])}syncTools();syncFavoritesBar();closeDialog();browserNotice("Selected DiamondSite browsing data cleared.")},{cls:"browser-tools-danger",disabled:true});add(confirmButton);
  const update=()=>{confirmButton.disabled=!box.checked||![...selections.values()].some(x=>x.checked)};box.addEventListener("change",update);for(const check of selections.values())check.addEventListener("change",update);
  actionRow("Cancel",closeDialog);
 })}
@@ -144,13 +144,56 @@ function castView(){return show("Cast media",()=>{
  else help("No supported active player/cast chooser is available. Use your device browser's Cast or Screen Mirroring controls.");
 })}
 function applyTheme(value,save=true){theme=["dark","white","auto"].includes(value)?value:"dark";const light=theme==="white"||(theme==="auto"&&matchMedia("(prefers-color-scheme:light)").matches);document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.dataset.themePreference=theme;document.documentElement.style.colorScheme=light?"light":"dark";if(save)write(KEYS.theme,theme)}
-function appearanceView(){return show("Appearance & customization",()=>{
- help("Customize DiamondSite-owned surfaces. External website pages keep their publisher’s own appearance.");
+const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"never",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,motion:false,zoom:100};
+function getPrefs(){const saved=read(KEYS.prefs,{});return {...DEFAULT_PREFS,...(saved&&typeof saved==="object"?saved:{})}}
+function applyPrefs(prefs=getPrefs()){
+ const root=document.documentElement;
+ for(const key of ["accent","brightness","layout","font"])root.dataset[key]=String(prefs[key]);
+ for(const key of ["hideNews","hideTopics","hideCinema","hideDrama"])root.dataset[key]=String(Boolean(prefs[key]));
+ document.body.classList.toggle("diamond-fewer-motion",Boolean(prefs.motion));
+ if(Number.isFinite(Number(prefs.zoom)))document.documentElement.style.zoom=Math.min(200,Math.max(50,Number(prefs.zoom)))+"%";
+ syncFavoritesBar();
+}
+function savePref(key,value){const prefs=getPrefs();prefs[key]=value;write(KEYS.prefs,prefs);applyPrefs(prefs);return prefs}
+function syncFavoritesBar(){
+ const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar");if(!bar){bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites bar");shell.querySelector(".browser-toolbar")?.after(bar)}
+ const prefs=getPrefs(),t=typeof activeTab==="function"?activeTab():null;
+ bar.hidden=prefs.favoritesBar==="never"||(prefs.favoritesBar==="home"&&t?.viewType!=="newtab");bar.replaceChildren();if(bar.hidden)return;
+ for(const e of list(KEYS.favorites).slice(0,20)){const b=btn(e.title||e.url||"Favorite",()=>openEntry(e));b.title=e.url||e.query||"";bar.append(b)}
+ if(!bar.childElementCount)bar.append(btn("Add favorites",favoriteView));
+}
+function selectSetting(label,key,options){
+ const wrap=make("label",undefined,"browser-tools-setting"),name=make("span",label),select=make("select");select.setAttribute("aria-label",label);
+ for(const [value,text] of options){const option=make("option",text);option.value=value;select.append(option)}
+ select.value=String(getPrefs()[key]);select.addEventListener("change",()=>savePref(key,select.value));wrap.append(name,select);add(wrap);
+}
+function checkSetting(label,key){const wrap=make("label",undefined,"browser-tools-checkbox"),box=make("input");box.type="checkbox";box.checked=Boolean(getPrefs()[key]);box.addEventListener("change",()=>savePref(key,box.checked));wrap.append(box,document.createTextNode(label));add(wrap)}
+function settingHeading(title){add(make("h3",title,"browser-tools-settings-heading"))}
+function appearanceView(){return show("Customize DiamondSite",()=>{
+ help("These settings change DiamondSite itself and are saved locally for regular windows. External website pages keep the publisher’s own appearance.");
+ settingHeading("Appearance");
  for(const [value,label] of [["dark","Dark"],["white","White"],["auto","Automatic (device preference)"]]){const b=btn(label,()=>{applyTheme(value);appearanceView()});b.setAttribute("aria-pressed",String(theme===value));add(b)}
- const zoom=make("input");zoom.type="range";zoom.min="50";zoom.max="200";zoom.step="10";zoom.value=String(Number(sessionStorage.getItem("diamondsite-zoom")||100));zoom.setAttribute("aria-label","Page zoom percent");const z=make("label","Page zoom: "+zoom.value+"%");add(z);add(zoom);zoom.addEventListener("input",()=>{document.documentElement.style.zoom=zoom.value+"%";sessionStorage.setItem("diamondsite-zoom",zoom.value);z.textContent="Page zoom: "+zoom.value+"%"});
- const label=make("label",undefined,"browser-tools-checkbox"),box=make("input");box.type="checkbox";box.checked=document.body.classList.contains("reduce-motion");label.append(box,document.createTextNode("Reduce motion"));add(label);box.addEventListener("change",()=>document.body.classList.toggle("reduce-motion",box.checked));
+ selectSetting("Accent color","accent",[["champagne","Champagne"],["ice","Ice blue"],["rose","Rose gold"],["silver","Silver"]]);
+ selectSetting("Glass text brightness","brightness",[["dim","Very dim (default)"],["soft","Soft"],["bright","Brighter"]]);
+ selectSetting("Content font size","font",[["compact","Small"],["normal","Medium"],["large","Large"]]);
+ selectSetting("Tab and result spacing","layout",[["compact","Compact"],["normal","Standard"],["comfortable","Comfortable"]]);
+ const zoom=make("input");zoom.type="range";zoom.min="50";zoom.max="200";zoom.step="10";zoom.value=String(getPrefs().zoom);zoom.setAttribute("aria-label","Default page zoom percent");const z=make("label","Default page zoom: "+zoom.value+"%");add(z);add(zoom);zoom.addEventListener("input",()=>{savePref("zoom",Number(zoom.value));z.textContent="Default page zoom: "+zoom.value+"%"});
+ actionRow("Reset default zoom",()=>{savePref("zoom",100);appearanceView()});
+ checkSetting("Reduce motion","motion");
+ settingHeading("Startup and homepage");
+ selectSetting("When opening DiamondSite","startup",[["restore","Restore tabs in this browser session"],["newtab","Start with a new tab"]]);
+ checkSetting("Hide homepage news","hideNews");checkSetting("Hide homepage quick topics","hideTopics");checkSetting("Hide movie shelves","hideCinema");checkSetting("Hide AI drama shelves","hideDrama");
+ settingHeading("Toolbar and favorites");
+ selectSetting("Favorites bar","favoritesBar",[["never","Never"],["home","On homepage only"],["always","Always"]]);
+ help("DIAMOND AI remains next to the address field; Back and Forward remain accessible through gestures and the menu.");
+ settingHeading("Privacy and local tools");
+ selectSetting("Save browsing history","history",[["7","7 days"],["30","30 days"],["all","Until I clear it"],["off","Do not record new visits"]]);
+ actionRow("Clear browsing data…",()=>clearView());
+ actionRow("Manage built-in DIAMOND tools",extensionView);
+ actionRow("Restore customization defaults",()=>{write(KEYS.prefs,{...DEFAULT_PREFS});applyPrefs();applyTheme("dark");appearanceView();message("Customization defaults restored.")});
+ help("Device browser settings, native password vault, native extensions and translation permissions remain in your device browser.");
 })}
 const handlers={favorites:favoriteView,history:historyView,downloads:downloadView,extensions:extensionView,passwords:passwordView,"clear-data":()=>clearView(),inprivate:()=>newWindowView(true),"new-window":()=>newWindowView(false),print:printView,find:findView,share:shareView,safe:safeView,screenshot:captureView,cast:castView,customize:appearanceView,appearance:appearanceView};
-window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open)};
-applyTheme(read(KEYS.theme,"dark"),false);matchMedia("(prefers-color-scheme:light)").addEventListener?.("change",()=>{if(theme==="auto")applyTheme("auto",false)});syncTools();
+window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open),syncFavoritesBar};
+applyTheme(read(KEYS.theme,"dark"),false);matchMedia("(prefers-color-scheme:light)").addEventListener?.("change",()=>{if(theme==="auto")applyTheme("auto",false)});applyPrefs();syncTools();
 })();
