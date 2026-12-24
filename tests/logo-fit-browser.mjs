@@ -47,7 +47,7 @@ try{
  }
  await page.goto(base+'/private',{waitUntil:'domcontentloaded'});await page.locator('#privateBrandGem').waitFor({state:'visible'});await inspect(page,'#privateBrandGem','390 private tab diamond');
  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollbarWidth),'none');
- await page.goto(base+'/jeffrey-gustave',{waitUntil:'domcontentloaded'});assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollbarWidth),'none');
- console.log(JSON.stringify(report,null,2));assert(report.length>=15);
+ console.log(JSON.stringify(report,null,2));
+ await page.goto(base+'/jeffrey-gustave',{waitUntil:'load'});await page.waitForFunction(()=>getComputedStyle(document.documentElement).scrollbarWidth==='none',{},{timeout:15000});assert(report.length>=15);
  for(const r of report){assert(r.contained,r.label+' animated visible alpha exceeds its container');assert(r.fill>=.40,r.label+' animated visible alpha is too small')}
 }finally{await browser.close()}
