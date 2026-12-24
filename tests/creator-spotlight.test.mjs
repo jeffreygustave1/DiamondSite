@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {validate,shelfAt,ROTATION_MS,fallback}=require('../assets/creator-spotlight-v3.js');
+const {validate,shelfAt,ROTATION_MS,fallback}=require('../assets/creator-spotlight-v4.js');
 test('three distinct official reviewed titles with no adjacent repeats when stock permits',()=>{
  const items=validate(fallback);assert.equal(items.length,8);
  for(let i=0;i<20;i++){
