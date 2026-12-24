@@ -1,0 +1,21 @@
+name: DiamondSite desktop native pilot
+on:
+  push:
+    branches: [native-cross-platform-browser-readiness]
+    paths: ['native/desktop/**', '.github/workflows/desktop-pilot.yml']
+  workflow_dispatch:
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run smoke
