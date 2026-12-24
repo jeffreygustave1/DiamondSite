@@ -177,3 +177,25 @@ body.browser-newtab-mode #homeSearchLayout #searchForm{grid-column:1;grid-row:1}
    community page is actually present. */
 @media(min-width:1050px){body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard){grid-template-columns:minmax(180px,.77fr) minmax(0,1.15fr) minmax(340px,1.15fr)}body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeCommunityCard{grid-column:1;grid-row:1}body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #searchForm{grid-column:2;grid-row:1}body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeLocalPanel{grid-column:3;grid-row:1}}
 @media(max-width:1049px){body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeCommunityCard{grid-column:1/-1;grid-row:auto}}
+
+/* Keep the composer centered under the centered hero heading. Reserve equal
+   left/right slots even before the verified member community is enabled. */
+@media(min-width:1280px){
+  body.browser-newtab-mode #homeSearchLayout,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);gap:clamp(10px,1.25vw,20px);align-items:center}
+  body.browser-newtab-mode #homeSearchLayout #searchForm,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #searchForm{grid-column:2;grid-row:1;justify-self:center}
+  body.browser-newtab-mode #homeSearchLayout #homeLocalPanel,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeLocalPanel{grid-column:3;grid-row:1;padding:14px;gap:9px}
+  body.browser-newtab-mode #homeSearchLayout #homeCommunityCard{grid-column:1;grid-row:1}
+  #homeLocalPanel #homeClockTime,#homeLocalPanel #homeWeatherTemp{font-size:clamp(20px,1.65vw,32px)}
+  #homeLocalPanel #homeClock{padding-left:9px}
+  #homeLocalPanel #homeWeatherIcon{font-size:clamp(22px,2vw,34px)}
+  #homeLocalPanel .home-weather-reading{margin:4px 0}
+}
+@media(min-width:821px) and (max-width:1279px){
+  body.browser-newtab-mode #homeSearchLayout,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  body.browser-newtab-mode #homeSearchLayout #searchForm,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #searchForm{grid-column:1/-1;grid-row:1;width:min(720px,100%)!important;justify-self:center}
+  body.browser-newtab-mode #homeSearchLayout #homeLocalPanel,body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeLocalPanel{grid-column:2;grid-row:2;width:min(480px,100%);justify-self:end}
+  body.browser-newtab-mode #homeSearchLayout #homeCommunityCard{grid-column:1;grid-row:2}
+}
+@media(max-width:820px){
+  body.browser-newtab-mode #homeSearchLayout #searchForm{justify-self:center;width:100%!important}
+}
