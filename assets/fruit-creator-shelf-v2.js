@@ -1,16 +1,48 @@
 /* Static public creator metadata. External destination links and still images only. */
 (function(){
 'use strict';
+// Reviewed creator links: official channel UCumI0i5Soy-ZcUb9Hdnvzmg;
+// title/author verified via YouTube oEmbed 2026-12-24. Static stills only.
 const entries=[
-{title:'He Chose the Rich Girl…',meta:'Fruvella AI · Fruit drama · 15:03',url:'https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd',image:'https://i.ytimg.com/vi/gN_iAbWjsk8/hqdefault.jpg',label:'Watch on YouTube ↗'},
-{title:'First Coupling Ceremony',meta:'AI Cinema · Fruit Love Island · Episode 1',url:'https://fruitloveisland.ai/episode_1/',image:'https://fruitloveisland.ai/episode_1/screenshot.jpg',label:'Open creator episode guide ↗'},
-{title:'Tropical Beach Party',meta:'AI Cinema · Fruit Love Island · Episode 2',url:'https://fruitloveisland.ai/episode_2/',image:'https://fruitloveisland.ai/episode_2/screenshot.jpg',label:'Open creator episode guide ↗'},
-{title:'The Bombshell Arrives',meta:'AI Cinema · Fruit Love Island · Episode 3',url:'https://fruitloveisland.ai/episode_3/',image:'https://fruitloveisland.ai/episode_3/screenshot.jpg',label:'Open creator episode guide ↗'},
-{title:'The Recoupling',meta:'AI Cinema · Fruit Love Island · Episode 4',url:'https://fruitloveisland.ai/episode_4/',image:'https://fruitloveisland.ai/episode_4/screenshot.jpg',label:'Open creator episode guide ↗'}
+  {
+    "title": "He Chose the Rich Girl…",
+    "meta": "Fruvella AI · Fruit drama · 15:03",
+    "url": "https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd",
+    "image": "https://i.ytimg.com/vi/gN_iAbWjsk8/hqdefault.jpg",
+    "label": "Watch on YouTube ↗"
+  },
+  {
+    "title": "Everyone Mocked the Ugly Lemon Twin…",
+    "meta": "Fruvella AI · Fruit drama",
+    "url": "https://www.youtube.com/watch?v=FAZ0fSw2x9U",
+    "image": "https://i.ytimg.com/vi/FAZ0fSw2x9U/hqdefault.jpg",
+    "label": "Watch on YouTube ↗"
+  },
+  {
+    "title": "Her Fiancé Was Secretly Dating Her Mother…",
+    "meta": "Fruvella AI · Fruit drama",
+    "url": "https://www.youtube.com/watch?v=jOt5QHndUpM",
+    "image": "https://i.ytimg.com/vi/jOt5QHndUpM/hqdefault.jpg",
+    "label": "Watch on YouTube ↗"
+  },
+  {
+    "title": "He Invited His Ex to His Wedding as a Waitress…",
+    "meta": "Fruvella AI · Fruit drama",
+    "url": "https://www.youtube.com/watch?v=m_BU4qI731c",
+    "image": "https://i.ytimg.com/vi/m_BU4qI731c/hqdefault.jpg",
+    "label": "Watch on YouTube ↗"
+  },
+  {
+    "title": "She Married a Stranger to Save Her Family…",
+    "meta": "Fruvella AI · Fruit drama",
+    "url": "https://www.youtube.com/watch?v=OrHwwCUmXeU",
+    "image": "https://i.ytimg.com/vi/OrHwwCUmXeU/hqdefault.jpg",
+    "label": "Watch on YouTube ↗"
+  }
 ];
 const ROTATION_MS=60000;
 function current(now=Date.now(),offset=0){
- // Keep fruit series in story order, and rotate the two preceding/following recommendations.
+ // Rotate distinct creator titles; the finite catalog necessarily overlaps between some groups.
  const start=((Math.floor(now/ROTATION_MS)*3+offset*3)%entries.length+entries.length)%entries.length;
  return Array.from({length:3},(_,i)=>entries[(start+i)%entries.length]);
 }
