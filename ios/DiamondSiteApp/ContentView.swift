@@ -63,7 +63,7 @@ struct ContentView: View {
                 .foregroundStyle(.primary)
             Spacer()
             if active?.isPrivate == true {
-                Text("Private").font(.caption.weight(.semibold)).accessibilityLabel("Private browsing")
+                Text("Private").font(.caption.weight(.semibold)).accessibilityLabel("Private browsing; no DiamondSite local history. Websites and network providers may retain records.")
             }
             Menu {
                 Button("New tab") { browser.newTab() }
@@ -161,6 +161,9 @@ struct ContentView: View {
             .frame(height: 38)
             .background(Color.gray.opacity(0.12), in: Capsule())
             .overlay(Capsule().stroke(Color(red: 0.78, green: 0.68, blue: 0.53).opacity(0.45), lineWidth: 0.8))
+            Button { browser.openDiamondChat() } label: { Image(systemName: "diamond").font(.title3) }
+                .disabled(active?.isPrivate == true)
+                .accessibilityLabel("Open shared DiamondChat")
         }
         .font(.system(size: 15, weight: .medium))
         .foregroundStyle(.primary)
