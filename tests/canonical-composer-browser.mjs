@@ -5,11 +5,11 @@ const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),calls=[];
  await page.addInitScript(()=>{
-  window.__voiceStarted=0;window.__spoken=[];window.__speechCanceled=0;window.__screenRequested=0;
+  window.__voiceStarted=0;window.__spoken=[];window.__speechCanceled=0;window.__screenRequested=0;window.__screenScenario='cancel';window.__restricted=false;window.__stopped=false;window.RestrictionTarget={fromElement:async element=>{window.__captureTargetIsPage=element.tagName==='MAIN'&&!element.contains(document.getElementById('aiPanel'));return element}};
   window.SpeechRecognition=class{start(){window.__voiceStarted++;window.__recognizer=this;this.onstart?.()}stop(){this.onend?.()}abort(){}};
   Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text}}});
   Object.defineProperty(window,'speechSynthesis',{value:{speak(u){window.__spoken.push(u.text);u.onstart?.()},cancel(){window.__speechCanceled++}}});
-  Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{window.__screenRequested++;throw new DOMException('Cancelled','NotAllowedError')}});
+  Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async opts=>{window.__screenRequested++;window.__screenOptions=opts;if(window.__screenScenario==='cancel')throw new DOMException('Cancelled','NotAllowedError');const canvas=document.createElement('canvas');canvas.width=96;canvas.height=64;const g=canvas.getContext('2d');g.fillStyle='#467a9b';g.fillRect(0,0,96,64);const stream=canvas.captureStream(12),track=stream.getVideoTracks()[0];window.__captureStream=stream;track.getSettings=()=>({displaySurface:'browser'});track.restrictTo=async()=>{if(window.__screenScenario==='reject')throw Error('Cannot isolate');window.__restricted=true};const stop=track.stop.bind(track);track.stop=()=>{window.__stopped=true;stop()};setTimeout(()=>{g.fillStyle='#aa9874';g.fillRect(0,0,96,64)},100);return stream}});
  });
  page.on('dialog',d=>d.accept());
  await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
@@ -37,8 +37,11 @@ try{
  await menu.getByRole('button',{name:'Talk to Diamond',exact:true}).click();await prompt.fill('synthetic spoken reply');await prompt.press('Enter');
  await page.getByText('Canonical Site answer: synthetic spoken reply',{exact:true}).waitFor();await page.waitForFunction(()=>window.__spoken.length===1);assert.equal(await page.evaluate(()=>window.__spoken[0]),'Canonical Site answer: synthetic spoken reply');
  if(!await menu.isVisible())await launcher.click();await menu.getByRole('button',{name:'Stop voice',exact:true}).click();assert(await menu.locator('#siteDiamond-stopVoice').isHidden());
- await menu.getByRole('button',{name:/Share a selected tab/}).click();await page.getByText('Browser tab sharing was cancelled.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.__screenRequested),1);
- await launcher.click();assert(await menu.locator('#siteDiamond-stopScreen').isHidden());await page.locator('#aiClose').click();
+ await menu.locator('#siteDiamond-selected').click();await page.getByText('Browser tab sharing was cancelled.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.__screenRequested),1);
+ await launcher.click();assert(await menu.locator('#siteDiamond-stopScreen').isHidden());
+ await page.evaluate(()=>{window.__screenScenario='reject';window.__stopped=false});await menu.locator('#siteDiamond-selected').click();await page.getByText(/Could not safely isolate this website/).waitFor();assert(await page.evaluate(()=>window.__stopped));assert.equal(calls.length,2);assert(!await page.evaluate(()=>window.__restricted));
+ await launcher.click();await page.evaluate(()=>{window.__screenScenario='allow';window.__stopped=false});await menu.locator('#siteDiamond-selected').click();await page.getByText(/Website content is ready/).waitFor();assert(await page.evaluate(()=>window.__captureTargetIsPage&&window.__restricted&&window.__screenOptions.audio===false));await prompt.fill('synthetic website content');await prompt.press('Enter');await page.getByText('Canonical Site answer: synthetic website content',{exact:true}).waitFor();assert(calls.at(-1).screenShareActive);assert.match(calls.at(-1).screenImage,/^data:image\/jpeg;base64,/);assert(!calls.at(-1).screenContext.includes('includes DIAMOND'));
+ await launcher.click();await menu.locator('#siteDiamond-stopScreen').click();assert(await page.evaluate(()=>window.__stopped));await page.locator('#aiClose').click();
  assert(!await page.evaluate(()=>JSON.stringify(Object.entries(localStorage)).includes('synthetic voice draft')||JSON.stringify(Object.entries(sessionStorage)).includes('synthetic voice draft')));
  await page.goto(base+'/private',{waitUntil:'domcontentloaded'});assert.equal(await page.locator('script[src*="diamond-composer"],[data-diamond-composer]').count(),0);
  const unsupported=await browser.newContext({viewport:{width:390,height:844}}),mobile=await unsupported.newPage();
