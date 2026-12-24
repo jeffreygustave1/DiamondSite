@@ -1277,113 +1277,30 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "maps") {
+    // Public Nominatim's aggregate rate and acceptable-use constraints cannot
+    // be guaranteed by this distributed Pages app. Do not query it. City and
+    // landmark results use a single official Wikimedia coordinate search;
+    // business / street addresses use the explicit Maps experience fallback.
+    const mapReply=(results,notice)=>Response.json({results,sources:results.length?["Wikipedia public geographic coordinates"]:[],hasMore:false,notice},{headers:{"Cache-Control":"no-store"}});
+    if(/^\d{1,6}[a-z]?\s/i.test(query))return mapReply([],"Street addresses: use the explicit US Census address lookup in Maps.");
+    if(/\b(coffee shops?|cafes?|coffeehouses?|restaurants?|dining|bars?|pubs?|hotels?|motels?|gas stations?|fuel|grocery stores?|supermarkets?|pharmacies|drugstores?|banks?|near me|nearby)\b/i.test(query))return mapReply([],"Live business-directory results are unavailable here. Use the official map search link.");
     try {
-      const categoryRules = [
-        { pattern: /\b(coffee shops?|cafes?|coffeehouses?)\b/i, label: "Coffee shop", searchTerm: "coffee", filters: ['["amenity"="cafe"]', '["shop"="coffee"]'] },
-        { pattern: /\b(restaurants?|dining)\b/i, label: "Restaurant", searchTerm: "restaurant", filters: ['["amenity"="restaurant"]'] },
-        { pattern: /\b(bars?|pubs?)\b/i, label: "Bar", searchTerm: "bar", filters: ['["amenity"="bar"]', '["amenity"="pub"]'] },
-        { pattern: /\b(hotels?|motels?|lodging)\b/i, label: "Hotel", searchTerm: "hotel", filters: ['["tourism"="hotel"]', '["tourism"="motel"]'] },
-        { pattern: /\b(gas stations?|fuel)\b/i, label: "Gas station", searchTerm: "gas station", filters: ['["amenity"="fuel"]'] },
-        { pattern: /\b(grocery stores?|supermarkets?)\b/i, label: "Grocery store", searchTerm: "supermarket", filters: ['["shop"="supermarket"]', '["shop"="grocery"]'] },
-        { pattern: /\b(libraries)\b/i, label: "Library", searchTerm: "library", filters: ['["amenity"="library"]'] },
-        { pattern: /\b(parks?)\b/i, label: "Park", searchTerm: "park", filters: ['["leisure"="park"]'] },
-        { pattern: /\b(pharmacies|drugstores?)\b/i, label: "Pharmacy", searchTerm: "pharmacy", filters: ['["amenity"="pharmacy"]'] },
-        { pattern: /\b(hospitals?)\b/i, label: "Hospital", searchTerm: "hospital", filters: ['["amenity"="hospital"]'] },
-        { pattern: /\b(banks?)\b/i, label: "Bank", searchTerm: "bank", filters: ['["amenity"="bank"]'] },
-        { pattern: /\b(schools?)\b/i, label: "School", searchTerm: "school", filters: ['["amenity"="school"]'] }
-      ];
-      const rule = categoryRules.find(item => item.pattern.test(query));
-      if (rule) {
-        const locality = query.replace(rule.pattern, " ").replace(/\b(in|near|around|at)\b/gi, " ").replace(/[,:]+/g, " ").replace(/\s+/g, " ").trim();
-        if (locality.length >= 2) {
-          const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
-          geoUrl.searchParams.set("q", locality);
-          geoUrl.searchParams.set("format", "jsonv2");
-          geoUrl.searchParams.set("limit", "1");
-          const geoResponse = await fetch(geoUrl, {
-            headers: { "Accept": "application/json", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
-            signal: AbortSignal.timeout(6500)
-          });
-          if (geoResponse.ok) {
-            const geoItems = await geoResponse.json();
-            const center = geoItems?.[0];
-            const lat = Number(center?.lat), lon = Number(center?.lon);
-            if (Number.isFinite(lat) && Number.isFinite(lon)) {
-              const poiUrl = new URL("https://nominatim.openstreetmap.org/search");
-              poiUrl.searchParams.set("q", rule.searchTerm + " " + locality);
-              poiUrl.searchParams.set("format", "jsonv2");
-              poiUrl.searchParams.set("limit", "40");
-              poiUrl.searchParams.set("addressdetails", "1");
-              const poiResponse = await fetch(poiUrl, {
-                headers: { "Accept": "application/json", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
-                signal: AbortSignal.timeout(9000)
-              });
-              if (poiResponse.ok) {
-                const places = await poiResponse.json();
-                const seen = new Set();
-                const results = (places || []).map(place => {
-                  const placeLat = Number(place.lat), placeLon = Number(place.lon);
-                  if (!Number.isFinite(placeLat) || !Number.isFinite(placeLon)) return null;
-                  const dLat = (placeLat - lat) * Math.PI / 180;
-                  const dLon = (placeLon - lon) * Math.PI / 180;
-                  const distance = 2 * 6371000 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(lat * Math.PI / 180) * Math.cos(placeLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2));
-                  if (distance > 18000) return null;
-                  const key = place.place_id || (place.osm_type + ":" + place.osm_id);
-                  if (seen.has(key)) return null;
-                  seen.add(key);
-                  const address = place.address || {};
-                  const name = cleanText(place.name || place.display_name?.split(",")[0] || "");
-                  if (!name) return null;
-                  const detail = [address.house_number, address.road, address.neighbourhood || address.suburb, address.city || address.town || address.village || locality, address.state, address.postcode].filter(Boolean).join(", ");
-                  return {
-                    title: name,
-                    url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(placeLat) + "&mlon=" + encodeURIComponent(placeLon) + "#map=17/" + encodeURIComponent(placeLat) + "/" + encodeURIComponent(placeLon),
-                    displayUrl: "OpenStreetMap",
-                    snippet: cleanText(place.display_name || rule.label),
-                    address: cleanText(detail),
-                    category: cleanText(place.type || place.category || rule.label).replace(/_/g, " "),
-                    lat: placeLat, lon: placeLon, distance: Math.round(distance), source: "OpenStreetMap"
-                  };
-                }).filter(Boolean).sort((x,y) => x.distance - y.distance).slice(0, 40);
-                return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore: false, notice: results.length + " " + rule.label.toLowerCase() + " locations near " + locality + " · OpenStreetMap" }, { headers: { "Cache-Control": "public, max-age=300" } });
-              }
-            }
-          }
-        }
-      }
-      const geoUrl = new URL("https://nominatim.openstreetmap.org/search");
-      geoUrl.searchParams.set("q", query);
-      geoUrl.searchParams.set("format", "jsonv2");
-      geoUrl.searchParams.set("limit", "40");
-      geoUrl.searchParams.set("dedupe", "1");
-      geoUrl.searchParams.set("addressdetails", "1");
-      const response = await fetch(geoUrl, {
-        headers: { "Accept": "application/json", "Accept-Language": "en-US,en;q=0.9", "User-Agent": "DiamondSite/0.1 (https://diamondsite.pages.dev)" },
-        signal: AbortSignal.timeout(6500)
-      });
-      if (!response.ok) throw new Error("Map search returned " + response.status);
-      const places = await response.json();
-      const seenPlaces = new Set();
-      const results = (places || []).map(place => {
-        const lat = Number(place.lat), lon = Number(place.lon);
-        const key = place.place_id || (place.osm_type + ":" + place.osm_id);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || seenPlaces.has(key)) return null;
-        seenPlaces.add(key);
-        const address = place.address || {};
-        const category = cleanText(place.type || place.category || "Location").replace(/_/g," ");
-        const detail = [address.road, address.neighbourhood || address.suburb, address.city || address.town || address.village, address.state].filter(Boolean).join(", ");
-        return {
-          title: cleanText(place.name || place.display_name?.split(",")[0] || "Place"),
-          url: "https://www.openstreetmap.org/?mlat=" + encodeURIComponent(lat) + "&mlon=" + encodeURIComponent(lon) + "#map=16/" + encodeURIComponent(lat) + "/" + encodeURIComponent(lon),
-          displayUrl: "OpenStreetMap", snippet: cleanText(place.display_name || ""),
-          address: cleanText(detail), category, lat, lon,
-          importance: Number(place.importance) || 0, source: "OpenStreetMap"
-        };
-      }).filter(Boolean).sort((a,b) => b.importance - a.importance);
-      return Response.json({ results, sources: results.length ? ["OpenStreetMap"] : [], hasMore:false, notice: results.length + " map locations · OpenStreetMap · Up to 40 matches per search" }, { headers: { "Cache-Control": "public, max-age=300" } });
-    } catch (error) {
-      return Response.json({ results: [], sources: [], notice: "Map search is temporarily unavailable. Please try again." }, { headers: { "Cache-Control": "public, max-age=60" } });
-    }
+      const url=new URL("https://en.wikipedia.org/w/api.php");
+      for(const [key,value] of Object.entries({action:"query",generator:"search",gsrsearch:query,gsrnamespace:"0",gsrlimit:"8",prop:"coordinates|info",inprop:"url",colimit:"1",format:"json",formatversion:"2",maxlag:"5"}))url.searchParams.set(key,value);
+      const response=await fetch(url,{headers:{Accept:"application/json","User-Agent":"DiamondSite/0.1 (https://diamondsite.pages.dev)"},signal:AbortSignal.timeout(3000)});
+      if(!response.ok)return mapReply([],"Public place coordinates are temporarily unavailable. Open the official map search.");
+      const data=await response.json();if(data.error)return mapReply([],"Public place coordinates are temporarily unavailable. Open the official map search.");
+      const terms=String(query).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+      const results=(data.query?.pages||[]).sort((a,b)=>(a.index||999)-(b.index||999)).flatMap(page=>{
+        const c=page.coordinates?.find(x=>x.globe==="earth"||!x.globe),title=cleanText(page.title||"");
+        if(!title||!Number.isFinite(c?.lat)||!Number.isFinite(c?.lon)||Math.abs(c.lat)>90||Math.abs(c.lon)>180)return [];
+        const lower=title.toLowerCase(),hits=terms.filter(t=>lower.includes(t)).length;
+        if(terms.length&&hits<Math.max(1,Math.ceil(terms.length/2)))return [];
+        const link="https://en.wikipedia.org/wiki/"+encodeURIComponent(title.replace(/ /g,"_"));
+        return [{title,label:title,url:link,displayUrl:"Wikipedia",snippet:"Public geographic coordinates from Wikipedia; confirm the place name before navigating.",category:"Public geographic entry",lat:c.lat,lon:c.lon,source:"Wikipedia public coordinates"}];
+      }).slice(0,6);
+      return mapReply(results,results.length?results.length+" public geographic entries · Confirm the place name.":"No verified public geographic coordinates. Use the official map search.");
+    }catch{return mapReply([],"Public place lookup unavailable. Use the official map search.")}
   }
 
   if (kind === "images") {
