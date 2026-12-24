@@ -69,3 +69,39 @@ html[data-theme="light"] body.browser-newtab-mode:is([data-home-weather="rain"],
 html[data-theme="light"] body.browser-newtab-mode:is([data-home-weather="rain"],[data-home-weather="storm"]) #homeWeatherBackdrop::before{background-image:repeating-linear-gradient(112deg,transparent 0 29px,rgba(65,105,145,.34) 29px 31px,transparent 31px 61px)}
 @media(prefers-reduced-motion:reduce){#homeWeatherBackdrop::before,#homeWeatherBackdrop::after{animation:none!important}}
 body.diamond-fewer-motion #homeWeatherBackdrop::before,body.diamond-fewer-motion #homeWeatherBackdrop::after{animation:none!important}
+
+/* Readable optional extended forecast, spanning the composer grid. */
+#homeWeatherForecast{grid-column:1/-1;min-height:0;text-align:left;width:100%;padding:12px 16px}
+#homeWeatherForecast summary{cursor:pointer;font-weight:700;font-size:13px;letter-spacing:.02em}
+#homeWeatherForecast p{margin:6px 0;font-size:11px;line-height:1.4}
+#homeWeatherForecast h3{font-size:13px;margin:12px 0 6px}
+#homeWeatherHourly{display:flex;overflow-x:auto;gap:8px;scrollbar-width:none;padding:2px 0 5px}
+.weather-hour-card{flex:0 0 108px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:5px;border:1px solid rgba(190,139,96,.25);border-radius:12px;padding:9px 7px;background:rgba(255,255,255,.045);font-size:11px}
+.weather-hour-card strong{font-size:18px}.weather-forecast-glyph{font-size:25px;color:#d8bfa1;line-height:1.2}
+.weather-hour-card span:not(.weather-forecast-glyph){min-height:27px}
+#homeWeatherDaily{display:grid;gap:4px}
+.weather-day-row{display:grid;grid-template-columns:minmax(64px,1fr) 28px minmax(80px,1.4fr) minmax(120px,1fr);align-items:center;gap:9px;padding:8px;border-bottom:1px solid rgba(190,139,96,.18);font-size:12px}
+.weather-day-temperatures{text-align:right;white-space:nowrap}
+main.search-active #homeWeatherForecast,body:not(.browser-newtab-mode) #homeWeatherForecast{display:none!important}
+@media(max-width:760px){#homeWeatherForecast{grid-row:3}.weather-day-row{grid-template-columns:minmax(58px,1fr) 24px minmax(74px,1fr) minmax(90px,1fr);gap:4px;padding:6px 2px;font-size:10px}.weather-day-temperatures{white-space:normal}.weather-hour-card{flex-basis:96px}}
+/* Recognizable sky features are dedicated, low-cost CSS illustrations. */
+#homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud){display:none;position:absolute;pointer-events:none}
+.weather-sun,.weather-moon{top:clamp(60px,10vh,150px);right:clamp(30px,10vw,160px);width:clamp(88px,13vw,170px);height:clamp(88px,13vw,170px);border-radius:50%;z-index:1}
+.weather-sun{background:radial-gradient(circle at 36% 35%,#fff7d0,#ffd169 62%,#f8b44c 100%);box-shadow:0 0 0 17px rgba(255,220,151,.13),0 0 0 38px rgba(255,209,116,.07),0 0 90px 15px rgba(255,212,110,.34);opacity:.83}
+.weather-moon{background:#dae4f5;box-shadow:0 0 36px rgba(202,214,250,.42);opacity:.83;overflow:hidden}
+.weather-moon::after{content:"";position:absolute;inset:-12% -15% 17% 20%;border-radius:50%;background:#282a43;box-shadow:0 0 14px #282a43}
+body.browser-newtab-mode[data-home-weather="clear"]:not([data-home-weather-night="true"]) .weather-sun{display:block!important}
+body.browser-newtab-mode[data-home-weather="clear"][data-home-weather-night="true"] .weather-moon{display:block!important}
+.weather-cloud{width:clamp(180px,31vw,500px);height:clamp(52px,8vw,132px);border-radius:999px;background:rgba(216,230,244,.60);box-shadow:0 11px 26px rgba(16,30,50,.14);opacity:.36;z-index:1}
+.weather-cloud::before,.weather-cloud::after{content:"";position:absolute;border-radius:50%;background:inherit;bottom:20%}
+.weather-cloud::before{width:43%;height:142%;left:12%}.weather-cloud::after{width:48%;height:165%;right:14%}
+.weather-cloud.cloud-one{top:14%;left:-5%;animation:weather-cloud-travel 38s ease-in-out infinite alternate}
+.weather-cloud.cloud-two{top:26%;right:-8%;transform:scale(.82);animation:weather-cloud-travel 46s ease-in-out infinite alternate-reverse}
+.weather-cloud.cloud-three{top:54%;left:28%;transform:scale(.65);opacity:.18;animation:weather-cloud-travel 54s ease-in-out infinite alternate}
+body.browser-newtab-mode:is([data-home-weather="cloud"],[data-home-weather="fog"],[data-home-weather="rain"],[data-home-weather="storm"],[data-home-weather="snow"]) .weather-cloud{display:block!important}
+body.browser-newtab-mode:is([data-home-weather="rain"],[data-home-weather="storm"]) .weather-cloud{background:rgba(158,181,205,.66)}
+#homeWeatherBackdrop::before,#homeWeatherBackdrop::after{z-index:2}
+@keyframes weather-cloud-travel{from{translate:-5vw 0}to{translate:9vw 0}}
+@media(prefers-reduced-motion:reduce){#homeWeatherBackdrop .weather-cloud{animation:none!important}}
+body.diamond-fewer-motion #homeWeatherBackdrop .weather-cloud{animation:none!important}
+html[data-theme="light"] .weather-cloud{background:rgba(255,255,255,.82)}html[data-theme="light"] .weather-forecast-glyph{color:#9b7149}
