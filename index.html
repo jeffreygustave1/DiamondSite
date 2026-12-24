@@ -1056,7 +1056,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row,#aiMessages .ai-assistant-row{margin:0;max-width:92%;display:flex;flex-direction:column;gap:4px;min-width:0}#aiMessages .ai-user-row{align-self:flex-end;align-items:flex-end}#aiMessages .ai-assistant-row{align-self:flex-start;align-items:flex-start}#aiMessages :is(.ai-user-row,.ai-assistant-row)>.ai-msg{max-width:100%}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-<link rel="stylesheet" href="/assets/home-atmosphere.css?v=7"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="/assets/diamond-voice-search.js?v=1"></script><link rel="stylesheet" href="/assets/continuous-discovery-v2.css"><script defer src="/assets/continuous-discovery-v2.js"></script><style id="diamondHomeBalancedLayout">
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=8"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="/assets/diamond-voice-search.js?v=1"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><style id="diamondHomeBalancedLayout">
 /* The previous news/sidebar arrangement made cinema shelves a tall right-hand
    column with an empty left side. Give discovery and entertainment their own
    responsive, full-width rows, preserving every existing card/player ID. */
@@ -1087,7 +1087,15 @@ details>summary:focus-visible{outline:2px solid #d8b77e;outline-offset:3px;borde
 details[open]>summary{font-weight:700}
 select{appearance:none;-webkit-appearance:none;background-image:none!important;cursor:pointer}
 select:focus-visible{outline:2px solid #d8b77e;outline-offset:2px}
-</style><style id="siteComposerHostLayout">#aiPanel .ai-head{min-height:62px!important;align-items:center!important}#siteDiamondOptions{flex:0 0 auto;position:relative;min-width:0}</style></head>
+</style><style id="siteComposerHostLayout">#aiPanel .ai-head{min-height:62px!important;align-items:center!important}#siteDiamondOptions{flex:0 0 auto;position:relative;min-width:0}</style><style id="diamondForegroundClarity">
+/* Keep the atmospheric scene and glass panels behind the foreground. The
+   existing crystal gradients retain their color; no soft-focus text. */
+:root{--crystal-small:0 -.3px 0 var(--crystal-edge),0 .5px 0 var(--crystal-depth);--crystal-label:0 -.4px 0 var(--crystal-edge),0 .6px 0 var(--crystal-depth)}
+body :is(main,#aiPanel,#browserShell,header,footer) :is(h1,h2,h3,h4,p,strong,b,small,label,summary,input,textarea,select,.ai-msg,.result-site,.snippet,.news-copy,.continuous-copy){filter:none!important}
+body :is(main,#aiPanel,#browserShell,header,footer) :is(p,strong,b,small,label,summary,.ai-msg,.snippet,.news-copy,.continuous-copy) {text-shadow:none!important}
+body.browser-newtab-mode main,body.browser-newtab-mode #homeDiscovery{filter:none!important;opacity:1!important}
+body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){filter:none!important;transform:none!important;image-rendering:auto}
+</style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
   <main>
