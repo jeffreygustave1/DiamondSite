@@ -13,7 +13,13 @@ try{
   if(req.resourceType()==='media'&&url.protocol!=='blob:'&&url.hostname!==new URL(BASE).hostname)return route.abort();
   return route.continue();
  });
- await page.goto(BASE+'/?cinema-smoke=1',{waitUntil:'domcontentloaded',timeout:45000});
+ for(let attempt=0;attempt<5;attempt++){
+  await page.goto(BASE+'/?cinema-smoke='+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
+  if(await page.locator('script[src="/assets/cinema-feeds-live-v1.js"]').count())break;
+  if(attempt===4)throw Error('Production schedule release not propagated');
+  await new Promise(resolve=>setTimeout(resolve,5000));
+ }
+
  await page.getByRole('heading',{name:'The Last Light',exact:true}).waitFor({timeout:45000});
  // Canonical DIAMOND Core source verification: acceptable live or explicitly stale metadata.
  const central=await page.request.get(BASE+'/api/creator-uploads',{timeout:20000});
@@ -76,5 +82,19 @@ try{
  await swipe(150,350);assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),original);
  await page.getByRole('button',{name:'Close full-size movie'}).click();
  assert.equal(await page.locator('#cinemaViewer').isVisible(),false);
+ // A three-hour absence must derive title/offset from the stored epoch, not the paused player.
+ await page.evaluate(()=>{const epoch=String(Date.now()-3*3600000);for(const key of ['diamondsite-cinema-real-v2-live-epoch','diamondsite-cinema-ai-v2-live-epoch','diamondsite-cinema-drama-v1-live-epoch'])localStorage.setItem(key,epoch)});
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelector('#aiMovieSpotlight [data-cinema-live-status]')?.textContent==='Schedule ended'&&document.querySelector('#dramaSpotlight [data-cinema-live-status]')?.textContent==='Schedule ended');
+ await page.locator('#classicArchiveToggle').click();
+ await page.waitForFunction(()=>document.querySelector('#movieSpotlight [data-feed-title]')?.textContent!=='Feature presentation');
+ const current=await page.locator('#movieSpotlight [data-feed-title]').textContent();
+ assert.notEqual(current,original,'3-hour absence should advance the live classic movie');
+ assert.match(await page.locator('#movieSpotlight [data-cinema-live-status]').textContent(),/Virtual live/);
+ await page.locator('#movieSpotlight [data-cinema-prev]').click();
+ assert.equal(await page.locator('#movieSpotlight [data-cinema-live-status]').textContent(),'On demand');
+ await page.locator('#movieSpotlight [data-cinema-live]').click();
+ assert.equal(await page.locator('#movieSpotlight [data-feed-title]').textContent(),current);
+ console.log('Three-hour reopened virtual channel advanced, finite animation/drama ended, on-demand rewind and Return to live verified.');
  console.log('Live AI chapter advancement, full-size movie viewer, mobile swipes and independent real/AI titles passed.');
 }finally{await browser.close()}
