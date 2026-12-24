@@ -19,7 +19,7 @@ try{
   console.log('Layout',width,JSON.stringify(g));
  }
  assert.equal(await page.locator('#diamondSiteFooter .footer-chevron').count(),0);
- assert(!((await page.locator('#aiModeCurrent').textContent()).includes('⌄')));
+ assert.equal(await page.locator('#aiModeCurrent').count(),0);assert(!((await page.locator('#siteDiamond-modeButton').textContent()).includes('⌄')));
  const archive=page.locator('#classicArchive'),summary=page.locator('#classicArchiveToggle');
  assert.equal(await summary.evaluate(s=>getComputedStyle(s).listStyleType),'none');assert.equal(await page.locator('#dramaSpotlight select').evaluate(s=>getComputedStyle(s).appearance),'none');
  await summary.click();assert(await archive.evaluate(x=>x.open));await summary.click();assert(!await archive.evaluate(x=>x.open));
