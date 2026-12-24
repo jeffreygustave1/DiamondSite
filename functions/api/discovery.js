@@ -91,6 +91,6 @@ export async function onRequestGet({request,waitUntil}={}){
   const raw=url.searchParams.get("page"),page=/^\d{1,2}$/.test(raw||"")?Number(raw):0;
   return Response.json(pageOf(snapshot,page,url.searchParams.get("snapshot")||""),{headers:{"Cache-Control":"public,max-age=60"}});
  }
- const results=snapshot.results.slice(0,24);
+ const results=snapshot.results.slice(0,24).map(item=>({...item,thumbnail:safeThumbnailUrl(item.thumbnail,item.source)}));
  return Response.json({results,updatedAt:snapshot.updatedAt,sources:snapshot.sources,notice:results.length+" fresh stories from "+snapshot.sources.length+" publisher feeds"},{headers:{"Cache-Control":"public, max-age=300, stale-while-revalidate=600"}});
 }
