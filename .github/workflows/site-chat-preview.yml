@@ -15,6 +15,7 @@ jobs:
       - run: node --test site-chat/test.mjs
       - run: python -m pip install Pillow && python site-chat/build.py
       - run: npm install --no-save --ignore-scripts playwright@1.52.0 && google-chrome --version && node site-chat/browser-test.cjs
+      - run: LIVE_URL=https://diamondsitechat.pages.dev/ node site-chat/browser-test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: Diamond-Site-Chat-preview
