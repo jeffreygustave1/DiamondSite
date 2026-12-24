@@ -42,6 +42,9 @@ jobs:
       - name: Test reviewed realistic and fruit creator title rotations
         run: node --test tests/creator-spotlight.test.mjs tests/fruit-creator-shelf.test.mjs
 
+      - name: Test licensed Haiti culture, official football and ESPN headline metadata
+        run: node --test tests/haiti-spotlight.test.mjs tests/sports-headlines.test.mjs
+
       - name: Test privacy-preserving weather API
         run: node --test tests/home-weather.test.mjs
 
@@ -138,3 +141,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/site-live-context-browser.mjs
+
+      - name: Test latest sports and Beautiful Haiti homepage sections
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/haiti-sports-browser.mjs
