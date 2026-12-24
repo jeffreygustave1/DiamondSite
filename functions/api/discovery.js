@@ -29,7 +29,9 @@ function imageFrom(block) {
 async function readFeed(feed) {
   const response=await fetch(feed.url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/atom+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8500)});
   if(!response.ok)throw new Error(feed.name+" feed returned "+response.status);
-  const xml=await response.text();
+  // Do not allow an unexpectedly large publisher response to consume unlimited memory.
+  const reader=response.body.getReader(),decoder=new TextDecoder();let xml='',bytes=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>1048576)throw Error('Publisher feed too large');xml+=decoder.decode(value,{stream:true})}xml+=decoder.decode()}finally{await reader.cancel().catch(()=>{})}
   const entries=xml.match(/<(?:item|entry)(?:\s[^>]*)?>[\s\S]*?<\/(?:item|entry)>/gi)||[];
   return entries.slice(0,12).map(block=>{
     const title=tag(block,"title").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
@@ -43,12 +45,43 @@ async function readFeed(feed) {
     return {title,url:link,displayUrl:feed.name,source:feed.name,category:feed.category,snippet:description.replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,300),thumbnail:imageFrom(block),publishedAt:timestamp?new Date(timestamp).toISOString():null,_timestamp:timestamp};
   }).filter(Boolean);
 }
-export async function onRequestGet() {
+const PAGE_SIZE=8, MAX_ITEMS=48, TTL=300000;
+let memo=null,pending=null;
+export function canonicalId(value){
+ try{const u=new URL(value);if(u.protocol!=="https:"&&u.protocol!=="http:")return null;return "https://"+u.host.toLowerCase()+u.pathname.replace(/\/+$/,'') }catch{return null}
+}
+export function pageOf(snapshot,requested=0,previous=""){
+ const reset=Boolean(previous&&previous!==snapshot.updatedAt);
+ const page=reset?0:Math.max(0,Math.min(6,Number.isInteger(requested)?requested:0));
+ const start=page*PAGE_SIZE,results=snapshot.results.slice(start,start+PAGE_SIZE);
+ const nextPage=start+PAGE_SIZE<snapshot.results.length?page+1:null;
+ return {results,updatedAt:snapshot.updatedAt,snapshot:snapshot.updatedAt,sources:snapshot.sources,page,nextPage,hasMore:nextPage!==null,reset,total:snapshot.results.length};
+}
+async function getSnapshot(request,waitUntil){
+ const now=Date.now();if(memo&&now-memo.fetchedAt<TTL)return memo;
+ const cache=globalThis.caches?.default;
+ const key=request?new Request(new URL("/api/discovery-snapshot-cache-v1",request.url)):null;
+ try{if(cache&&key){const hit=await cache.match(key);if(hit){const data=await hit.json();if(now-data.fetchedAt<TTL){memo=data;return data}}}}catch{}
+ if(!pending)pending=(async()=>{
   const groups=await Promise.allSettled(FEEDS.map(readFeed));
-  const stories=groups.flatMap((result)=>result.status==="fulfilled"?result.value:[]);
-  const unique=new Map();
-  for(const story of stories){const key=story.url.replace(/[?#].*$/,"");if(!unique.has(key))unique.set(key,story);}
-  const results=[...unique.values()].sort((a,b)=>b._timestamp-a._timestamp).slice(0,24).map(({_timestamp,...story})=>story);
-  const updatedAt=new Date().toISOString();
-  return Response.json({results,updatedAt,sources:FEEDS.map(feed=>feed.name),notice:results.length+" fresh stories from "+FEEDS.length+" publisher feeds"},{headers:{"Cache-Control":"public, max-age=300, stale-while-revalidate=600"}});
+  const stories=groups.flatMap(result=>result.status==="fulfilled"?result.value:[]);
+  const unique=new Map();for(const story of stories){const id=canonicalId(story.url);if(id&&!unique.has(id))unique.set(id,{...story,id});}
+  const results=[...unique.values()].sort((a,b)=>b._timestamp-a._timestamp).slice(0,MAX_ITEMS).map(({_timestamp,...story})=>story);
+  const data={results,updatedAt:new Date().toISOString(),fetchedAt:Date.now(),sources:FEEDS.filter((_,i)=>groups[i].status==="fulfilled").map(feed=>feed.name)};
+  // Cache even temporarily empty results to avoid retry storms.
+  memo=data;
+  if(cache&&key&&waitUntil)waitUntil(cache.put(key,Response.json(data,{headers:{"Cache-Control":"public,max-age=300"}})).catch(()=>{}));
+  return data;
+ })().finally(()=>{pending=null});
+ return pending;
+}
+export async function onRequestGet({request,waitUntil}={}){
+ const snapshot=await getSnapshot(request,waitUntil);
+ const url=request?new URL(request.url):null;
+ if(url?.searchParams.has("page")){
+  const raw=url.searchParams.get("page"),page=/^\d{1,2}$/.test(raw||"")?Number(raw):0;
+  return Response.json(pageOf(snapshot,page,url.searchParams.get("snapshot")||""),{headers:{"Cache-Control":"public,max-age=60"}});
+ }
+ const results=snapshot.results.slice(0,24);
+ return Response.json({results,updatedAt:snapshot.updatedAt,sources:snapshot.sources,notice:results.length+" fresh stories from "+snapshot.sources.length+" publisher feeds"},{headers:{"Cache-Control":"public, max-age=300, stale-while-revalidate=600"}});
 }
