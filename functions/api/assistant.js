@@ -51,7 +51,7 @@ export async function onRequestPost({ request, env }) {
       body: JSON.stringify({ message, mode, history, memory: [], images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
     const data = await upstream.json();
-    if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
+    if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable.", errorCode: data?.errorCode || "MODEL_UNAVAILABLE", requestId: data?.requestId || null }, upstream.status);
     const answer = String(data?.answer || "").trim();
     if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
     return json({ answer, mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: false });
