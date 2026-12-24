@@ -1,0 +1,39 @@
+/* The homepage composer remains the normal search form in search-results mode. */
+#homeSearchLayout{display:grid;grid-template-columns:minmax(135px,200px) minmax(0,1fr) minmax(135px,200px);align-items:center;gap:14px;width:min(1100px,100%);margin:0 auto}
+body.browser-newtab-mode #homeSearchLayout #searchForm{width:100%;min-width:0;margin:0!important}
+.home-atmosphere-card{min-width:0;padding:11px 13px;border:1px solid rgba(190,139,96,.36);border-radius:17px;background:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.022));box-shadow:inset 0 1px rgba(255,255,255,.10),0 10px 24px #0002;backdrop-filter:blur(14px);color:var(--ink,#c7b7a5);font-size:12px}
+.home-atmosphere-card .atmosphere-label{font-size:10px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:inherit;opacity:.86}
+.home-weather-reading{display:flex;align-items:center;gap:8px;margin:5px 0;min-width:0}
+#homeWeatherIcon{font-size:26px;line-height:1;flex:none;color:#d8bfa1;text-shadow:0 1px 3px #0003}
+#homeWeatherTemp,#homeClockTime{font-size:clamp(18px,2vw,26px);font-weight:750;line-height:1.1;white-space:nowrap;color:inherit}
+#homeWeatherDesc,#homeWeatherLocation,#homeClockZone,#homeClockDate{display:block;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+#homeWeatherLocation,#homeClockDate{font-weight:650}
+#homeWeatherStatus{margin:3px 0 0;font-size:10px;line-height:1.35;opacity:.85}
+#homeWeatherSource{font-size:10px;color:inherit;text-decoration:underline;text-underline-offset:2px}
+#homeWeatherChoices{margin-top:5px;font-size:11px}#homeWeatherChoices summary{cursor:pointer;color:inherit}
+#homeWeatherChoices[open]{padding-top:4px}
+#homeWeatherChoices .weather-choice-buttons{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+#homeWeatherChoices button,#homeWeatherChoices select{font:inherit;border:1px solid rgba(190,139,96,.44);border-radius:8px;background:rgba(255,255,255,.07);color:inherit;padding:5px;max-width:100%}
+#homeWeatherChoices select{width:100%}#homeWeatherChoices select option{background:#39291f;color:#cfbcab}
+#homeWeatherChoices p{font-size:10px;line-height:1.35;margin:4px 0}
+#homeClock{display:flex;flex-direction:column;gap:4px;align-items:flex-end;text-align:right}
+main.search-active #homeSearchLayout{display:contents}main.search-active #homeSearchLayout .home-atmosphere-card{display:none!important}
+body:not(.browser-newtab-mode) #homeSearchLayout .home-atmosphere-card{display:none!important}
+body.browser-newtab-mode[data-home-time="night"]{background:radial-gradient(ellipse at 48% 0%,#362d40 0,transparent 44%),linear-gradient(180deg,#201b24 0,#171320 70%,#130f19)!important}
+body.browser-newtab-mode[data-home-weather="clear"]{background:radial-gradient(ellipse at 48% 0%,#63472a 0,transparent 42%),linear-gradient(180deg,#302219,#1c1511 70%,#16100d)!important}
+body.browser-newtab-mode[data-home-weather-night="true"]{background:radial-gradient(ellipse at 52% 0%,#383247 0,transparent 45%),linear-gradient(180deg,#201b28,#13131c 80%)!important}
+body.browser-newtab-mode[data-home-weather="cloud"],body.browser-newtab-mode[data-home-weather="fog"]{background:radial-gradient(ellipse at 50% 0%,#42404a 0,transparent 45%),linear-gradient(180deg,#2a2832,#1a191e 80%)!important}
+body.browser-newtab-mode[data-home-weather="rain"],body.browser-newtab-mode[data-home-weather="storm"]{background:radial-gradient(ellipse at 50% 0%,#384653 0,transparent 45%),linear-gradient(180deg,#202b34,#171d25 75%,#141820)!important}
+body.browser-newtab-mode[data-home-weather="rain"]::before,body.browser-newtab-mode[data-home-weather="storm"]::before{inset:-10%!important;width:120vw!important;height:120vh!important;min-width:0!important;min-height:0!important;filter:none!important;border-radius:0!important;background:repeating-linear-gradient(116deg,transparent 0 24px,rgba(169,191,209,.12) 24px 25px,transparent 25px 47px)!important;opacity:.48!important;animation:diamond-weather-rain 12s linear infinite!important}
+body.browser-newtab-mode[data-home-weather="snow"]{background:radial-gradient(ellipse at 50% 0%,#465365 0,transparent 45%),linear-gradient(180deg,#252f3d,#1b2430 80%)!important}
+body.browser-newtab-mode[data-home-weather="snow"]::before{inset:-5%!important;width:110vw!important;height:110vh!important;min-width:0!important;min-height:0!important;filter:none!important;border-radius:0!important;background:radial-gradient(circle at 13px 21px,rgba(238,244,250,.36) 0 1.2px,transparent 2px) 0 0/75px 80px,radial-gradient(circle at 41px 12px,rgba(238,244,250,.25) 0 1px,transparent 2px) 0 0/105px 93px!important;opacity:.52!important;animation:diamond-weather-snow 28s linear infinite!important}
+@keyframes diamond-weather-rain{from{transform:translateY(-25px)}to{transform:translateY(25px)}}
+@keyframes diamond-weather-snow{from{transform:translateY(-40px)}to{transform:translateY(40px)}}
+html[data-theme="light"] body.browser-newtab-mode:is([data-home-time="night"],[data-home-weather]){background:radial-gradient(ellipse at 50% 0%,#f2e5d7 0,transparent 40%),linear-gradient(180deg,#fffdfa,#eee8df)!important}
+html[data-theme="light"] body.browser-newtab-mode:is([data-home-weather="rain"],[data-home-weather="storm"],[data-home-weather="cloud"],[data-home-weather="fog"],[data-home-weather="snow"]){background:radial-gradient(ellipse at 50% 0%,#e1e8ef 0,transparent 40%),linear-gradient(180deg,#f7fafc,#eceaf0)!important}
+html[data-theme="light"] .home-atmosphere-card{background:linear-gradient(145deg,#ffffffcf,#f6f0e8a8);color:#685344}html[data-theme="light"] #homeWeatherIcon{color:#9b7149}
+html[data-theme="light"] #homeWeatherChoices select option{background:#f8f4ef;color:#685344}
+@media(max-width:650px){#homeSearchLayout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}#homeSearchLayout #searchForm{grid-column:1/-1;grid-row:2}#homeWeather{grid-column:1;grid-row:1}#homeClock{grid-column:2;grid-row:1;align-self:start}.home-atmosphere-card{padding:9px 10px;border-radius:12px}#homeWeatherTemp,#homeClockTime{font-size:19px}#homeWeatherIcon{font-size:21px}#homeWeatherChoices button,#homeWeatherChoices select{font-size:10px}}
+@media(prefers-reduced-motion:reduce){body.browser-newtab-mode::before,body.browser-newtab-mode::after{animation:none!important}}
+body.diamond-fewer-motion.browser-newtab-mode::before,body.diamond-fewer-motion.browser-newtab-mode::after{animation:none!important}
+[hidden]{display:none!important}
