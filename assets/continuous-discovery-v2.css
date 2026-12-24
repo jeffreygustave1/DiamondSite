@@ -1,0 +1,23 @@
+#continuousDiscovery{margin:15px 0 0;min-width:0;color:inherit}
+#continuousDiscovery .continuous-head{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#continuousDiscovery h3{margin:0;font-size:clamp(18px,2vw,25px)}
+#continuousDiscovery .continuous-kicker,#continuousDiscovery .continuous-source{font-size:11px;font-weight:750;letter-spacing:.02em;opacity:.8}
+#continuousDiscovery .continuous-note,#continuousDiscovery .continuous-status{font-size:12px;opacity:.85;margin:9px 0;line-height:1.4}
+#continuousDiscovery .continuous-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#continuousDiscovery .continuous-card{min-width:0;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:color-mix(in srgb,currentColor 3%,transparent)}
+#continuousDiscovery .continuous-link{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+#continuousDiscovery .continuous-link strong{font-size:16px;line-height:1.36}
+#continuousDiscovery .continuous-snippet,#continuousDiscovery .continuous-date{font-size:12px;line-height:1.4;opacity:.8}
+#continuousDiscovery .continuous-link:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 7%,transparent);border-radius:12px}
+#continuousDiscovery .continuous-controls{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+#continuousDiscovery .continuous-button{border:1px solid color-mix(in srgb,currentColor 30%,transparent);color:inherit;background:transparent;border-radius:999px;padding:10px 16px;font:inherit;font-size:13px;cursor:pointer}
+#continuousDiscovery .continuous-button[hidden]{display:none!important}
+#continuousDiscovery .continuous-button:disabled{opacity:.55;cursor:wait}
+#continuousDiscovery .continuous-sentinel{height:2px}
+@media(max-width:650px){#continuousDiscovery .continuous-list{grid-template-columns:1fr}#continuousDiscovery .continuous-link{padding:12px}#continuousDiscovery .continuous-head{align-items:start}#continuousDiscovery .continuous-kicker{font-size:10px;text-align:right}}
+
+#continuousDiscovery .continuous-visual{display:flex;align-items:center;justify-content:center;position:relative;aspect-ratio:16/8;overflow:hidden;border-radius:10px;background:linear-gradient(145deg, color-mix(in srgb,currentColor 17%,transparent),color-mix(in srgb,currentColor 4%,transparent));min-width:0}
+#continuousDiscovery .continuous-visual-fallback{font-size:12px;letter-spacing:.04em;text-align:center;padding:8px;opacity:.8}
+#continuousDiscovery .continuous-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;display:block}
+#continuousDiscovery .has-publisher-image .continuous-image{opacity:1}
+#continuousDiscovery .continuous-visual-fallback[hidden]{display:none!important}

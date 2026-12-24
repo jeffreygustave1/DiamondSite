@@ -50,10 +50,19 @@ let memo=null,pending=null;
 export function canonicalId(value){
  try{const u=new URL(value);if(u.protocol!=="https:"&&u.protocol!=="http:")return null;return "https://"+u.host.toLowerCase()+u.pathname.replace(/\/+$/,'') }catch{return null}
 }
+export function safeThumbnailUrl(value,source){
+ try{
+  const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||!(/\.(?:jpe?g|png|webp|avif)$/i.test(u.pathname)))return null;
+  const h=u.hostname.toLowerCase(),domain=name=>h===name||h.endsWith('.'+name);
+  const allowed=source==='NPR'?(domain('npr.org')||h==='npr.brightspotcdn.com'):source==='NASA'?domain('nasa.gov'):source==='ScienceDaily'?domain('sciencedaily.com'):source==='Phys.org'?(domain('phys.org')||['scx1.b-cdn.net','scx2.b-cdn.net'].includes(h)):false;
+  if(!allowed||[...u.searchParams.values()].some(x=>/^(?:video|audio)\/|^(?:mp3|mp4|webm|m4a|wav|ogg|m3u8)$/i.test(x)))return null;
+  return u.href;
+ }catch{return null}
+}
 export function pageOf(snapshot,requested=0,previous=""){
  const reset=Boolean(previous&&previous!==snapshot.updatedAt);
  const page=reset?0:Math.max(0,Math.min(6,Number.isInteger(requested)?requested:0));
- const start=page*PAGE_SIZE,results=snapshot.results.slice(start,start+PAGE_SIZE);
+ const start=page*PAGE_SIZE,results=snapshot.results.slice(start,start+PAGE_SIZE).map(item=>({...item,thumbnail:safeThumbnailUrl(item.thumbnail,item.source)}));
  const nextPage=start+PAGE_SIZE<snapshot.results.length?page+1:null;
  return {results,updatedAt:snapshot.updatedAt,snapshot:snapshot.updatedAt,sources:snapshot.sources,page,nextPage,hasMore:nextPage!==null,reset,total:snapshot.results.length};
 }
