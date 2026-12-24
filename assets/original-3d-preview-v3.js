@@ -24,7 +24,7 @@ let index=0,pendingStart=true,visible=false,autoPaused=false,sequence=[],planRea
 function assignmentText(text){if(assignmentStatus)assignmentStatus.textContent=text}
 function show(text){if(status)status.textContent=text}
 function describe(){const c=CLIPS[index];if(title)title.textContent=c.title;show('Original 3D preview '+(index+1)+' of '+CLIPS.length+' · '+c.seconds+' seconds · silent')}
-function maybePlay(explicit=false){if(!planReady||!sequence.includes(index)||(!explicit&&(!pendingStart||!visible||document.hidden||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)))return;pendingStart=false;autoPaused=false;const p=video.play();if(p&&typeof p.catch==='function')p.catch(()=>show('Tap Play to watch the original silent preview.'))}
+function maybePlay(explicit=false){if(!explicit&&document.body.classList.contains('diamond-scroll-open'))return;if(!planReady||!sequence.includes(index)||(!explicit&&(!pendingStart||!visible||document.hidden||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)))return;pendingStart=false;autoPaused=false;const p=video.play();if(p&&typeof p.catch==='function')p.catch(()=>show('Tap Play to watch the original silent preview.'))}
 function select(i,explicit=false){
  if(!CLIPS[i]||!planReady||!sequence.includes(i))return;index=i;const c=CLIPS[i];video.pause();video.src=c.src;video.poster=c.poster;video.loop=false;video.muted=true;video.load();pendingStart=true;autoPaused=false;describe();
  if(controls)for(const b of controls.querySelectorAll('[data-preview-select]'))b.setAttribute('aria-pressed',String(Number(b.dataset.previewSelect)===index));
@@ -37,7 +37,7 @@ function acceptSequence(seq){
  if(!seq.includes(index)||video.getAttribute('src')!==CLIPS[index].src)select(seq[0]);
 }
 function pauseOffscreen(){if(!video.paused&&!video.ended){autoPaused=true;pendingStart=true;video.pause()}}
-video.addEventListener('play',()=>{pendingStart=false;autoPaused=false;describe()});
+document.addEventListener('diamondsite:scroll-open',()=>{pendingStart=false;autoPaused=false;video.pause()});video.addEventListener('play',()=>{pendingStart=false;autoPaused=false;describe()});
 video.addEventListener('pause',()=>{if(!autoPaused&&!video.ended){pendingStart=false}});
 video.addEventListener('ended',()=>{const next=nextClip(index,sequence);if(next===null){pendingStart=false;show('Approved previews finished. Choose a preview or replay this one.');return}select(next)});
 video.addEventListener('error',()=>{if(planReady&&sequence.includes(index)){pendingStart=false;show('Preview could not load. Please refresh to try again.')}});

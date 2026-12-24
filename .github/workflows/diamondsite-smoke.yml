@@ -190,6 +190,12 @@ jobs:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/search-quality-browser.mjs
 
+      - name: Test draggable in-page Scroll overlay and contained touch playback
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/home-scroll-overlay-browser.mjs
+
       - name: Test category-specific pagination and safe video source navigation
         if: ${{ !cancelled() }}
         env:
