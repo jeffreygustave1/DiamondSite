@@ -19,7 +19,7 @@ try{
  await ai.scrollIntoViewIfNeeded();
  const decode=await ai.evaluate(v=>v.canPlayType('video/mp4; codecs="avc1.42E01E"'));
  if(decode){
-  await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.readyState>=2&&v.currentTime>0&&!v.paused},{timeout:30000});
+  await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.readyState>=2&&v.currentTime>0&&!v.paused},null,{timeout:30000});
   const initial=await ai.evaluate(v=>({time:v.currentTime,duration:v.duration,src:v.currentSrc}));
   assert.equal(initial.duration,105);assert.match(initial.src,/chapter-01\.mp4/);
  }else console.log('Bundled Chromium has no H.264 decoder; UI and media metadata regressions still run.');
@@ -29,15 +29,29 @@ try{
  const slider=page.locator('#cinemaViewer [data-viewer-progress]');
  assert.equal(await slider.getAttribute('max'),'2520');
  if(decode){
-  await slider.evaluate(e=>{e.value='104';e.dispatchEvent(new Event('change',{bubbles:true}))});
-  await page.waitForFunction(()=>document.querySelector('#aiMoviePlayer').currentSrc.includes('chapter-02.mp4'),{timeout:12000});
+  await slider.evaluate(e=>{e.value='106';e.dispatchEvent(new Event('change',{bubbles:true}))});
+  await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.currentSrc.includes('chapter-02.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:20000});
   assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Last Light');
+  // Seek natively near the end of chapter 2; observe the genuine ended event
+  // automatically load chapter 3 without changing the movie's title.
+  await ai.evaluate(v=>{v.currentTime=v.duration-1});
+  try{await page.waitForFunction(()=>document.querySelector('#aiMoviePlayer').currentSrc.includes('chapter-03.mp4'),null,{timeout:20000});}
+  catch(e){console.log('Chapter advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,error:v.error?.message})));throw e}
+  assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Last Light');
+  // The last chapter's genuine end must advance to the next complete AI film.
+  await slider.evaluate(e=>{e.value='2516';e.dispatchEvent(new Event('change',{bubbles:true}))});
+  try{await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.currentSrc.includes('/midnight-ledger/chapter-01.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:25000});}
+  catch(e){console.log('Title advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,error:v.error?.message})));throw e}
+  assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Midnight Ledger');
+  assert.equal(await slider.getAttribute('max'),'1260');
  }
  await page.getByRole('button',{name:'Close full-size movie'}).click();
  assert.equal(await page.locator('#cinemaViewer').isVisible(),false);
  assert.equal(await ai.evaluate(v=>v.parentElement.hasAttribute('data-cinema-video-home')),true);
  await page.locator('#movieSpotlight [data-cinema-open]').click();
  const original=await page.locator('#cinemaViewer [data-viewer-title]').textContent();
+ const fit=await page.locator('#moviePlayer').evaluate(v=>{const a=v.getBoundingClientRect(),b=v.parentElement.getBoundingClientRect();return {a:{w:a.width,h:a.height},b:{w:b.width,h:b.height}}});
+ assert.ok(fit.a.w<=fit.b.w+1&&fit.a.h<=fit.b.h+1,'movie must fit inside viewport stage without cropping');
  async function swipe(yStart,yEnd){
   await page.locator('#cinemaViewer [data-cinema-stage]').evaluate((stage,[a,b])=>{
    const start=new Touch({identifier:1,target:stage,clientX:140,clientY:a});

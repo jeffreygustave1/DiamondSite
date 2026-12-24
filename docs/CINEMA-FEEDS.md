@@ -2,11 +2,13 @@
 
 The homepage has three independent media experiences: DIAMOND Originals microdrama, live-action classic cinema, and original AI movies. The film feeds read the reviewed same-origin catalog at `assets/cinema-catalog.json`; append approved titles there without changing the UI. There is no fixed title-count cap. On natural completion, the player advances to the next unseen title; after the catalog is exhausted it checks once for newly available entries, then shows an honest caught-up state rather than looping the same title. Manual next/previous and the full-size viewer can revisit titles. Local storage preserves per-title positions independently. The full-size viewer moves the same video element rather than starting a second player. Vertical touch gestures in its viewing area switch titles (up next/down previous); the native controls’ bottom strip is excluded.
 
-## Original complete AI film
+## Original complete AI films
 
 **The Last Light** — 42:00, a silent limited-animation mystery/adventure told in original, landscape vector animation with English dialogue captions. The screenplay contains 24 chapters of five unique scenes, each with three unique seven-second story beats (360 beats; 120 story scenes). The whole tale runs from the initial flood warning to its resolved finale. Native H.264 MP4 segments are each 105 seconds, all are distinct and all have one video track and no audio. Chapters advance within the same film; they are not individual titles. A whole-film seek bar shows total runtime and allows seeking to any chapter. No soundtrack or protected third-party footage is added.
 
 Source screenplay: `docs/last-light-screenplay.txt`. Renderer: `scripts/render-last-light.py` (Linux, Pillow and ffmpeg). For chapter 1: `python scripts/render-last-light.py 1 < docs/last-light-screenplay.txt > assets/ai-cinema/last-light/chapter-01.mp4`.
+
+**The Midnight Ledger** — 21:00, complete original silent animated short film. A stopped town clock leads a librarian and a courier to discover the original public trust behind a threatened community theater. A distinct 12-chapter, 60-scene screenplay reaches its own resolved conclusion; its 12 native H.264 MP4 chapters each contain 105 seconds of unique animation and no audio. The AI feed plays this movie after The Last Light, and new reviewed titles can be added to the same catalog. Source: `docs/midnight-ledger-screenplay.txt`; renderer: `scripts/render-midnight-ledger.py`.
 
 ## Full live-action films
 

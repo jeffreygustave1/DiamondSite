@@ -11,7 +11,7 @@ const js=readFileSync(new URL('../assets/cinema-feeds.js',import.meta.url),'utf8
 const {validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock}=api;
 test('catalog data is extensible without a title count limit, and rejects unverified URLs',()=>{
  const real=validCatalog(raw,'real'),ai=validCatalog(raw,'ai');
- assert.ok(real.length>=11);assert.ok(ai.length>=1);
+ assert.ok(real.length>=11);assert.ok(ai.length>=2);assert.equal(total(ai.find(x=>x.id==='last-light')),2520);assert.equal(total(ai.find(x=>x.id==='midnight-ledger')),1260);
  const huge={schemaVersion:1,real:Array.from({length:600},(_,i)=>({...real[0],id:'movie-'+i}))};
  assert.equal(validCatalog(huge,'real').length,600);
  huge.real.push({...real[0],id:'unverified',parts:[{title:'Unknown',duration:30,srcs:['https://example.com/movie.mp4']}]});
@@ -131,4 +131,11 @@ test('full-size viewer keeps the same player, vertical swipe changes real film, 
  video.duration=real[0].parts[0].duration;video.fire('loadedmetadata');assert.equal(video.currentTime,90);
  mock.viewer['[data-viewer-close]'].fire('click');assert.equal(mock.nodes.cinemaViewer.hidden,true);
  assert.equal(video.parent,controls['[data-cinema-video-home]']);
+});
+
+test('real movie completion advances to next unseen title and preserves completed record',async()=>{
+ const real=validCatalog(raw,'real'),mock=fakeRuntime(raw,{'diamondsite-cinema-real-v2':JSON.stringify({active:real[0].id,progress:{},completed:[]})});await mock.settle();
+ const video=mock.nodes.moviePlayer;mock.view('moviePlayer',true);video.duration=real[0].parts[0].duration;video.fire('loadedmetadata');video.currentTime=video.duration;video.ended=true;video.fire('ended');
+ assert.equal(mock.nodes.movieSpotlight.controls['[data-feed-title]'].textContent,real[1].title);
+ const state=JSON.parse(mock.store.get('diamondsite-cinema-real-v2'));assert.ok(state.completed.includes(real[0].id));assert.equal(state.active,real[1].id);
 });

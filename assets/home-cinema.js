@@ -53,7 +53,7 @@
     const initial=restore(items,read(),config.defaultIndex);
     let index=initial.index,resumeTime=initial.time,complete=!wrap&&initial.complete;
     let visible=false,loaded=false,loading=false,wantPlay=!complete,attempt=0,revision=0,lastSaved=0;
-    const canShow=()=>visible&&!document.hidden&&root.getClientRects().length>0;
+    const canShow=()=>visible&&!document.hidden&&!document.body?.classList?.contains?.('cinema-viewer-open')&&root.getClientRects().length>0;
     const setStatus=message=>{status.textContent=message};
     const persist=(time=video.currentTime)=>{
       if(!Number.isFinite(time))time=resumeTime;
@@ -151,6 +151,7 @@
       loading=false;retry.hidden=false;setStatus(config.errorStatus||'This video could not load. Retry or select another title.');
     });
     document.addEventListener('visibilitychange',sync);
+    document.addEventListener('cinema:viewerchange',sync);
     window.addEventListener('pagehide',()=>persist());
     if('IntersectionObserver' in window){
       new IntersectionObserver(([entry])=>{visible=entry.isIntersecting&&entry.intersectionRatio>=.25;sync()},{threshold:[0,.25]}).observe(video);

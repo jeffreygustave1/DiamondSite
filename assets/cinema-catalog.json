@@ -377,6 +377,101 @@
         }
       ],
       "poster": "/assets/ai-cinema/last-light/poster.jpg"
+    },
+    {
+      "id": "midnight-ledger",
+      "title": "The Midnight Ledger",
+      "year": 2026,
+      "kind": "ai",
+      "edition": "DIAMOND original animated short film",
+      "description": "A stopped town clock leads a librarian and courier to a forgotten public trust and a theater's uncertain future. Complete silent vector-animated story with English dialogue captions.",
+      "poster": "/assets/ai-cinema/midnight-ledger/poster.jpg",
+      "parts": [
+        {
+          "title": "The clock that missed midnight",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-01.mp4"
+          ]
+        },
+        {
+          "title": "The last theater",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-02.mp4"
+          ]
+        },
+        {
+          "title": "The station clerk",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-03.mp4"
+          ]
+        },
+        {
+          "title": "Ada's secret",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-04.mp4"
+          ]
+        },
+        {
+          "title": "The town's memory",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-05.mp4"
+          ]
+        },
+        {
+          "title": "The notary's office",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-06.mp4"
+          ]
+        },
+        {
+          "title": "The new owner's offer",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-07.mp4"
+          ]
+        },
+        {
+          "title": "The missing signature",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-08.mp4"
+          ]
+        },
+        {
+          "title": "A theater for everyone",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-09.mp4"
+          ]
+        },
+        {
+          "title": "The restoration",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-10.mp4"
+          ]
+        },
+        {
+          "title": "The night before",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-11.mp4"
+          ]
+        },
+        {
+          "title": "Midnight again",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/midnight-ledger/chapter-12.mp4"
+          ]
+        }
+      ]
     }
   ]
 }
