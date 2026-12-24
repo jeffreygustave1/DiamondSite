@@ -36,16 +36,17 @@ try {
   assert(home && home.ok(), `Homepage returned ${home?.status()}`);
   assert.equal(await page.title(), 'DiamondSite | Web Search, Browsing & DIAMOND AI');
   await page.locator('#query').waitFor({ state: 'visible' });
-  for (const kind of ['web','images','videos','maps','news','shopping','ai']) {
+  for (const kind of ['ai','all','web','images','videos','maps','news','shopping','more']) {
     assert.equal(await page.locator(`.tab[data-kind="${kind}"]`).count(), 1, `Missing ${kind} tab`);
   }
   report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
   assert.match(home.headers()['cache-control']||'',/no-cache|no-store|max-age=0/);
   const worker=await page.request.get(base+'/sw.js');assert(worker.ok());assert.match(await worker.text(),/diamondsite-shell-v3/);
   const previousTab=await page.locator('#browserTabs [aria-selected=true][data-browser-tab]').getAttribute('data-browser-tab');
-  await Promise.all([page.waitForEvent('domcontentloaded'),page.locator('#browserReload').click()]);await page.locator('#query').waitFor({state:'visible'});
+  await page.evaluate(()=>window.__tabRefreshMarker='same');await page.locator('#browserReload').click();assert.equal(await page.evaluate(()=>window.__tabRefreshMarker),'same','Toolbar refresh must never reload app shell');
+  await page.locator('#memberAvatar').click();await Promise.all([page.waitForEvent('domcontentloaded'),page.locator('#browserAppRefresh').click()]);await page.locator('#query').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>window.__tabRefreshMarker),undefined,'Explicit app refresh revalidates document');
   assert.equal(await page.locator('#browserTabs [aria-selected=true][data-browser-tab]').getAttribute('data-browser-tab'),previousTab);
-  report.checks.push({name:'homepage reload revalidates real app shell and retains current tab',status:'passed'});
+  report.checks.push({name:'selected home refresh stays in document; explicit app refresh revalidates shell and retains tab',status:'passed'});
   async function checkDockedAssistant(label,exercise=false){
     const box=await page.evaluate(()=>{
       const address=document.querySelector('#browserAddress'),ai=document.querySelector('#aiLaunch'),profile=document.querySelector('#memberAvatar'),toolbar=document.querySelector('.browser-toolbar');
