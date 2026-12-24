@@ -89,33 +89,26 @@ try {
   await page.keyboard.press('Escape');
   assert(!(await page.locator('#profilePopover').isVisible()));
   report.checks.push({name:'one DIAMOND ID menu contains all browser commands and homepage refresh only',status:'passed'});
-  async function checkInFlowFooter(label) {
-    await page.locator('#diamondSiteFooter').waitFor({state:'attached'});
-    const before=await page.evaluate(()=>{
-      const m=document.querySelector('body>main'),footer=document.querySelector('#diamondSiteFooter');
-      m.scrollTop=0;
-      const r=footer.getBoundingClientRect(),mr=m.getBoundingClientRect();
-      return {parent:footer.parentElement===m,position:getComputedStyle(footer).position,top:r.top,bottom:mr.bottom,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight};
-    });
-    assert(before.parent,'Footer must be inside the scrolling homepage main');
-    assert.equal(before.position,'static','Footer must never be pinned or fixed');
-    assert(before.scrollHeight>before.clientHeight,'Homepage must have a scrollable feed');
-    assert(before.top>=before.bottom-1,'Footer should start below the visible homepage viewport');
-    await page.evaluate(()=>{const m=document.querySelector('body>main');m.scrollTop=m.scrollHeight;});
-    await page.waitForFunction(()=>{const m=document.querySelector('body>main'),f=document.querySelector('#diamondSiteFooter');return f.getBoundingClientRect().top<m.getBoundingClientRect().bottom&&f.getBoundingClientRect().bottom<=m.getBoundingClientRect().bottom+5});
-    assert.equal(await page.locator('#diamondSiteFooter a[href="/jeffrey-gustave"]').count(),1);
-    assert.equal(await page.locator('#diamondSiteFooter a[href="https://diamondofficial.pages.dev/"]').count(),1);
-    assert.equal(await page.locator('#diamondFooterAsk').count(),1);
-    report.checks.push({name:label+' in-flow footer only after scrolling',status:'passed'});
-    await page.evaluate(()=>{document.querySelector('body>main').scrollTop=0;});
+  async function checkFixedFooter(label) {
+    const footer=page.locator('#diamondSiteFooter');await footer.waitFor({state:'visible'});
+    const before=await page.evaluate(()=>{const m=document.querySelector('body>main'),f=document.querySelector('#diamondSiteFooter');m.scrollTop=0;const r=f.getBoundingClientRect();return {position:getComputedStyle(f).position,top:r.top,bottom:r.bottom,height:r.height,viewport:innerHeight,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight}});
+    assert.equal(before.position,'fixed');assert(before.height<=55&&before.bottom<=before.viewport+1&&before.bottom>=before.viewport-30,'Collapsed footer must stay compact at viewport bottom');
+    assert(before.scrollHeight>before.clientHeight);
+    await page.evaluate(()=>{const m=document.querySelector('body>main');m.scrollTop=Math.min(600,m.scrollHeight-m.clientHeight)});
+    await page.waitForFunction(()=>document.querySelector('body>main').scrollTop>0);
+    const after=await footer.evaluate(f=>f.getBoundingClientRect().bottom);assert(Math.abs(after-before.bottom)<=2,'Footer must remain in viewport while feed scrolls');
+    await footer.locator('[data-footer-toggle="company"]').click();assert(await footer.getByRole('link',{name:'About DIAMOND'}).isVisible());assert(await footer.getByRole('link',{name:'DIAMOND Official'}).isVisible());
+    const expanded=await footer.boundingBox();assert(expanded.height<=before.viewport*.45+45,'Expanded footer must not obscure most of homepage');
+    await footer.locator('[data-footer-toggle="company"]').click();assert(await footer.locator('#diamondFooterContent').isHidden());
+    report.checks.push({name:label+' fixed compact footer while feed scrolls',status:'passed'});await page.evaluate(()=>{document.querySelector('body>main').scrollTop=0;});
   }
-  await checkInFlowFooter('desktop');
+  await checkFixedFooter('desktop');
   await page.setViewportSize({width:390,height:844});
   await checkDockedAssistant('mobile homepage');
   await checkCrystalTypography('390px mobile home',['.intro h1','.intro p']);
-  await checkInFlowFooter('mobile');
-  // Verify the footer support action uses the existing assistant without sending a message.
-  await page.locator('#diamondFooterAsk').scrollIntoViewIfNeeded();
+  await checkFixedFooter('mobile');
+  // The fixed tray's support action opens the assistant, not an external message.
+  await page.locator('#diamondSiteFooter [data-footer-toggle="support"]').click();
   await page.locator('#diamondFooterAsk').click();
   assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'false');
   await page.waitForTimeout(220);
@@ -123,7 +116,6 @@ try {
   assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'true');
   await page.evaluate(()=>{document.activeElement?.blur();document.querySelector('body>main').scrollTop=0;});
   await page.setViewportSize({width:1440,height:1000});
-
 
   for (const item of cases) {
     const url = new URL('/api/search', base);
