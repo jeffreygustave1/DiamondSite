@@ -82,7 +82,7 @@ try {
   assert(await page.locator('#browserReload').isVisible()&&await page.locator('#browserReload').isEnabled());
   await page.locator('#memberAvatar').click();
   assert(await page.locator('#profilePopover').isVisible());
-  assert.equal(await page.locator('#profilePopover [data-browser-action]').count(),25);
+  assert.equal(await page.locator('#profilePopover [data-browser-action]').count(),26);
   assert(await page.locator('#diamondIdMainButton').isVisible());
   await page.locator('#profilePopover [data-browser-action="apps"]').click();
   assert(await page.locator('#appsPopover').isVisible());
