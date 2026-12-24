@@ -1,0 +1,34 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const base=(process.env.DIAMONDSITE_URL||'https://diamondsite.pages.dev').replace(/\/$/,'');
+const browser=await chromium.launch({headless:true});
+try{
+const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
+const page=await context.newPage();
+await page.addInitScript(()=>{window.__qaCopied='';window.__qaShared=null;Object.defineProperty(navigator.clipboard,'writeText',{value:async text=>{window.__qaCopied=text}});Object.defineProperty(navigator,'share',{value:async data=>{window.__qaShared=data}})});
+await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
+const calls=[];
+await page.route('**/api/assistant',async route=>{const data=route.request().postDataJSON();calls.push(data);if(data.message==='synthetic failed edit')return route.fulfill({status:503,json:{error:'Synthetic failure'}});return route.fulfill({json:{answer:'Reply to '+data.message+'\n'+('Example answer line for scrolling.\n'.repeat(28))}})});
+await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>Boolean(window.DiamondMessageActions));
+await page.locator('#aiLaunch').click();
+const prompt=page.locator('#aiPrompt'),rows=page.locator('#aiMessages .ai-user-row'),send=async message=>{await prompt.fill(message);await prompt.press('Enter');await page.waitForFunction(message=>Array.from(document.querySelectorAll('#aiMessages .ai-msg.assistant')).some(el=>el.textContent.startsWith('Reply to '+message)),message);};
+await send('synthetic original first');await send('synthetic original second');
+assert.equal(await rows.count(),2);
+const first=rows.nth(0);
+for(const label of ['Copy','Edit','Share'])assert(await first.getByRole('button',{name:label+' your message'}).isVisible());
+await first.getByRole('button',{name:'Copy your message'}).click();assert.equal(await page.evaluate(()=>window.__qaCopied),'synthetic original first');
+await first.getByRole('button',{name:'Share your message'}).click();assert.deepEqual(await page.evaluate(()=>window.__qaShared),{text:'synthetic original first'});
+assert.equal(calls[1].history[0].content,'synthetic original first');
+await first.getByRole('button',{name:'Edit your message'}).click();
+const editor=page.getByRole('dialog',{name:'Edit your message'});await editor.getByLabel('Edited message').fill('synthetic edited first');await editor.getByRole('button',{name:'Regenerate'}).click();await editor.waitFor({state:'hidden'});
+assert.equal(await rows.count(),1);assert.equal(await rows.first().locator('.ai-msg.user').textContent(),'synthetic edited first');
+assert.equal(calls[2].message,'synthetic edited first');assert.deepEqual(calls[2].history,[]);assert.equal(calls[2].screenShareActive,false);assert.equal(calls[2].screenshotAttached,false);
+const picker=page.getByLabel('Conversation version');assert(await picker.isVisible());await picker.selectOption('0');assert.equal(await rows.count(),2);
+assert.equal(await rows.nth(0).locator('.ai-msg.user').textContent(),'synthetic original first');assert.equal(await rows.nth(1).locator('.ai-msg.user').textContent(),'synthetic original second');
+await rows.first().getByRole('button',{name:'Edit your message'}).click();await editor.getByLabel('Edited message').fill('synthetic failed edit');await editor.getByRole('button',{name:'Regenerate'}).click();await editor.getByText('Synthetic failure',{exact:true}).waitFor();assert.equal(await rows.count(),2);await editor.getByRole('button',{name:'Cancel'}).click();await editor.waitFor({state:'hidden'});
+const scroller=page.locator('#aiMessages'),metrics=await scroller.evaluate(el=>({width:getComputedStyle(el).scrollbarWidth,height:el.clientHeight,content:el.scrollHeight,overflow:getComputedStyle(el).overflowY}));assert.equal(metrics.width,'none');assert(metrics.content>metrics.height);assert.notEqual(metrics.overflow,'hidden');
+await scroller.evaluate(el=>{el.scrollTop=0;el.focus()});await page.keyboard.press('PageDown');await page.waitForFunction(()=>document.getElementById('aiMessages').scrollTop>0);
+assert(!await page.evaluate(()=>JSON.stringify(Object.entries(localStorage)).includes('synthetic original first')||JSON.stringify(Object.entries(sessionStorage)).includes('synthetic original first')));
+await page.setViewportSize({width:1440,height:900});assert(await rows.first().getByRole('button',{name:'Edit your message'}).isVisible());
+console.log('PASS always visible Copy/Edit/Share, selected message only, edit branch regeneration, original retained, failed edit unchanged, chat scrollbar hidden with keyboard scrolling, no persisted guest text.');
+}finally{await browser.close()}
