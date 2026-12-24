@@ -1,0 +1,25 @@
+/* Same news-feed grid and compact photo card vocabulary as Top Stories. */
+#continuousDiscovery{margin:15px 0 0;min-width:0;color:inherit}
+#continuousDiscovery .continuous-head{display:flex;gap:10px;align-items:center;justify-content:space-between}
+#continuousDiscovery h3{margin:0;font-size:clamp(18px,2vw,25px)}
+#continuousDiscovery .continuous-kicker,#continuousDiscovery .continuous-source{font-size:12px;font-weight:650;letter-spacing:.02em;opacity:1}
+#continuousDiscovery .continuous-note,#continuousDiscovery .continuous-status{font-size:13px;opacity:1;margin:9px 0;line-height:1.4}
+#continuousDiscovery .continuous-card{min-width:0;display:flex}
+#continuousDiscovery .continuous-link{display:flex;flex-direction:row;align-items:center;gap:0;min-width:0;width:100%;height:100%;padding:0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+#continuousDiscovery .continuous-copy{display:flex;flex-direction:column;min-width:0;flex:1;gap:5px;padding:10px 12px}
+#continuousDiscovery .continuous-link strong{font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#continuousDiscovery .continuous-snippet,#continuousDiscovery .continuous-date{font-size:12px;line-height:1.4;opacity:1}
+#continuousDiscovery .continuous-snippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#continuousDiscovery .continuous-link:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 7%,transparent);border-radius:12px}
+#continuousDiscovery .continuous-controls{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+#continuousDiscovery .continuous-button{border:1px solid color-mix(in srgb,currentColor 30%,transparent);color:inherit;background:transparent;border-radius:999px;padding:10px 16px;font:inherit;font-size:13px;cursor:pointer}
+#continuousDiscovery .continuous-button[hidden]{display:none!important}
+#continuousDiscovery .continuous-button:disabled{opacity:.55;cursor:wait}
+#continuousDiscovery .continuous-sentinel{height:2px}
+#homeDiscovery #continuousDiscovery .continuous-visual{--thumb:96px;display:flex;align-items:center;justify-content:center;position:relative;flex:none;width:var(--thumb);height:var(--thumb);min-height:0;aspect-ratio:1;overflow:hidden;border-radius:9px;background:linear-gradient(145deg,color-mix(in srgb,currentColor 14%,transparent),color-mix(in srgb,currentColor 4%,transparent))!important;margin:0 0 0 10px}
+#continuousDiscovery .continuous-visual-fallback{font-size:11px;letter-spacing:.02em;text-align:center;padding:5px;opacity:1}
+#homeDiscovery #continuousDiscovery .continuous-image{position:absolute;inset:0;width:100%;height:100%;object-fit:scale-down;opacity:0;display:block;filter:none!important;transform:none!important;image-rendering:auto}
+#homeDiscovery #continuousDiscovery .has-publisher-image .continuous-image{opacity:1}
+#continuousDiscovery .continuous-visual-fallback[hidden]{display:none!important}
+#homeDiscovery #continuousDiscovery :is(.continuous-card,.continuous-link,.continuous-copy,.continuous-visual,.continuous-source,.continuous-snippet,.continuous-date,.continuous-link strong){filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;text-shadow:none!important;opacity:1}
+@media(max-width:650px){#continuousDiscovery .continuous-head{align-items:start}#continuousDiscovery .continuous-kicker{font-size:10px;text-align:right}#continuousDiscovery .continuous-link strong{font-size:14px}#continuousDiscovery .continuous-snippet{-webkit-line-clamp:2}}
