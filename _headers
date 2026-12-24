@@ -23,6 +23,7 @@
   X-Content-Type-Options: nosniff
   Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'none'
   X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), display-capture=()
 
 /community/*
   Cache-Control: no-cache, max-age=0, must-revalidate

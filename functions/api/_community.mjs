@@ -1,3 +1,4 @@
+import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
 const CLAIM="https://diamondbot.pages.dev/claims/diamond_id";
 const COOKIE="__Host-ds_community";
@@ -96,9 +97,11 @@ export async function communityRequest(request,env,fetchImpl=fetch){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
    if(!await rate(db,uid,"profile",4))return fail("Too many profile changes. Try again in a minute.",429);
    await run(db,"INSERT INTO community_members(account_id,handle,display_name,discoverable,dm_allowed,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6) ON CONFLICT(account_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,discoverable=excluded.discoverable,dm_allowed=excluded.dm_allowed,updated_at=excluded.updated_at",uid,auth.handle,body.displayName.trim(),Number(body.discoverable),Number(body.dmAllowed),now());
+   if(!body.dmAllowed&&callFeatureEnabled(env))await revokePeerCalls(db,uid);
    return json({profile:await profileSelf(db,uid)});
   }
   if(!self||self.handle!==auth.handle)return fail("Choose or update your community profile before using member chat.",403);
+  if(typeof action==="string"&&action.startsWith("call-"))return await callAction(db,env,uid,body);
   if(action==="directory"){
    const prefix=typeof body.prefix==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.prefix)?body.prefix.toLowerCase():"";
    const after=typeof body.after==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.after)?body.after.toLowerCase():"";
@@ -153,6 +156,7 @@ export async function communityRequest(request,env,fetchImpl=fetch){
    const visible=target.discoverable||await first(db,"SELECT 1 WHERE EXISTS(SELECT 1 FROM community_messages WHERE sender=?2 AND recipient IS NULL AND hidden=0) OR EXISTS(SELECT 1 FROM community_friendships WHERE lo=?3 AND hi=?4)",uid,peer,lo,hi);
    if(!visible)return fail("Member unavailable.",404);
    await db.batch([stmt(db,"INSERT INTO community_blocks(blocker,blocked,at) VALUES(?1,?2,?3) ON CONFLICT(blocker,blocked) DO NOTHING",uid,peer,now()),stmt(db,"DELETE FROM community_friendships WHERE lo=?1 AND hi=?2",lo,hi)]);
+   if(callFeatureEnabled(env))await revokePeerCalls(db,uid,peer);
    return json({ok:true});
   }
   const relation=await first(db,"SELECT status,CASE WHEN requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships WHERE lo=?2 AND hi=?3 AND "+notBlocked("?1","?4"),uid,lo,hi,peer);
@@ -174,7 +178,7 @@ export async function communityRequest(request,env,fetchImpl=fetch){
    return row?json({status:"accepted"}):fail("No incoming request to accept.",404);
   }
   if(action==="friend-remove"){
-   const removed=await first(db,"DELETE FROM community_friendships WHERE lo=?1 AND hi=?2 RETURNING lo",lo,hi);return removed?json({ok:true}):fail("Member unavailable.",404);
+   const removed=await first(db,"DELETE FROM community_friendships WHERE lo=?1 AND hi=?2 RETURNING lo",lo,hi);if(removed&&callFeatureEnabled(env))await revokePeerCalls(db,uid,peer);return removed?json({ok:true}):fail("Member unavailable.",404);
   }
   if(action==="dm"||action==="send-dm"){
    if(!await permittedDM(db,uid,peer))return fail("Both members must allow private messages and accept the friendship.",403);

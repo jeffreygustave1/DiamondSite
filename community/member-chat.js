@@ -78,6 +78,10 @@
   if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);}));
   if(r)actions.append(button(r.status==="accepted"?"Remove friend":"Decline / cancel",async()=>{await api("friend-remove",{handle});await openProfile(handle);}));
   actions.append(button("Send private message",()=>{if(!data.canDM){note("Both members must enable private messages and accept the friendship.");return;}tell("diamond-community:dm",{handle});}));
+  const capability=await api("call-capabilities");
+  const callHint=node("p",capability.notice||"Member audio/video calls are not available in this preview.");callHint.className="call-readiness";actions.append(callHint);
+  // Native/WebRTC device permissions and reviewed relay setup are not enabled in this draft.
+  for(const label of ["Audio call · not available","Video call · not available"]){const control=node("button",label);control.type="button";control.disabled=true;actions.append(control);}
   actions.append(button("Block",async()=>{if(confirm("Block @"+handle+"?")){await api("block",{handle});await goGlobal();}}));
  }
  $("signin").addEventListener("click",()=>{note("Opening DIAMOND sign-in…");tell("diamond-community:signin");});
