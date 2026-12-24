@@ -72,12 +72,12 @@ function saveBlob(blob,filename,kind,extra={}){
  const e={id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),filename,kind,time:Date.now(),size:blob.size,state:"Save requested",...extra};
  write(KEYS.downloads,[e,...list(KEYS.downloads)].slice(0,100));return e;
 }
-function downloadText(text,filename,kind){const value=String(text);return saveBlob(new Blob([value],{type:"text/plain;charset=utf-8"}),filename,kind,{text:value.slice(0,25000)})}
+function downloadText(text,filename,kind){const value=String(text);return saveBlob(new Blob([value],{type:"text/plain;charset=utf-8"}),filename,kind,value.length<=25000?{text:value}:{})}
 function downloadView(){return show("Downloads",()=>{
  help("These are files explicitly created by DiamondSite. We cannot inspect Safari, Chrome, or Edge's downloads or confirm where your device saved a file. Open the device's Downloads area for publisher-provided files.");
  const e=current();
  actionRow("Save current page link (.txt)",()=>{if(!e)return;downloadText(e.type==="website"?e.url:"Search: "+e.query+"\nhttps://diamondsite.pages.dev/", "diamondsite-link.txt","Page link");downloadView();message("Your device was asked to save the file.")},{disabled:!e});
- actionRow("Export bookmarks (.json)",()=>{const value=JSON.stringify(list(KEYS.favorites),null,2);saveBlob(new Blob([value],{type:"application/json"}),"diamondsite-bookmarks.json","Bookmarks",{text:value.slice(0,25000)});downloadView();message("Bookmark export initiated.")});
+ actionRow("Export bookmarks (.json)",()=>{const value=JSON.stringify(list(KEYS.favorites),null,2);saveBlob(new Blob([value],{type:"application/json"}),"diamondsite-bookmarks.json","Bookmarks",value.length<=25000?{text:value}:{});downloadView();message("Bookmark export initiated.")});
  actionRow("Capture screenshot…",captureView);
  const entries=list(KEYS.downloads);if(!entries.length)help("No DiamondSite-initiated downloads yet.");
  entries.forEach(item=>{const a=row(item.filename,item.state+" · "+Math.ceil(item.size/1024)+" KB · "+new Date(item.time).toLocaleString());if(item.text)a.append(btn("Save again",()=>{const type=item.filename.endsWith(".json")?"application/json":"text/plain";saveBlob(new Blob([item.text],{type}),item.filename,item.kind,{text:item.text});downloadView()}));a.append(btn("Remove record",()=>{write(KEYS.downloads,list(KEYS.downloads).filter(x=>x.id!==item.id));downloadView()}))});
