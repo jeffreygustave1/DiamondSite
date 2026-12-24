@@ -69,3 +69,15 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/tab-order-browser.mjs
+
+      - name: Test shared chat message actions and guest conversation versions
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/shared-message-actions-browser.mjs
+
+      - name: Audit animated logo alpha fit and invisible scrollbars
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/logo-fit-browser.mjs
