@@ -2116,19 +2116,14 @@ function installDiamondTabOrder(strip,reorder){
       throw Error('Unsupported voice command');
     }});
     browserAddress.addEventListener('keydown',event=>{if(event.key==='Enter')submitBrowserAddress()});
-    document.getElementById('browserReload').addEventListener('click',()=>{const tab=activeTab();if(tab.viewType==='newtab'){location.reload();return}if(tab.viewType==='search'){const query=tab.history[tab.index]?.query;if(query)runSearch(query);return}if(currentBrowserUrl&&!browserIsKnownRestricted(currentBrowserUrl))browserFrame.src=currentBrowserUrl;else showBrowserTab(tab,false)});
+    document.getElementById('browserReload').addEventListener('click',()=>{const tab=activeTab();if(tab.viewType==='newtab'){location.reload();return}void refreshTargetTab(tab)});
     // Treat Ctrl/Cmd+Shift+R as a reload of the selected DiamondSite browser tab,
     // not a hard refresh of the entire DiamondSite shell and every embedded page.
     document.addEventListener('keydown',event=>{
       if(!(event.ctrlKey||event.metaKey)||!event.shiftKey||String(event.key).toLowerCase()!=='r')return;
       const tab=activeTab();
       if(tab?.viewType==='newtab')return; // Let the device browser perform a true hard reload on the homepage.
-      if(tab?.viewType==='website'&&tab.url&&!browserIsKnownRestricted(tab.url)){
-        const frame=frameForTab(tab);
-        frame.src=tab.url;
-      }else if(tab?.viewType==='search'){
-        showBrowserTab(tab,false);
-      }
+      void refreshTargetTab(tab);
       event.preventDefault();
       event.stopImmediatePropagation();
     },true);
