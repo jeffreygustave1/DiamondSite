@@ -1118,6 +1118,13 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
 #homeEntertainment .creator-watch-link:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
 #homeEntertainment #pineDramaPromo .pinedrama-icon{width:96px;height:96px;border:0;border-radius:20px;text-decoration:none}
 #homeEntertainment #pineDramaPromo .pinedrama-icon img{width:100%;height:100%;object-fit:contain;filter:none!important}#homeEntertainment #pineDramaPromo .pinedrama-icon img[hidden],#homeEntertainment #pineDramaPromo .pinedrama-icon-fallback[hidden]{display:none!important}#homeEntertainment #pineDramaPromo .pinedrama-icon-fallback{font-size:12px;line-height:1.2;text-align:center;padding:8px}
+</style><style id="diamondRestrictedFallback">
+.browser-frame-wrap:has(#browserFrameNote.restricted){background:linear-gradient(160deg,#302620,#1d1919)!important}
+html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){background:linear-gradient(160deg,#f5eee7,#e4dfd9)!important}
+#browserFrameNote.restricted{width:min(560px,calc(100% - 28px));top:clamp(22px,12vh,96px);padding:20px 18px;text-align:center;border:1px solid rgba(222,187,142,.38);box-shadow:0 12px 24px #0002}
+#browserFrameNote.restricted p{margin:0 0 14px;line-height:1.55}
+#browserFrameNote.restricted .browser-blocked-original{display:inline-block;padding:11px 14px;border:1px solid currentColor;border-radius:10px;color:inherit;text-decoration:none;font-weight:650}
+#browserFrameNote.restricted small{display:block;margin:8px 0 0;font-size:11px;color:inherit}
 </style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1772,7 +1779,7 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
       browserNote.dataset.embedStatus=restricted?'verified-restriction':'unknown';
       if(restricted){
         const host=new URL(url).hostname;
-        browserNote.textContent=host+' explicitly prevents its full website from being framed inside other websites. Your DiamondSite tab and toolbar are preserved. Use Open original site below if you choose to visit the publisher in your device browser.';
+        browserNote.replaceChildren();const explanation=document.createElement('p');explanation.textContent=host+' explicitly prevents its full website from being framed inside other websites. Your DiamondSite tab and toolbar are preserved. No inline media is playing.';const originalLink=document.createElement('a');originalLink.href=original;originalLink.target='_blank';originalLink.rel='noopener noreferrer';originalLink.className='browser-blocked-original';originalLink.textContent='Open original website ↗';originalLink.setAttribute('aria-label','Open original website in your device browser');const sub=document.createElement('small');sub.textContent='Only opens the original site when you select this link.';browserNote.append(explanation,originalLink,sub);
         browserNote.classList.add('restricted','show');frame.hidden=true;if(frame.getAttribute('src'))frame.removeAttribute('src');return;
       }
       // Unknown is not blocked. Attempt the actual URL, and leave the original
@@ -1935,12 +1942,13 @@ function installDiamondTabOrder(strip,reorder){
       throw Error('Unsupported voice command');
     }});
     browserAddress.addEventListener('keydown',event=>{if(event.key==='Enter')submitBrowserAddress()});
-    document.getElementById('browserReload').addEventListener('click',()=>{const tab=activeTab();if(tab.viewType==='newtab'){refreshDiscovery();return}if(tab.viewType==='search'){const query=tab.history[tab.index]?.query;if(query)runSearch(query);return}if(currentBrowserUrl&&!browserIsKnownRestricted(currentBrowserUrl))browserFrame.src=currentBrowserUrl;else showBrowserTab(tab,false)});
+    document.getElementById('browserReload').addEventListener('click',()=>{const tab=activeTab();if(tab.viewType==='newtab'){location.reload();return}if(tab.viewType==='search'){const query=tab.history[tab.index]?.query;if(query)runSearch(query);return}if(currentBrowserUrl&&!browserIsKnownRestricted(currentBrowserUrl))browserFrame.src=currentBrowserUrl;else showBrowserTab(tab,false)});
     // Treat Ctrl/Cmd+Shift+R as a reload of the selected DiamondSite browser tab,
     // not a hard refresh of the entire DiamondSite shell and every embedded page.
     document.addEventListener('keydown',event=>{
       if(!(event.ctrlKey||event.metaKey)||!event.shiftKey||String(event.key).toLowerCase()!=='r')return;
       const tab=activeTab();
+      if(tab?.viewType==='newtab')return; // Let the device browser perform a true hard reload on the homepage.
       if(tab?.viewType==='website'&&tab.url&&!browserIsKnownRestricted(tab.url)){
         const frame=frameForTab(tab);
         frame.src=tab.url;
@@ -2062,7 +2070,7 @@ function installDiamondTabOrder(strip,reorder){
 
     if ("serviceWorker" in navigator && location.protocol === "https:") {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js", {scope: "/"})
+        navigator.serviceWorker.register("/sw.js", {scope: "/", updateViaCache: "none"})
           .catch(error => console.warn("DiamondSite offline shell registration failed:", error));
       });
     }
