@@ -9,7 +9,7 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: com.diamondlounge.diamondsite
     INFOPLIST_KEY_CFBundleDisplayName: DiamondSite
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
-    TARGETED_DEVICE_FAMILY: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
 targets:
   DiamondSite:
     type: application
