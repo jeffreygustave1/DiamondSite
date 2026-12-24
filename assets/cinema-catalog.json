@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 1,
+  "real": [
+    {
+      "id": "lady-of-the-pavements",
+      "title": "Lady of the Pavements",
+      "year": 1929,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Lady_of_the_Pavements_%281929%29.webm",
+      "parts": [
+        {
+          "title": "Lady of the Pavements",
+          "duration": 5128.133,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/74/Lady_of_the_Pavements_%281929%29.webm/Lady_of_the_Pavements_%281929%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/7/74/Lady_of_the_Pavements_%281929%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mark-of-zorro",
+      "title": "The Mark of Zorro",
+      "year": 1920,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Mark_of_Zorro_1920.webm",
+      "parts": [
+        {
+          "title": "The Mark of Zorro",
+          "duration": 6104.125,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/7/78/The_Mark_of_Zorro_1920.webm/The_Mark_of_Zorro_1920.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/7/78/The_Mark_of_Zorro_1920.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "city-girl",
+      "title": "City Girl",
+      "year": 1930,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:City_Girl_%281930%29.webm",
+      "parts": [
+        {
+          "title": "City Girl",
+          "duration": 5298.459,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/53/City_Girl_%281930%29.webm/City_Girl_%281930%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/5/53/City_Girl_%281930%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sand",
+      "title": "Sand",
+      "year": 1920,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Sand_%281920%29.webm",
+      "parts": [
+        {
+          "title": "Sand",
+          "duration": 5238.466,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/1/1e/Sand_%281920%29.webm/Sand_%281920%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/1/1e/Sand_%281920%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "enchantment",
+      "title": "Enchantment",
+      "year": 1921,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Enchantment_%281921%29.webm",
+      "parts": [
+        {
+          "title": "Enchantment",
+          "duration": 5351.012,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/f5/Enchantment_%281921%29.webm/Enchantment_%281921%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/f/f5/Enchantment_%281921%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-general",
+      "title": "The General",
+      "year": 1926,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:The_General_%281926%29.webm",
+      "parts": [
+        {
+          "title": "The General",
+          "duration": 4551.714,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/e/ee/The_General_%281926%29.webm/The_General_%281926%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/e/ee/The_General_%281926%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "black-pirate",
+      "title": "The Black Pirate",
+      "year": 1926,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Black_Pirate_%281926%29.webm",
+      "parts": [
+        {
+          "title": "The Black Pirate",
+          "duration": 5697.15,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/83/The_Black_Pirate_%281926%29.webm/The_Black_Pirate_%281926%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/8/83/The_Black_Pirate_%281926%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sherlock-jr",
+      "title": "Sherlock Jr.",
+      "year": 1924,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Sherlock_Jr.%281924%29.webm",
+      "parts": [
+        {
+          "title": "Sherlock Jr.",
+          "duration": 2673.838,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/f/fb/Sherlock_Jr.%281924%29.webm/Sherlock_Jr.%281924%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/f/fb/Sherlock_Jr.%281924%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jekyll-hyde",
+      "title": "Dr. Jekyll and Mr. Hyde",
+      "year": 1920,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Dr._Jekyll_and_Mr._Hyde_%281920%29.webm",
+      "parts": [
+        {
+          "title": "Dr. Jekyll and Mr. Hyde",
+          "duration": 4762.449,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/0/0d/Dr._Jekyll_and_Mr._Hyde_%281920%29.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kismet",
+      "title": "Kismet",
+      "year": 1920,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Kismet_%281920%29.webm",
+      "parts": [
+        {
+          "title": "Kismet",
+          "duration": 5337.6,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/2/2a/Kismet_%281920%29.webm/Kismet_%281920%29.webm.480p.vp9.webm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "forbidden-fruit",
+      "title": "Forbidden Fruit",
+      "year": 1921,
+      "kind": "real",
+      "edition": "Public-domain silent original",
+      "source": "https://commons.wikimedia.org/wiki/File:Forbidden_Fruit_%281921%29.webm",
+      "parts": [
+        {
+          "title": "Forbidden Fruit",
+          "duration": 5190,
+          "srcs": [
+            "https://upload.wikimedia.org/wikipedia/commons/transcoded/5/5d/Forbidden_Fruit_%281921%29.webm/Forbidden_Fruit_%281921%29.webm.480p.vp9.webm",
+            "https://upload.wikimedia.org/wikipedia/commons/5/5d/Forbidden_Fruit_%281921%29.webm"
+          ]
+        }
+      ]
+    }
+  ],
+  "ai": [
+    {
+      "id": "last-light",
+      "title": "The Last Light",
+      "year": 2026,
+      "kind": "ai",
+      "edition": "DIAMOND original animated feature",
+      "description": "A coastal city faces a storm, and an engineer uncovers a hidden warning that could change its future. Silent vector animation with English dialogue captions.",
+      "parts": [
+        {
+          "title": "The city that floats",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-01.mp4"
+          ]
+        },
+        {
+          "title": "The missing hour",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-02.mp4"
+          ]
+        },
+        {
+          "title": "The archivist",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-03.mp4"
+          ]
+        },
+        {
+          "title": "The first rescue",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-04.mp4"
+          ]
+        },
+        {
+          "title": "Beyond the eastern bridge",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-05.mp4"
+          ]
+        },
+        {
+          "title": "The island keeper",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-06.mp4"
+          ]
+        },
+        {
+          "title": "The broken promise",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-07.mp4"
+          ]
+        },
+        {
+          "title": "The council hearing",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-08.mp4"
+          ]
+        },
+        {
+          "title": "The rising water",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-09.mp4"
+          ]
+        },
+        {
+          "title": "A light in the dark",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-10.mp4"
+          ]
+        },
+        {
+          "title": "The old chamber",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-11.mp4"
+          ]
+        },
+        {
+          "title": "The hidden witness",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-12.mp4"
+          ]
+        },
+        {
+          "title": "The shelter network",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-13.mp4"
+          ]
+        },
+        {
+          "title": "The outer storm",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-14.mp4"
+          ]
+        },
+        {
+          "title": "The unfinished bridge",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-15.mp4"
+          ]
+        },
+        {
+          "title": "The new plan",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-16.mp4"
+          ]
+        },
+        {
+          "title": "Into the night",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-17.mp4"
+          ]
+        },
+        {
+          "title": "The long hour",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-18.mp4"
+          ]
+        },
+        {
+          "title": "A city waking",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-19.mp4"
+          ]
+        },
+        {
+          "title": "The public record",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-20.mp4"
+          ]
+        },
+        {
+          "title": "A better warning",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-21.mp4"
+          ]
+        },
+        {
+          "title": "The keeper's return",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-22.mp4"
+          ]
+        },
+        {
+          "title": "The first festival",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-23.mp4"
+          ]
+        },
+        {
+          "title": "The last light",
+          "duration": 105,
+          "srcs": [
+            "/assets/ai-cinema/last-light/chapter-24.mp4"
+          ]
+        }
+      ],
+      "poster": "/assets/ai-cinema/last-light/poster.jpg"
+    }
+  ]
+}

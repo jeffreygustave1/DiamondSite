@@ -169,7 +169,7 @@
     idleStatus:'Episodes play in story order. Your place is saved on this device.',
     readyStatus:'Next episode starts when this one ends.',
     playingStatus:'Now playing · Next episode follows automatically.'});
-  mount({root:'movieSpotlight',video:'moviePlayer',title:'movieTitle',meta:'movieMeta',
+  if(!document.getElementById('movieSpotlight')?.hasAttribute?.('data-cinema-feed'))mount({root:'movieSpotlight',video:'moviePlayer',title:'movieTitle',meta:'movieMeta',
     key:'diamondsite-cinema-film-v1',items:films,defaultIndex:dayNumber(Date.now())%films.length,wrap:true,
     formatTitle:item=>item.title,
     formatMeta:item=>item.year+' · '+item.runtime+' · Full live-action silent movie · Public domain (US)',

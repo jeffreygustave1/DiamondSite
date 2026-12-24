@@ -28,6 +28,9 @@ jobs:
       - name: Test homepage cinema queues and silent episodes
         run: node --test tests/home-cinema.test.mjs
 
+      - name: Test extensible movie catalogs and full original films
+        run: node --test tests/cinema-feeds.test.mjs
+
       - name: Install Playwright
         run: |
           npm install --no-save playwright
@@ -37,3 +40,8 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/diamondsite-smoke.mjs
+
+      - name: Test full-size mobile cinema and AI chapter advancement
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/cinema-feeds-browser.mjs

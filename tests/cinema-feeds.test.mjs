@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+const require=createRequire(import.meta.url);
+const api=require('../assets/cinema-feeds.js');
+const raw=JSON.parse(readFileSync(new URL('../assets/cinema-catalog.json',import.meta.url),'utf8'));
+const js=readFileSync(new URL('../assets/cinema-feeds.js',import.meta.url),'utf8');
+const {validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock}=api;
+test('catalog data is extensible without a title count limit, and rejects unverified URLs',()=>{
+ const real=validCatalog(raw,'real'),ai=validCatalog(raw,'ai');
+ assert.ok(real.length>=11);assert.ok(ai.length>=1);
+ const huge={schemaVersion:1,real:Array.from({length:600},(_,i)=>({...real[0],id:'movie-'+i}))};
+ assert.equal(validCatalog(huge,'real').length,600);
+ huge.real.push({...real[0],id:'unverified',parts:[{title:'Unknown',duration:30,srcs:['https://example.com/movie.mp4']}]});
+ assert.equal(validCatalog(huge,'real').length,600);
+ const duplicated={schemaVersion:1,ai:[ai[0],ai[0]]};
+ assert.equal(validCatalog(duplicated,'ai').length,1);
+});
+test('full-length original features are real, distinct, video-only MP4 chapters',()=>{
+ const ai=validCatalog(raw,'ai'),digests=new Set;
+ assert.ok(ai.some(x=>total(x)>=2400));
+ for(const film of ai)for(const part of film.parts){
+  const bytes=readFileSync(new URL('..'+part.srcs[0],import.meta.url));
+  let duration=0;const types=[];
+  function walk(start,end){
+   for(let pos=start;pos+8<=end;){
+    const size=bytes.readUInt32BE(pos),kind=bytes.toString('ascii',pos+4,pos+8);
+    assert.ok(size>=8&&pos+size<=end);
+    if(['moov','trak','mdia'].includes(kind))walk(pos+8,pos+size);
+    if(kind==='hdlr')types.push(bytes.toString('ascii',pos+16,pos+20));
+    if(kind==='mvhd'){
+     const v=bytes[pos+8],ts=bytes.readUInt32BE(pos+(v?28:20));
+     duration=v?Number(bytes.readBigUInt64BE(pos+32))/ts:bytes.readUInt32BE(pos+24)/ts;
+    }
+    pos+=size;
+   }
+  }
+  walk(0,bytes.length);assert.equal(duration,part.duration);assert.deepEqual(types,['vide']);
+  const sha=createHash('sha256').update(bytes).digest('hex');assert.ok(!digests.has(sha));digests.add(sha);
+ }
+});
+test('next unseen film is selected, no immediate repeats, deliberate navigation can revisit',()=>{
+ const real=validCatalog(raw,'real'),first=real[0].id,second=real[1].id;
+ const finished=new Set([first]);assert.equal(nextUnfinished(real,first,finished),second);
+ for(const t of real)finished.add(t.id);assert.equal(nextUnfinished(real,first,finished),null);
+ assert.equal(previousOrNext(real,second,-1),first);
+ assert.equal(previousOrNext(real,first,-1),real.at(-1).id);
+});
+test('whole-film timeline finds exact chapter and swipe direction is intentional',()=>{
+ const film=validCatalog(raw,'ai')[0];
+ assert.deepEqual(partForTime(film,220),{index:2,local:10,base:210});
+ assert.equal(clock(total(film)),'42:00');
+ assert.equal(swipeDirection(8,-110),1);assert.equal(swipeDirection(4,110),-1);
+ assert.equal(swipeDirection(120,100),0);assert.equal(swipeDirection(2,18),0);
+ assert.equal(readState('corrupt').active,null);
+ const saved=readState('{"active":"last-light","progress":{"last-light":220},"completed":["other"]}');
+ assert.equal(saved.progress['last-light'],220);assert.ok(saved.completed.has('other'));
+});
+function fakeRuntime(config,saved={}){
+ const observers=new Map,store=new Map(Object.entries(saved)),docEvents=new Map;
+ class Fake{
+  constructor(){this.hidden=false;this.disabled=false;this.children=[];this.events=new Map;this.value='';this.textContent='';this.open=false;this.attributes={};this.classList={add:()=>{},remove:()=>{}};}
+  addEventListener(n,fn){const list=this.events.get(n)||[];list.push(fn);this.events.set(n,list)}
+  fire(n,event={}){for(const fn of this.events.get(n)||[])fn({...event,target:event.target||this})}
+  appendChild(x){this.children.push(x);x.parent=this}
+  replaceChildren(...x){this.children=x}
+  setAttribute(n,v){this.attributes[n]=v}
+  getClientRects(){return [1]}
+  getBoundingClientRect(){return {top:0,bottom:600,width:350}}
+  focus(){}
+  querySelectorAll(){return []}
+  closest(){return null}
+ }
+ class Video extends Fake{
+  constructor(){super();this.src='';this.currentTime=0;this.duration=105;this.paused=true;this.ended=false;this.playCount=0;}
+  pause(){this.paused=true;this.fire('pause')}
+  play(){this.paused=false;this.playCount++;return Promise.resolve()}
+  load(){this.currentTime=0;this.paused=true;this.ended=false}
+  removeAttribute(k){delete this[k]}
+ }
+ const nodes={};
+ function root(id,keys){
+  const controls=Object.fromEntries(keys.map(k=>[k,new Fake]));
+  nodes[id]=Object.assign(new Fake,{controls,querySelector:s=>controls[s]||null});
+  return controls;
+ }
+ const base=['[data-cinema-video-home]','[data-feed-title]','[data-feed-meta]','[data-feed-summary]','[data-cinema-status]','[data-cinema-prev]','[data-cinema-next]','[data-cinema-retry]','[data-cinema-replay]','[data-cinema-open]','[data-cinema-source]','[data-cinema-browse]','[data-cinema-list]','[data-cinema-progress]','[data-cinema-time]'];
+ root('movieSpotlight',base);root('aiMovieSpotlight',base);nodes.moviePlayer=new Video;nodes.aiMoviePlayer=new Video;
+ const v=root('cinemaViewer',['[data-cinema-stage]','[data-viewer-title]','[data-viewer-meta]','[data-viewer-status]','[data-viewer-progress]','[data-viewer-time]','[data-viewer-prev]','[data-viewer-next]','[data-viewer-close]']);nodes.cinemaViewer.hidden=true;
+ const document={hidden:false,body:new Fake,getElementById:id=>nodes[id],createElement:()=>new Fake,createDocumentFragment:()=>new Fake,addEventListener:(n,f)=>docEvents.set(n,f)};
+ class Observer{constructor(fn){this.fn=fn}observe(x){observers.set(x,this.fn)}}
+ const window={IntersectionObserver:Observer,addEventListener:()=>{}};
+ vm.runInNewContext(js,{window,document,IntersectionObserver:Observer,URL,Date,fetch:async()=>({ok:true,json:async()=>config}),localStorage:{getItem:k=>store.get(k)||null,setItem:(k,s)=>store.set(k,s)}});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const view=(id,vis)=>observers.get(nodes[id])([{isIntersecting:vis,intersectionRatio:vis?1:0}]);
+ return {nodes,store,view,settle,viewer:v};
+}
+test('controller advances all feature chapters before choosing another title, then stops honestly',async()=>{
+ const feature=validCatalog(raw,'ai')[0],second={...feature,id:'test-second',title:'Test second film',parts:[{title:'Entire short film',duration:105,srcs:['/assets/ai-cinema/test/short.mp4']}]};
+ const mock=fakeRuntime({...raw,ai:[feature,second]});await mock.settle();
+ const video=mock.nodes.aiMoviePlayer,controls=mock.nodes.aiMovieSpotlight.controls;
+ mock.view('aiMoviePlayer',true);video.fire('loadedmetadata');
+ for(let n=1;n<feature.parts.length;n++){
+  video.currentTime=105;video.ended=true;video.fire('ended');
+  assert.equal(video.src,feature.parts[n].srcs[0]);assert.equal(controls['[data-feed-title]'].textContent,feature.title);
+  video.fire('loadedmetadata');
+ }
+ video.currentTime=105;video.ended=true;video.fire('ended');
+ assert.equal(video.src,second.parts[0].srcs[0]);assert.equal(controls['[data-feed-title]'].textContent,second.title);
+ video.fire('loadedmetadata');video.currentTime=105;video.ended=true;video.fire('ended');await mock.settle();
+ assert.match(controls['[data-cinema-status]'].textContent,/caught up/i);assert.equal(controls['[data-cinema-replay]'].hidden,false);
+ controls['[data-cinema-replay]'].fire('click');assert.equal(video.src,feature.parts[0].srcs[0]);
+});
+test('full-size viewer keeps the same player, vertical swipe changes real film, and preserves position',async()=>{
+ const real=validCatalog(raw,'real'),saved={'diamondsite-cinema-real-v2':JSON.stringify({active:real[0].id,progress:{[real[0].id]:90},completed:[]})};
+ const mock=fakeRuntime(raw,saved);await mock.settle();
+ const video=mock.nodes.moviePlayer,controls=mock.nodes.movieSpotlight.controls,stage=mock.viewer['[data-cinema-stage]'];
+ video.duration=real[0].parts[0].duration;mock.view('moviePlayer',true);video.fire('loadedmetadata');
+ assert.equal(video.currentTime,90);
+ controls['[data-cinema-open]'].fire('click');assert.equal(mock.nodes.cinemaViewer.hidden,false);assert.equal(video.parent,stage);
+ stage.fire('touchstart',{touches:[{clientX:100,clientY:300}]});
+ stage.fire('touchend',{changedTouches:[{clientX:102,clientY:180}],cancelable:true,preventDefault:()=>{}});
+ assert.equal(controls['[data-feed-title]'].textContent,real[1].title);
+ video.duration=real[1].parts[0].duration;video.fire('loadedmetadata');
+ stage.fire('touchstart',{touches:[{clientX:100,clientY:180}]});
+ stage.fire('touchend',{changedTouches:[{clientX:100,clientY:300}],cancelable:true,preventDefault:()=>{}});
+ assert.equal(controls['[data-feed-title]'].textContent,real[0].title);
+ video.duration=real[0].parts[0].duration;video.fire('loadedmetadata');assert.equal(video.currentTime,90);
+ mock.viewer['[data-viewer-close]'].fire('click');assert.equal(mock.nodes.cinemaViewer.hidden,true);
+ assert.equal(video.parent,controls['[data-cinema-video-home]']);
+});
