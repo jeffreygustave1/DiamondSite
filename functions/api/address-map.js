@@ -33,7 +33,7 @@ export async function onRequestPost({request,env}){
   if(!q||typeof body.query!=='string'||body.query.length>130||body?.publicAddress!==true)return json({error:'Submit a public US street address (number and street name).'},400);
   const result=await lookupAddress(q);
   let answer=null;
-  if(body?.ai===true&&env.ASSISTANT?.fetch){
+  if(false&&body?.ai===true&&env.ASSISTANT?.fetch){
     try{const response=await env.ASSISTANT.fetch('https://diamond-core-internal/ask',{method:'POST',headers:{'content-type':'application/json','x-diamond-host-context':'diamondsite'},body:JSON.stringify({message:q,mode:'auto',requestClass:'site-address-map',siteAddressResult:result,history:[],memory:[]}),signal:AbortSignal.timeout(1500)});
       if(response.ok){const data=await response.json();if(typeof data.answer==='string'&&data.answer.length<=1500)answer=data.answer}
     }catch{}
