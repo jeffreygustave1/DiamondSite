@@ -19,3 +19,26 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run smoke
+      - name: Assemble disposable Windows app (not a signed installer)
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $PWD 'pilot-runtime'
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          Copy-Item -Path 'node_modules/electron/dist/*' -Destination $runtime -Recurse
+          Rename-Item -Path (Join-Path $runtime 'electron.exe') -NewName 'DiamondSite.exe'
+          $resources = Join-Path $runtime 'resources'
+          Remove-Item -Path (Join-Path $resources 'default_app.asar') -ErrorAction SilentlyContinue
+          $app = Join-Path $resources 'app'
+          New-Item -ItemType Directory -Path $app | Out-Null
+          Copy-Item -Path package.json,package-lock.json,main.cjs,browser-policy.cjs,preload.cjs,chrome.html,chrome.css,chrome.js,smoke.cjs,README.md -Destination $app
+          Copy-Item -Path fixtures -Destination $app -Recurse
+          # Verify the bundled executable itself on local fixtures only.
+          $proc = Start-Process -FilePath (Join-Path $runtime 'DiamondSite.exe') -ArgumentList '--smoke' -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "Packaged fixture smoke failed: $($proc.ExitCode)" }
+          Compress-Archive -Path $runtime -DestinationPath 'DiamondSite-Windows-Pilot.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiamondSite-Windows-Pilot
+          path: native/desktop/DiamondSite-Windows-Pilot.zip
+          retention-days: 1
+          compression-level: 0
