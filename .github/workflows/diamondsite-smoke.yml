@@ -63,3 +63,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/browser-tools.mjs
+
+      - name: Test desktop and touch browser tab reordering
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/tab-order-browser.mjs
