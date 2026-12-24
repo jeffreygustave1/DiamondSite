@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 const require=createRequire(import.meta.url);
-const api=require('../assets/cinema-feeds.js');
+const api=require('../assets/cinema-feeds-live-v1.js');
 const raw=JSON.parse(readFileSync(new URL('../assets/cinema-catalog.json',import.meta.url),'utf8'));
-const js=readFileSync(new URL('../assets/cinema-feeds.js',import.meta.url),'utf8');
+const js=readFileSync(new URL('../assets/cinema-feeds-live-v1.js',import.meta.url),'utf8');
 const {validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock}=api;
 test('catalog data is extensible without a title count limit, and rejects unverified URLs',()=>{
  const real=validCatalog(raw,'real'),ai=validCatalog(raw,'ai');
@@ -212,5 +212,5 @@ test('wall-clock schedule skips whole films while closed, returns to current tit
  controls['[data-cinema-prev]'].fire('click');assert.match(controls['[data-cinema-live-status]'].textContent,/On demand/);
  controls['[data-cinema-live]'].fire('click');assert.equal(controls['[data-feed-title]'].textContent,real.find(x=>x.id===slot.id).title);
  const ended=api.livePosition(validCatalog(raw,'ai'),epoch,now);assert.equal(ended.ended,true);
- const drama=require('../assets/home-cinema.js');assert.equal(drama.dramaLivePosition(drama.drama,now-60000,now).index,2);assert.equal(drama.dramaLivePosition(drama.drama,epoch,now).ended,true);
+ const drama=require('../assets/home-cinema-live-v1.js');assert.equal(drama.dramaLivePosition(drama.drama,now-60000,now).index,2);assert.equal(drama.dramaLivePosition(drama.drama,epoch,now).ended,true);
 });

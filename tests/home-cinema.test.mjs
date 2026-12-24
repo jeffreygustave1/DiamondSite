@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 const require=createRequire(import.meta.url);
-const {drama,films,nextIndex,restore}=require('../assets/home-cinema.js');
-const js=readFileSync(new URL('../assets/home-cinema.js',import.meta.url),'utf8');
+const {drama,films,nextIndex,restore}=require('../assets/home-cinema-live-v1.js');
+const js=readFileSync(new URL('../assets/home-cinema-live-v1.js',import.meta.url),'utf8');
 test('four distinct linked episodes; no auto replay at end',()=>{
   assert.equal(drama.length,4);
   assert.equal(new Set(drama.map(x=>x.srcs[0])).size,4);
