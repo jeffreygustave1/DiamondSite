@@ -3,15 +3,19 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-test("DiamondSite loads the shared DIAMOND composer with exactly two screen choices", async () => {
+test("DiamondSite mounts canonical DiamondChat composer without copied controls", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const assistant = await readFile(new URL("../functions/api/assistant.js", import.meta.url), "utf8");
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-ai-controls\.js/);
-  const menu = html.match(/<div class="screen-share-menu" id="screenShareMenu" role="menu" hidden>([\s\S]*?)<\/div>/);
-  assert.ok(menu);
-  assert.equal([...menu[1].matchAll(/<button\b/g)].length, 2);
-  assert.match(html, /id="shareBrowserTab"/);
-  assert.match(html, /id="allowWebsiteVision"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.js"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.css"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-voice-composer\.js"/);
+  assert.match(html, /DiamondComposer\.mount/);
+  assert.match(html, /id="siteDiamondOptions"/);
+  assert.match(html, /isMember:\(\)=>false/);
+  assert.doesNotMatch(html, /id="aiModeMenu"|id="composeScreenShare"|id="screenShareMenu"|id="shareBrowserTab"/);
+  assert.doesNotMatch(html, /diamond-ai-controls\.js|aiPrompt\.addEventListener\('keydown'/);
+  assert.match(html, /onScreenShare:mode=>startBrowserTabShare\(mode==='live'\)/);
+  assert.match(html, /onStopScreenShare:/);
   assert.match(html, /displaySurface:'browser'/);
   assert.match(html, /surfaceSwitching:'exclude'/);
   assert.match(html, /async function startBrowserTabShare\(live\)/);
