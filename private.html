@@ -16,6 +16,7 @@ h1,h2{color:#fff1dd;letter-spacing:-.025em}h1{font-size:clamp(28px,5vw,44px)}p{l
 #view{flex:1;display:flex;flex-direction:column;min-height:50vh}#frame{flex:1;width:100%;height:70vh;border:0;background:#fff}
 #status{font-size:13px;color:#e0ccad;margin:5px 0;min-height:20px}#destination{overflow-wrap:anywhere}
 [hidden]{display:none!important}.notice{max-width:750px;padding:14px;border:1px solid #ba9c7380;border-radius:14px;margin:12px auto;color:#f2dabc}
+@media(prefers-color-scheme:light){:root{color-scheme:light;background:#f6f2ec;color:#443426}body{background:linear-gradient(160deg,#fffefa,#eee7df)}header{background:#f7f2eb;color:#493929}button{color:#5d4836;background:#fff;border-color:#c7b29a}.private-badge,.intro,h1,h2,#status,.notice,.result p,.result small{color:#5f4b38}#address{background:#fffdf9;color:#4c392a}.result button{color:#795025}.notice{background:#fff8}.result{border-color:#d0c1b1}}
 @media(max-width:500px){header{padding-inline:5px}.toolbar{gap:3px}.toolbar button{padding:8px 7px}.private-badge{font-size:12px}.tabs button{font-size:12px}}
 </style></head><body>
 <header><div class="tabs"><span class="private-badge">◆ DIAMOND InPrivate</span><div id="tabs" role="tablist" aria-label="Private tabs" class="tabs"></div><button id="newTab" aria-label="New private tab">＋</button><button id="endSession">End private session</button></div><form id="addressForm" class="toolbar"><button type="button" id="back" aria-label="Back">‹</button><button type="button" id="forward" aria-label="Forward">›</button><button type="button" id="reload" aria-label="Refresh">↻</button><input id="address" type="text" aria-label="Private search or website address" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search or enter website address"><button type="submit">Go</button></form></header>
@@ -54,6 +55,6 @@ $("reload").addEventListener("click",()=>{const e=entry();if(e?.type==="search")
 $("copyAddress").addEventListener("click",async()=>{const e=entry();if(!e?.url)return;try{await navigator.clipboard.writeText(e.url);status.textContent="Address copied. Open it in a device private browser."}catch{address.value=e.url;address.focus();address.select();status.textContent="Select Copy from your device menu."}});
 function end(){controller?.abort();controller=null;tabs=[];active=0;ended=true;discardFrame();results.replaceChildren();address.value="";status.textContent="";$("intro").hidden=true;results.hidden=true;$("view").hidden=true;$("ended").hidden=false;document.querySelector("header").hidden=true}
 $("endSession").addEventListener("click",()=>{end();window.close()});
-addEventListener("pagehide",()=>{controller?.abort();tabs=[];discardFrame()});addTab();
+addEventListener("pagehide",()=>{controller?.abort();tabs=[];discardFrame()});addEventListener("pageshow",event=>{if(event.persisted)end()});addTab();
 })();
 </script></body></html>
