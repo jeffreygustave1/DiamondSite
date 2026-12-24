@@ -8,7 +8,7 @@ try{
  const counts=new Map();
  await page.route('**/api/search?**',async r=>{const q=new URL(r.request().url()).searchParams.get('q'),n=(counts.get(q)||0)+1;counts.set(q,n);await r.fulfill({json:{results:[{title:q+' result '+n,url:'https://example.com/',snippet:'Synthetic fixture',source:'Test'}],sources:['Test']}})});
  await page.route('https://example.com/**',r=>r.request().url().endsWith('favicon.ico')?r.fulfill({status:404,body:''}):r.fulfill({contentType:'text/html',body:'<h1>Tab fixture</h1>'}));
- await page.route('https://diamond-lounge.pages.dev/**',r=>r.request().resourceType()==='document'?r.fulfill({contentType:'text/html',body:'<a id="next" href="/dashboard">Dashboard</a><script>sessionStorage.setItem("fixture","signed-in");window.addEventListener("message",e=>{if(e.origin==="'+base+'"&&e.source===parent&&e.data?.type==="diamondsite:refresh-current-document")location.reload()});</script>'}):r.continue());
+ await page.route('https://diamond-lounge.pages.dev/**',r=>r.request().resourceType()==='document'?r.fulfill({contentType:'text/html',body:'<a id="next" href="/dashboard">Dashboard</a><script>sessionStorage.setItem("fixture","signed-in");</script><script src="/diamondsite-tab-refresh.js?v=1"></script>'}):r.continue());
  await page.goto(base,{waitUntil:'domcontentloaded'});
  const select=id=>page.locator('#browserTabs [data-browser-tab="'+id+'"]');
  const active=()=>page.locator('#browserTabs [data-browser-tab][aria-selected=true]').getAttribute('data-browser-tab');
