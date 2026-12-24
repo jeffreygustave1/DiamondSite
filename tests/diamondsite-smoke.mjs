@@ -15,6 +15,20 @@ const browser = await chromium.launch({ headless: true });
 const report = { target: base, checks: [], errors: [] };
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  // Navigation tests must not play third-party entertainment media on the homepage.
+  await page.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const thirdPartyMedia = request.resourceType() === 'media' || /(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokv\.com)$/.test(url.hostname);
+    return thirdPartyMedia ? route.abort() : route.continue();
+  });
+  const swipe = async (selector, dx, dy=0) => page.locator(selector).evaluate((target, {dx,dy}) => {
+    const touch = (x,y) => new Touch({ identifier: 17, target, clientX:x, clientY:y });
+    const start = touch(150, 120);
+    target.dispatchEvent(new TouchEvent('touchstart', { bubbles:true, cancelable:true, touches:[start], changedTouches:[start] }));
+    const end = touch(150+dx,120+dy);
+    target.dispatchEvent(new TouchEvent('touchend', { bubbles:true, cancelable:true, touches:[], changedTouches:[end] }));
+  }, {dx,dy});
   const consoleErrors = [];
   page.on('pageerror', error => consoleErrors.push(error.message));
   const home = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -173,9 +187,8 @@ try {
   assert.equal(await page.locator('.tab[data-kind="news"]').getAttribute('aria-pressed'), 'true');
   report.checks.push({ name: 'category tab selection', status: 'passed' });
 
-  // A fresh tab intentionally hides the address toolbar and keeps the homepage
-  // search box as its primary entry point. Once search results open, the browser
-  // address toolbar becomes available for direct website navigation.
+  // A fresh tab keeps the browser toolbar and search form available. History
+  // navigation must remain reachable, even when the embedded page is hidden.
   await page.locator('#browserNewTab').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
   await page.locator('#query').fill('diamondsite browser smoke query');
@@ -186,11 +199,17 @@ try {
 
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
-  assert.equal(await page.locator('#browserBack').isVisible(), false, 'Fresh-tab mode intentionally hides the browser toolbar');
+  assert(await page.locator('#browserBack').isVisible(), 'Fresh-tab history controls must be visible');
+  assert(await page.locator('#browserBack').isDisabled(), 'Back must be disabled at the first history entry');
+  assert(await page.locator('#browserForward').isEnabled(), 'Forward must remain available after returning to the fresh tab');
+  await page.locator('#browserForward').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
+  await page.locator('#browserBack').click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
   report.checks.push({ name: 'browser back returns to the clean new-tab homepage', status: 'passed' });
 
-  // Re-enter search mode from the clean homepage before testing the address bar,
-  // which is intentionally hidden while the new-tab screen is active.
+  // Re-enter search mode from the clean homepage before testing the address bar.
   await page.locator('#query').fill('restore browser toolbar for address tests');
   await page.locator('#query').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'), { timeout: 60000 });
@@ -200,36 +219,73 @@ try {
   await page.locator('#browserAddress').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
-  report.checks.push({ name: 'browser address bar opens explicit websites in-site', status: 'passed' });
+  assert(await page.locator('.browser-toolbar').isVisible(), 'The browser toolbar must stay above opened websites');
+  await page.locator('.browser-frame:not([hidden])').waitFor({state:'visible'});
+  assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'), 'https://example.com/');
+  assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://example.com/');
+  report.checks.push({ name: 'browser address bar opens explicit websites in-site with the toolbar', status: 'passed' });
 
-  await page.locator('#browserAddress').fill('address bar plain text query');
+  // Publishers can prohibit embedding full pages. The shell remains navigable
+  // and the user is given an explicit original-site link instead of a broken frame.
+  await page.locator('#browserAddress').fill('https://chatgpt.com/');
   await page.locator('#browserAddress').press('Enter');
-  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'address bar plain text query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector('#browserFrameNote').classList.contains('restricted'));
+  assert(await page.locator('.browser-toolbar').isVisible());
+  assert(await page.locator('#browserOpenOriginal').isVisible());
+  assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://chatgpt.com/');
+  assert.equal(await page.locator('#browserOpenOriginal').getAttribute('target'), '_blank');
+  await page.locator('#browserBack').click();
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  assert(await page.locator('.browser-frame:not([hidden])').isVisible());
+  report.checks.push({ name: 'restricted website fallback preserves toolbar and tab history', status: 'passed' });
+
+  await page.locator('#browserAddress').fill('NASA Artemis mission');
+  await page.locator('#browserAddress').press('Enter');
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'NASA Artemis mission' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
   report.checks.push({ name: 'plain text in browser address bar runs DiamondSite Web search', status: 'passed' });
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   await page.locator('#browserForward').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
   report.checks.push({ name: 'browser history restores website and address-bar search entries', status: 'passed' });
+
+  // Check the actual history gesture handler on mobile shell content and the
+  // narrow in-site rails around an embedded page; cross-origin iframe gestures
+  // themselves cannot bubble up to DiamondSite.
+  await page.setViewportSize({width:375,height:812});
+  await swipe('#browserAddress',110);
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
+  await swipe('#results',20,130);
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
+  await swipe('#results',110);
+  await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
+  assert(await page.locator('.browser-swipe-edge-right').isVisible());
+  await swipe('.browser-swipe-edge-right',-110);
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
+  assert(await page.locator('.browser-toolbar').isVisible());
+  report.checks.push({ name: 'mobile swipes navigate browser history and ignore vertical/input gestures', status: 'passed' });
+  await page.setViewportSize({width:1440,height:1000});
 
   await page.locator('#browserNewTab').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
-  await page.locator('#query').fill('second independent tab query');
+  await page.locator('#query').fill('Houston public library');
   await page.locator('#query').press('Enter');
-  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'second independent tab query' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
-  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'address bar plain text query - Search' }).click();
+  await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') && document.querySelector('#browserAddress')?.value === 'Houston public library' && !/searching|loading/i.test(document.querySelector('#status')?.textContent || '') && document.querySelector('#results')?.children.length > 0, { timeout: 60000 });
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'NASA Artemis mission - Search' }).click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'address bar plain text query');
-  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'second independent tab query - Search' }).click();
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
+  await page.locator('.browser-tab[data-browser-tab]').filter({ hasText: 'Houston public library - Search' }).click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'Houston public library');
   report.checks.push({ name: 'switching tabs restores each tab’s independent page state', status: 'passed' });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode') || document.body.classList.contains('browser-mode') || document.body.classList.contains('browser-newtab-mode'), { timeout: 15000 });
-  assert.equal(await page.locator('#browserAddress').inputValue(), 'second independent tab query');
+  assert.equal(await page.locator('#browserAddress').inputValue(), 'Houston public library');
   report.checks.push({ name: 'browser session restores active tab and search after reload', status: 'passed' });
 
   // API guard tests deliberately stop before the upstream assistant binding,
