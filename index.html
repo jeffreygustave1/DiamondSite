@@ -1658,16 +1658,23 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
         let host='external website';try{host=new URL(currentBrowserUrl).hostname}catch{}
         return 'Current page is '+host+'. DiamondSite cannot read the cross-origin website frame directly. No website content or pixels are available; ask the user to use selected tab pixel sharing or an explicit screenshot if needed.';
       }
-      const selector=document.body.classList.contains('browser-search-mode')?'#results .result a,#results .result-site strong,#results .snippet,#results .ai-search-answer h2,#results .ai-search-answer p':'.intro h1,.intro p,#homeDiscovery .news-copy strong,#homeDiscovery .news-copy p,#homeDiscovery .continuous-link strong,#homeDiscovery .creator-shelf-title,#homeDiscovery .creator-shelf-meta,#homeDiscovery .haiti-title,#homeDiscovery .haiti-description';
-      const excerpts=[];let size=0;
+      const search=document.body.classList.contains('browser-search-mode');
+      const selector=search?'#results .result a,#results .result-site strong,#results .snippet,#results .ai-search-answer h2,#results .ai-search-answer p,#results .caption':'.intro h1,.intro p,#homeDiscovery .home-discovery-head h2,#homeDiscovery .discovery-panel-title span:first-child,#homeDiscovery .news-copy strong,#homeDiscovery .news-copy p,#homeDiscovery .continuous-link strong,#homeDiscovery .creator-shelf-title,#homeDiscovery .creator-shelf-meta,#homeDiscovery .haiti-title,#homeDiscovery .haiti-description';
+      function eligible(node){if(node.closest('input,textarea,select,[contenteditable],[hidden],[aria-hidden="true"],#aiPanel,#browserShell,#diamondBrowserTools,#profilePopover'))return false;const rect=node.getBoundingClientRect(),style=getComputedStyle(node);return rect.width>0&&rect.height>0&&rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth&&style.visibility!=='hidden'&&style.display!=='none'&&Number(style.opacity)>0}
+      const excerpts=[],images=[];let size=0;
       for(const node of document.querySelectorAll(selector)){
-        if(node.closest('input,textarea,select,[contenteditable],[hidden],[aria-hidden="true"],#aiPanel,#browserShell,#diamondBrowserTools,#profilePopover'))continue;
-        const rect=node.getBoundingClientRect(),style=getComputedStyle(node);
-        if(rect.width<=0||rect.height<=0||rect.bottom<=0||rect.top>=innerHeight||rect.right<=0||rect.left>=innerWidth||style.visibility==='hidden'||style.display==='none')continue;
-        const text=(node.innerText||'').replace(/\s+/g,' ').trim().slice(0,280);if(!text||excerpts.includes(text))continue;
-        excerpts.push(text);size+=text.length;if(size>1250||excerpts.length>=12)break;
+        if(!eligible(node))continue;
+        const text=(node.innerText||'').replace(/\s+/g,' ').trim().slice(0,260);if(!text||excerpts.includes(text))continue;
+        excerpts.push(text);size+=text.length;if(size>1050||excerpts.length>=10)break;
       }
-      return 'Visible DiamondSite '+(document.body.classList.contains('browser-search-mode')?'search result text':'homepage discovery text')+'. No pixels, typed inputs, account data or other tabs are included. '+(excerpts.length?excerpts.join(' | ').slice(0,1250):'No eligible page text is visible at this scroll position.');
+      // Descriptions already present in displayed public image markup only.
+      // No source URL, pixels, file contents, hidden images, or extra requests.
+      const imageSelector=search?'#results .image-card img[alt],#results .video-card img[alt],#results .shopping-card img[alt]':'#homeDiscovery .news-image img[alt],#homeDiscovery .continuous-image[alt],#homeDiscovery .creator-poster img[alt],#homeDiscovery .haiti-thumb img[alt],#pineDramaPromo .pinedrama-icon img[alt]';
+      for(const image of document.querySelectorAll(imageSelector)){
+        if(!eligible(image)||!image.complete||!image.naturalWidth)continue;
+        const alt=(image.alt||'').replace(/\s+/g,' ').trim().slice(0,110);if(alt&&!images.includes(alt))images.push(alt);if(images.length>=3)break;
+      }
+      return 'Visible DiamondSite '+(search?'search results':'homepage')+'. This is accessible text and descriptions, not pixels. No typed inputs, account data or other tabs are included. '+(excerpts.length?'Page text: '+excerpts.join(' | ').slice(0,1050):'No eligible page text is visible at this scroll position.')+(images.length?'\nVisible image alt descriptions (not visual analysis): '+images.join(' | ').slice(0,330):'');
     }
     const aiBranchToolbar=document.getElementById('aiBranchToolbar'),aiBranchPicker=document.getElementById('aiBranchPicker');
     const siteAiGreeting='Hello! I’m Diamond. Ask me to explain a topic, compare ideas, or help refine your search.';
@@ -1705,8 +1712,8 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
       if(allowVisual&&browserTabStream&&!tabImage&&!screenshotAttached)throw Error('No safe frame was received from the selected surface. Check your browser sharing indicator or stop sharing and attach a screenshot.');
       const screenImage=tabImage||(screenshotAttached?window.__diamondScreenImage:undefined);
       const screenShareActive=Boolean(allowVisual&&browserTabStream&&tabImage);
-      const pageContext=allowVisual&&siteLivePageActive?diamondVisiblePageContext():'';
-      const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({mode:'auto',message,history:preceding.slice(-8).map(({role,content})=>({role,content})),screenImage,screenShareActive,screenshotAttached,pageContextActive:Boolean(pageContext),pageContext,screenContext:screenShareActive?(siteContentRestricted?'Selected tab pixel image, browser-restricted to the current page content excluding the Diamond assistant panel.':'User-selected '+siteCaptureKind+' pixel image; broader selected surfaces may include other visible content and private data. The current Diamond chat was hidden before broader screen/window sampling. No audio or automatic stream is sent.'):screenshotAttached?'Explicitly attached screenshot.':'No screen pixels are available.'})});
+      const pageContextActive=Boolean(allowVisual&&siteLivePageActive&&!document.hidden&&aiPanel.classList.contains('open'));const pageContext=pageContextActive?diamondVisiblePageContext():'';
+      const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({mode:'auto',message,history:preceding.slice(-8).map(({role,content})=>({role,content})),screenImage,screenShareActive,screenshotAttached,pageContextActive,pageContext,screenContext:screenShareActive?(siteContentRestricted?'Selected tab pixel image, browser-restricted to the current page content excluding the Diamond assistant panel.':'User-selected '+siteCaptureKind+' pixel image; broader selected surfaces may include other visible content and private data. The current Diamond chat was hidden before broader screen/window sampling. No audio or automatic stream is sent.'):screenshotAttached?'Explicitly attached screenshot.':'No screen pixels are available.'})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'The assistant is temporarily unavailable.');
       const answer=String(data.answer||'').trim();if(!answer)throw new Error('The assistant returned an empty reply.');
       if(allowVisual){window.__diamondScreenImage=undefined;window.__diamondScreenshotAttached=false}return answer;
