@@ -144,12 +144,12 @@ function castView(){return show("Cast media",()=>{
  else help("No supported active player/cast chooser is available. Use your device browser's Cast or Screen Mirroring controls.");
 })}
 function applyTheme(value,save=true){theme=["dark","white","auto"].includes(value)?value:"dark";const light=theme==="white"||(theme==="auto"&&matchMedia("(prefers-color-scheme:light)").matches);document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.dataset.themePreference=theme;document.documentElement.style.colorScheme=light?"light":"dark";if(save)write(KEYS.theme,theme)}
-const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"never",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,motion:false,zoom:100};
+const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"never",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,hideDiscover:false,motion:false,zoom:100};
 function getPrefs(){const saved=read(KEYS.prefs,{});return {...DEFAULT_PREFS,...(saved&&typeof saved==="object"?saved:{})}}
 function applyPrefs(prefs=getPrefs()){
  const root=document.documentElement;
  for(const key of ["accent","brightness","layout","font"])root.dataset[key]=String(prefs[key]);
- for(const key of ["hideNews","hideTopics","hideCinema","hideDrama"])root.dataset[key]=String(Boolean(prefs[key]));
+ for(const key of ["hideNews","hideTopics","hideCinema","hideDrama","hideDiscover"])root.dataset[key]=String(Boolean(prefs[key]));
  document.body.classList.toggle("diamond-fewer-motion",Boolean(prefs.motion));
  if(Number.isFinite(Number(prefs.zoom)))document.documentElement.style.zoom=Math.min(200,Math.max(50,Number(prefs.zoom)))+"%";
  syncFavoritesBar();
@@ -182,7 +182,7 @@ function appearanceView(){return show("Customize DiamondSite",()=>{
  checkSetting("Reduce motion","motion");
  settingHeading("Startup and homepage");
  selectSetting("When opening DiamondSite","startup",[["restore","Restore tabs in this browser session"],["newtab","Start with a new tab"]]);
- checkSetting("Hide homepage news","hideNews");checkSetting("Hide homepage quick topics","hideTopics");checkSetting("Hide movie shelves","hideCinema");checkSetting("Hide AI drama shelves","hideDrama");
+ checkSetting("Hide discovery hub","hideDiscover");checkSetting("Hide homepage news","hideNews");checkSetting("Hide homepage quick topics","hideTopics");checkSetting("Hide movie shelves","hideCinema");checkSetting("Hide AI drama shelves","hideDrama");
  settingHeading("Toolbar and favorites");
  selectSetting("Favorites bar","favoritesBar",[["never","Never"],["home","On homepage only"],["always","Always"]]);
  help("DIAMOND AI remains next to the address field; Back and Forward remain accessible through gestures and the menu.");
