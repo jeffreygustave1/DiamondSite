@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 const source=await readFile(new URL("../functions/api/search.js",import.meta.url),"utf8");
-const helpers=await import("data:text/javascript;base64,"+Buffer.from(source+"\nexport {parseDuckDuckGo,fetchBraveSearch,rankWebResults,settleWebProviders,webProviderSummary,webURLKey,KNOWN_D1_RESET};").toString("base64"));
-const {parseDuckDuckGo,fetchBraveSearch,rankWebResults,settleWebProviders,webProviderSummary,webURLKey,onRequestGet,KNOWN_D1_RESET}=helpers;
+const helpers=await import("data:text/javascript;base64,"+Buffer.from(source+"\nexport {parseDuckDuckGo,fetchBraveSearch,rankWebResults,settleWebProviders,webProviderSummary,webURLKey,KNOWN_D1_RESET,curatedWebResults};").toString("base64"));
+const {parseDuckDuckGo,fetchBraveSearch,rankWebResults,settleWebProviders,webProviderSummary,webURLKey,onRequestGet,KNOWN_D1_RESET,curatedWebResults}=helpers;
 const res=(i,source="Bing")=>({title:"Haiti cuisine and Haitian food "+i,url:"https://publisher"+i+".example/haiti-cuisine",source,snippet:"Haiti cuisine guide"});
 const xml=value=>String(value||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 const rss=items=>"<rss><channel>"+items.map(i=>"<item><title>"+xml(i.title)+"</title><link>"+xml(i.url)+"</link><description>"+xml(i.snippet)+"</description></item>").join("")+"</channel></rss>";
@@ -39,7 +39,7 @@ test("small page exposes nextPage and eligible nextSources; selected provider pr
  if(u.hostname==="en.wikipedia.org")return Response.json({query:{pages:{}}});
  return new Response("");};
  const first=await(await onRequestGet({request:request(),env:{BRAVE_SEARCH_API_KEY:"mock-only"}})).json();
- assert.equal(first.results.length,7);assert.equal(first.hasMore,true);assert.equal(first.nextPage,1);
+ assert.equal(first.results.filter(x=>!x.editorial).length,7);assert(first.results.some(x=>x.editorial));assert.equal(first.hasMore,true);assert.equal(first.nextPage,1);
  assert(first.nextSources.includes("bing"));assert(first.nextSources.includes("brave"));assert(first.providerStatus.some(s=>s.name==="Bing"&&s.candidateCount===6));
  hosts=[];const next=await(await onRequestGet({request:request(1,"bing"),env:{BRAVE_SEARCH_API_KEY:"mock-only"}})).json();
  assert.equal(next.results.length,6);assert.deepEqual(hosts,["www.bing.com"]);assert(!next.results.some(r=>first.results.some(f=>webURLKey(f)===webURLKey(r))));
@@ -60,4 +60,19 @@ test("known D1 quota window makes no DB reads and subsequent quota errors trip c
  Date.now=()=>KNOWN_D1_RESET+1000;await onRequestGet({request:request(),env:{DB}});assert.equal(reads,1);
  await onRequestGet({request:request(),env:{DB}});assert.equal(reads,1);
  }finally{Date.now=oldNow;globalThis.fetch=oldFetch}
+});
+
+test("editorial fallback covers genuinely matching official topics only, not current news or arbitrary queries",()=>{
+ const rows=curatedWebResults("Haiti cuisine");
+ assert(rows.length>=4);
+ assert(rows.every(x=>x.editorial&&x.source==="DiamondSite Editorial"&&x.verifiedOn==="2026-12-24"&&x.publishedAt===null));
+ assert(new Set(rows.map(x=>new URL(x.url).hostname)).size>=2);
+ assert(rows.some(x=>x.url.startsWith("https://ich.unesco.org/")));
+ assert.equal(curatedWebResults("Haiti crisis 2026").length,0);
+ assert.equal(curatedWebResults("latest Haiti cuisine").length,0);
+ assert.equal(curatedWebResults("iPhone 17").length,0);
+ assert.equal(curatedWebResults("Haiti cuisine Wikipedia").length,0);
+ assert(curatedWebResults("NASA solar system").some(x=>x.url.startsWith("https://science.nasa.gov/")));
+ assert(curatedWebResults("USGS earthquakes").some(x=>x.url.startsWith("https://www.usgs.gov/")));
+ assert(curatedWebResults("NWS weather").some(x=>x.url.startsWith("https://www.weather.gov/")));
 });

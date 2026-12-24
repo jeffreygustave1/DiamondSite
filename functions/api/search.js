@@ -147,6 +147,192 @@ function matchesSiteOperator(item,query){
  if(!scopes.length)return true;
  try{const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,''),matches=x=>(host===x.host||host.endsWith('.'+x.host))&&(!x.path||u.pathname===x.path||u.pathname.startsWith(x.path.endsWith('/')?x.path:x.path+'/'));return !scopes.some(x=>x.negative&&matches(x))&&(!scopes.some(x=>!x.negative)||scopes.some(x=>!x.negative&&matches(x)))}catch{return false}
 }
+// Small, explicitly editorial links from previously verified homepage discovery
+// sources. This is not a general web index or recent-news feed; never pad unrelated queries.
+const WEB_EDITORIAL=Object.freeze([
+ {
+  "title": "Haitian cuisine — food guide",
+  "url": "https://visithaiti.com/food-drink/haitian-cuisine-food-guide/",
+  "snippet": "Visit Haiti guide to Haiti cuisine, local ingredients, seafood, fruit and traditional Haitian food.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "haiti",
+   "haitian"
+  ]
+ },
+ {
+  "title": "15 Creole feasts — Haiti cuisine",
+  "url": "https://visithaiti.com/food-drink/15-creole-feasts/",
+  "snippet": "Haitian food and Creole cuisine, including griot, fried plantains and soup.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "griot",
+   "griyo"
+  ]
+ },
+ {
+  "title": "Haitian street food",
+  "url": "https://visithaiti.com/food-drink/haitian-street-food-you-have-to-try/",
+  "snippet": "Haiti cuisine and street food, including pikliz, fritay, paté and Haitian coffee.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "pikliz",
+   "fritay"
+  ]
+ },
+ {
+  "title": "Joumou soup — Haitian cuisine and heritage",
+  "url": "https://ich.unesco.org/en/RL/soup-joumou-01853",
+  "snippet": "UNESCO-recognized Haitian food tradition shared on Haiti's Independence Day; the meaning of soup joumou.",
+  "publisher": "UNESCO",
+  "one": [
+   "joumou"
+  ]
+ },
+ {
+  "title": "Caribbean cuisine — Haitian culinary heritage",
+  "url": "https://www.unesco.org/en/articles/caribbean-cuisine-transcends-borders-thanks-unescos-transcultura-programme?hub=365",
+  "snippet": "UNESCO Transcultura highlights Haitian chef Weizman and work to preserve Haiti cuisine and food traditions.",
+  "publisher": "UNESCO",
+  "one": []
+ },
+ {
+  "title": "Citadelle, Sans-Souci and Ramiers — Haiti World Heritage",
+  "url": "https://whc.unesco.org/en/list/180",
+  "snippet": "UNESCO National History Park, Haiti's mountain fortress and symbols of independence.",
+  "publisher": "UNESCO",
+  "one": [
+   "citadelle"
+  ]
+ },
+ {
+  "title": "Bassin Bleu waterfalls — Haiti nature",
+  "url": "https://visithaiti.com/wildlife-nature/bassin-bleu-waterfall/",
+  "snippet": "Visit Haiti's guide to the blue waterfalls and pools near Jacmel.",
+  "publisher": "Visit Haiti",
+  "one": []
+ },
+ {
+  "title": "Jacmel creative city — Haitian arts and culture",
+  "url": "https://www.unesco.org/fr/creative-cities/jacmel",
+  "snippet": "UNESCO profile of Haiti's Jacmel, crafts, folk art, artisans and carnival traditions.",
+  "publisher": "UNESCO",
+  "one": [
+   "jacmel"
+  ]
+ },
+ {
+  "title": "Jacmel city guide — Haiti travel and coastline",
+  "url": "https://visithaiti.com/destinations/jacmel-city-guide/",
+  "snippet": "Explore Haitian coastline, beaches, galleries and cultural heritage in Jacmel.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "jacmel"
+  ]
+ },
+ {
+  "title": "Fédération Haïtienne de Football — Haiti national soccer",
+  "url": "https://fhf.ht/",
+  "snippet": "Official federation website for Haiti football national teams, news and announcements.",
+  "publisher": "FHF",
+  "one": [
+   "fhf",
+   "grenadiers",
+   "grenadières"
+  ]
+ },
+ {
+  "title": "Haiti national team — FIFA match centre",
+  "url": "https://inside.fifa.com/data-centre/teams/haiti",
+  "snippet": "Official FIFA Haiti national football and soccer team fixture and result centre.",
+  "publisher": "FIFA",
+  "one": []
+ },
+ {
+  "title": "NASA — Explore the Solar System",
+  "url": "https://science.nasa.gov/solar-system/",
+  "snippet": "NASA science resource about solar system planets and exploration missions.",
+  "publisher": "NASA",
+  "one": [
+   "nasa"
+  ]
+ },
+ {
+  "title": "USGS Earthquake Hazards Program",
+  "url": "https://www.usgs.gov/programs/earthquake-hazards",
+  "snippet": "USGS information about earthquakes, earthquake science and hazard monitoring.",
+  "publisher": "USGS",
+  "one": [
+   "usgs",
+   "earthquake",
+   "earthquakes"
+  ]
+ },
+ {
+  "title": "National Weather Service — weather forecasts and alerts",
+  "url": "https://www.weather.gov/",
+  "snippet": "Official NWS forecasts, weather observations and local alerts in the United States.",
+  "publisher": "National Weather Service",
+  "one": [
+   "nws",
+   "weather"
+  ]
+ },
+ {
+  "title": "National Park Service — Find a Park",
+  "url": "https://www.nps.gov/findapark/index.htm",
+  "snippet": "Official NPS national park finder, park activities and locations.",
+  "publisher": "National Park Service",
+  "one": [
+   "nps"
+  ]
+ },
+ {
+  "title": "Federal Reserve Economic Data (FRED)",
+  "url": "https://fred.stlouisfed.org/",
+  "snippet": "Federal Reserve Bank of St. Louis economic data and time-series charts.",
+  "publisher": "FRED",
+  "one": [
+   "fred"
+  ]
+ },
+ {
+  "title": "MDN Web Docs — web development",
+  "url": "https://developer.mozilla.org/en-US/",
+  "snippet": "Mozilla Developer Network documentation and guides for building websites.",
+  "publisher": "MDN",
+  "one": [
+   "mdn"
+  ]
+ },
+ {
+  "title": "Project Gutenberg — free ebook library",
+  "url": "https://www.gutenberg.org/",
+  "snippet": "Project Gutenberg public-domain book and ebook collection.",
+  "publisher": "Project Gutenberg",
+  "one": [
+   "gutenberg"
+  ]
+ },
+ {
+  "title": "OpenStreetMap — open maps",
+  "url": "https://www.openstreetmap.org/",
+  "snippet": "Community-maintained geographic map for places and routes.",
+  "publisher": "OpenStreetMap",
+  "one": [
+   "openstreetmap"
+  ]
+ }
+]);
+function curatedWebResults(query){
+  if(wikiRequested(query)||wikiExcluded(query)&&!webQueryTerms(query).length)return [];
+  const terms=webQueryTerms(query);if(!terms.length)return [];
+  return WEB_EDITORIAL.filter(item=>{
+    if(terms.length===1&&!item.one.includes(terms[0]))return false;
+    const m=webMatch(item,query);return m.coverage===1&&(m.titleHits>0||m.hostHits>0)&&matchesSiteOperator(item,query);
+  }).map(({one,...item})=>({...item,displayUrl:new URL(item.url).hostname,source:"DiamondSite Editorial",editorial:true,verifiedOn:"2026-12-24",publishedAt:null})).slice(0,8);
+}
+
 function localWebMatch(item,query,m=webMatch(item,query)){
   if(item.source!=="DiamondSite Index")return true;
   if(!m.terms.length||m.meaningfulTotal&&!m.meaningfulMatched)return false;
@@ -1518,6 +1704,9 @@ export async function onRequestGet({ request, env }) {
     // broad shopping searches to a single retailer result.
   }
 
+  const editorialEnabled=kind==='web'&&page===0&&new Set(results.filter(x=>isDirectWebResult(x)&&!isWikipedia(x)&&webMatch(x,query).coverage>=0.5).map(webURLKey)).size<16;
+  const editorial=editorialEnabled?curatedWebResults(query):[];
+  if(editorial.length)results.push(...editorial);
   // Rank broad Web results toward query relevance and primary sources.
   // Encyclopedias remain available, but should not dominate ordinary searches.
   if (kind === "web") {
@@ -1549,6 +1738,7 @@ export async function onRequestGet({ request, env }) {
    webProviderSummary(duckResult,"DuckDuckGo",selected("duckduckgo")?"":"not-selected",page,query),webProviderSummary(bingResult,"Bing",selected("bing")?"":"not-selected",page,query),
    webProviderSummary(braveResult,"Brave Search",!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",page,query),webProviderSummary(mojeekResult,"Mojeek",selected("mojeek")?"":"not-selected",page,query),
    webProviderSummary(localOutcome,"DiamondSite Index",localWebStatus,page,query),
+   webProviderSummary({status:"fulfilled",value:editorial},"DiamondSite Editorial",page>0?"first-page-only":editorialEnabled?"":"not-needed",page,query),
    webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query)
   ].map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length})):[];
   const partial=kind==="web"&&providerStatus.some(x=>["unavailable","timed-out","deferred","quota-paused"].includes(x.status));
@@ -1559,6 +1749,7 @@ export async function onRequestGet({ request, env }) {
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : onlyWiki ? " · Other free web sources returned no usable direct website links; these are reference results only." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
   if(kind==="web"){
+    if(results.some(x=>x.editorial))notice+=" · Includes handpicked official/reference links, not a live editorial news feed.";
     if(partial)notice+=" · Partial coverage: some sources are unavailable, quota-paused or outside the response budget.";
     return Response.json({results,sources,notice,page,hasMore:webHasMore,nextPage:webHasMore?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus},{headers:{"Cache-Control":"public, max-age=60"}});
   }
