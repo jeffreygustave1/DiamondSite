@@ -180,11 +180,12 @@ test('creator spotlight remains usable when catalog refresh fails; buttons chang
  controls.browse.open=true;controls.browse.fire('toggle');assert.equal(controls.list.children[0].children.length,8);
 });
 
-test('public creator upload discovery deduplicates metadata and rejects other channels',async()=>{
+test('public creator discovery uses only canonical DiamondChat metadata service',async()=>{
  const source=readFileSync(new URL('../functions/api/creator-uploads.js',import.meta.url),'utf8');
- const {parseUploads}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
- const channel='UCrCM7u5xb9yHw94MzfqzjKg', row=(id,c,title)=>'<entry><yt:videoId>'+id+'</yt:videoId><yt:channelId>'+c+'</yt:channelId><title>'+title+'</title></entry>';
- const results=parseUploads('<feed>'+row('vDMwHnG2foI',channel,'One &amp; two')+row('vDMwHnG2foI',channel,'duplicate')+row('w26z4j15CQU','wrong','wrong')+'</feed>');
- assert.equal(results.length,1);assert.equal(results[0].title,'One & two');assert.equal(results[0].playback,'external');assert.equal(results[0].review,'unreviewed');
- assert.throws(()=>parseUploads('<feed/>'));
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ let url='';
+ const payload={creator:'BingeBites Drama',playlist:'https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg',items:[]};
+ const response=await onRequestGet({env:{ASSISTANT:{fetch:async u=>{url=u;return Response.json(payload)}}}});
+ assert.equal(url,'https://diamond-core-internal/creator-discovery?feed=bingebites');assert.equal(response.status,200);assert.deepEqual(await response.json(),payload);
+ const unavailable=await onRequestGet({env:{}});assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).playlist,payload.playlist);
 });
