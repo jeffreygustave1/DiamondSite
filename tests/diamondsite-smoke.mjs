@@ -459,6 +459,7 @@ try {
   await page.waitForTimeout(260);
   await page.locator('main').evaluate(el=>{el.scrollTop-=20});
   await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().top>=-1);
+  await page.locator('#optionalOriginalsArchive').evaluate(el=>{el.open=true});
   await swipe('#episode',0,-95);
   assert.equal(await page.evaluate(()=>document.body.classList.contains('browser-chrome-hidden')),false,'Cinema video controls must not trigger browser auto-hide');
   await page.locator('.browser-tab.active .tab-close').click();
