@@ -1,5 +1,22 @@
 const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
+const MAX_WEB_PAGE = 9;
+const IMAGE_PAGE_SIZE=24;
+const LOCAL_WEB_LIMIT=24;
+// The owner-reported D1 daily read quota is exhausted until the UTC reset. This
+// one-time bypass expires automatically; later quota errors trip the circuit.
+const KNOWN_D1_RESET=Date.UTC(2026,11,25,0,0,0);
+let webIndexBlockedUntil=KNOWN_D1_RESET;
+function localCategoryStatus(env,page){return !env?.DB?'disabled':page>0?'first-page-only':Date.now()<webIndexBlockedUntil?'quota-paused':''}
+function localIndexFailure(error){if(isD1QuotaError(error))webIndexBlockedUntil=nextUtcReset();const unavailable=[];unavailable.indexError=isD1QuotaError(error)?'quota-paused':'unavailable';return unavailable}
+function nextUtcReset(now=Date.now()){const d=new Date(now);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+1)}
+function isD1QuotaError(error){return /daily row read limit|daily.*(?:read|rows).*limit|D1.*(?:quota|exceeded).*read/i.test(String(error?.message||error||''))}
+function searchSignal(ms,signal){return signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms)}
+async function boundedSearchText(response,limit=1572864){
+ if(Number(response.headers.get('content-length')||0)>limit)throw Error('Provider response too large');
+ if(!response.body)throw Error('Empty provider response');
+ const reader=response.body.getReader(),decoder=new TextDecoder();let bytes=0,raw='';try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>limit)throw Error('Provider response too large');raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode()}finally{await reader.cancel().catch(()=>{})}return raw
+}
 
 
 
@@ -8,19 +25,19 @@ function normalizeVideoResult(item) {
   if (!item?.url) return item;
   try {
     const url = new URL(item.url);
-    let videoId = item.videoId || "";
-    if (/youtube\.com$/.test(url.hostname) && url.pathname === "/watch") videoId = videoId || url.searchParams.get("v") || "";
-    if (/youtu\.be$/.test(url.hostname)) videoId = videoId || url.pathname.slice(1);
+    let videoId = "";
+    if (/(?:^|\.)youtube\.com$/i.test(url.hostname) && url.pathname === "/watch") videoId = url.searchParams.get("v") || "";
+    if (/^youtu\.be$/i.test(url.hostname)) videoId = url.pathname.slice(1);
     if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) {
       return {
         ...item,
         videoId,
-        thumbnail: item.thumbnail || "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
+        thumbnail: safeStillThumbnail(item.thumbnail) || "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
         displayUrl: "YouTube"
       };
     }
   } catch {}
-  return item;
+  return {...item,thumbnail:safeStillThumbnail(item.thumbnail)};
 }
 
 function isLikelyVideoResult(item) {
@@ -30,7 +47,7 @@ function isLikelyVideoResult(item) {
   const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
   if (/^(duckduckgo\.com|bing\.com|wikipedia\.org|britannica\.com|merriam-webster\.com|dictionary\.com)$/.test(host)) return false;
   if (/\/y\.js(?:$|\?)/i.test(parsed.pathname + parsed.search)) return false;
-  if (/youtube\.com$|youtu\.be$|vimeo\.com$|dailymotion\.com$|tiktok\.com$|twitch\.tv$|rumble\.com$|ted\.com$|pbs\.org$|khanacademy\.org$|ocw\.mit\.edu$|vevo\.com$/.test(host)) return true;
+  if (/(?:^|\.)(?:youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|tiktok\.com|twitch\.tv|rumble\.com|ted\.com|pbs\.org|khanacademy\.org|ocw\.mit\.edu|vevo\.com)$/.test(host)) return true;
   const pathAndText = (parsed.pathname + " " + item.title + " " + item.snippet).toLowerCase();
   return /\/(video|videos|watch|embed|talks|playlist|episode|documentary)(\/|$)/i.test(parsed.pathname) &&
     /\b(video|watch|trailer|documentary|lecture|talk|episode|interview|webinar|livestream|full episode)\b/i.test(pathAndText);
@@ -125,9 +142,200 @@ function isDirectWebResult(item){
   if(!webURLKey(item))return false;
   try{
     const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,"");
-    return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
+    return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l|ck\/a)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
   }catch{return false}
 }
+function matchesSiteOperator(item,query){
+ const scopes=[...String(query||"").matchAll(/(?:^|\s)(-?)site:([A-Za-z0-9.-]+)(\/[^\s]*)?/gi)].map(m=>({negative:m[1]==='-',host:m[2].toLowerCase().replace(/^www\./,''),path:m[3]||''}));
+ if(!scopes.length)return true;
+ try{const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,''),matches=x=>(host===x.host||host.endsWith('.'+x.host))&&(!x.path||u.pathname===x.path||u.pathname.startsWith(x.path.endsWith('/')?x.path:x.path+'/'));return !scopes.some(x=>x.negative&&matches(x))&&(!scopes.some(x=>!x.negative)||scopes.some(x=>!x.negative&&matches(x)))}catch{return false}
+}
+// Small, explicitly editorial links from previously verified homepage discovery
+// sources. This is not a general web index or recent-news feed; never pad unrelated queries.
+const WEB_EDITORIAL=Object.freeze([
+ {
+  "title": "Haitian cuisine — food guide",
+  "url": "https://visithaiti.com/food-drink/haitian-cuisine-food-guide/",
+  "snippet": "Visit Haiti guide to Haiti cuisine, local ingredients, seafood, fruit and traditional Haitian food.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "haiti",
+   "haitian"
+  ]
+ },
+ {
+  "title": "15 Creole feasts — Haiti cuisine",
+  "url": "https://visithaiti.com/food-drink/15-creole-feasts/",
+  "snippet": "Haitian food and Creole cuisine, including griot, fried plantains and soup.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "griot",
+   "griyo"
+  ]
+ },
+ {
+  "title": "Haitian street food",
+  "url": "https://visithaiti.com/food-drink/haitian-street-food-you-have-to-try/",
+  "snippet": "Haiti cuisine and street food, including pikliz, fritay, paté and Haitian coffee.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "pikliz",
+   "fritay"
+  ]
+ },
+ {
+  "title": "Joumou soup — Haitian cuisine and heritage",
+  "url": "https://ich.unesco.org/en/RL/soup-joumou-01853",
+  "snippet": "UNESCO-recognized Haitian food tradition shared on Haiti's Independence Day; the meaning of soup joumou.",
+  "publisher": "UNESCO",
+  "one": [
+   "joumou"
+  ]
+ },
+ {
+  "title": "Caribbean cuisine — Haitian culinary heritage",
+  "url": "https://www.unesco.org/en/articles/caribbean-cuisine-transcends-borders-thanks-unescos-transcultura-programme?hub=365",
+  "snippet": "UNESCO Transcultura highlights Haitian chef Weizman and work to preserve Haiti cuisine and food traditions.",
+  "publisher": "UNESCO",
+  "one": []
+ },
+ {
+  "title": "Citadelle, Sans-Souci and Ramiers — Haiti World Heritage",
+  "url": "https://whc.unesco.org/en/list/180",
+  "snippet": "UNESCO National History Park, Haiti's mountain fortress and symbols of independence.",
+  "publisher": "UNESCO",
+  "one": [
+   "citadelle"
+  ]
+ },
+ {
+  "title": "Bassin Bleu waterfalls — Haiti nature",
+  "url": "https://visithaiti.com/wildlife-nature/bassin-bleu-waterfall/",
+  "snippet": "Visit Haiti's guide to the blue waterfalls and pools near Jacmel.",
+  "publisher": "Visit Haiti",
+  "one": []
+ },
+ {
+  "title": "Jacmel creative city — Haitian arts and culture",
+  "url": "https://www.unesco.org/fr/creative-cities/jacmel",
+  "snippet": "UNESCO profile of Haiti's Jacmel, crafts, folk art, artisans and carnival traditions.",
+  "publisher": "UNESCO",
+  "one": [
+   "jacmel"
+  ]
+ },
+ {
+  "title": "Jacmel city guide — Haiti travel and coastline",
+  "url": "https://visithaiti.com/destinations/jacmel-city-guide/",
+  "snippet": "Explore Haitian coastline, beaches, galleries and cultural heritage in Jacmel.",
+  "publisher": "Visit Haiti",
+  "one": [
+   "jacmel"
+  ]
+ },
+ {
+  "title": "Fédération Haïtienne de Football — Haiti national soccer",
+  "url": "https://fhf.ht/",
+  "snippet": "Official federation website for Haiti football national teams, news and announcements.",
+  "publisher": "FHF",
+  "one": [
+   "fhf",
+   "grenadiers",
+   "grenadières"
+  ]
+ },
+ {
+  "title": "Haiti national team — FIFA match centre",
+  "url": "https://inside.fifa.com/data-centre/teams/haiti",
+  "snippet": "Official FIFA Haiti national football and soccer team fixture and result centre.",
+  "publisher": "FIFA",
+  "one": []
+ },
+ {
+  "title": "NASA — Explore the Solar System",
+  "url": "https://science.nasa.gov/solar-system/",
+  "snippet": "NASA science resource about solar system planets and exploration missions.",
+  "publisher": "NASA",
+  "one": [
+   "nasa"
+  ]
+ },
+ {
+  "title": "USGS Earthquake Hazards Program",
+  "url": "https://www.usgs.gov/programs/earthquake-hazards",
+  "snippet": "USGS information about earthquakes, earthquake science and hazard monitoring.",
+  "publisher": "USGS",
+  "one": [
+   "usgs",
+   "earthquake",
+   "earthquakes"
+  ]
+ },
+ {
+  "title": "National Weather Service — weather forecasts and alerts",
+  "url": "https://www.weather.gov/",
+  "snippet": "Official NWS forecasts, weather observations and local alerts in the United States.",
+  "publisher": "National Weather Service",
+  "one": [
+   "nws",
+   "weather"
+  ]
+ },
+ {
+  "title": "National Park Service — Find a Park",
+  "url": "https://www.nps.gov/findapark/index.htm",
+  "snippet": "Official NPS national park finder, park activities and locations.",
+  "publisher": "National Park Service",
+  "one": [
+   "nps"
+  ]
+ },
+ {
+  "title": "Federal Reserve Economic Data (FRED)",
+  "url": "https://fred.stlouisfed.org/",
+  "snippet": "Federal Reserve Bank of St. Louis economic data and time-series charts.",
+  "publisher": "FRED",
+  "one": [
+   "fred"
+  ]
+ },
+ {
+  "title": "MDN Web Docs — web development",
+  "url": "https://developer.mozilla.org/en-US/",
+  "snippet": "Mozilla Developer Network documentation and guides for building websites.",
+  "publisher": "MDN",
+  "one": [
+   "mdn"
+  ]
+ },
+ {
+  "title": "Project Gutenberg — free ebook library",
+  "url": "https://www.gutenberg.org/",
+  "snippet": "Project Gutenberg public-domain book and ebook collection.",
+  "publisher": "Project Gutenberg",
+  "one": [
+   "gutenberg"
+  ]
+ },
+ {
+  "title": "OpenStreetMap — open maps",
+  "url": "https://www.openstreetmap.org/",
+  "snippet": "Community-maintained geographic map for places and routes.",
+  "publisher": "OpenStreetMap",
+  "one": [
+   "openstreetmap"
+  ]
+ }
+]);
+function curatedWebResults(query){
+  if(wikiRequested(query)||wikiExcluded(query)&&!webQueryTerms(query).length)return [];
+  const terms=webQueryTerms(query);if(!terms.length)return [];
+  return WEB_EDITORIAL.filter(item=>{
+    if(terms.length===1&&!item.one.includes(terms[0]))return false;
+    const m=webMatch(item,query);return m.coverage===1&&(m.titleHits>0||m.hostHits>0)&&matchesSiteOperator(item,query);
+  }).map(({one,...item})=>({...item,displayUrl:new URL(item.url).hostname,source:"DiamondSite Editorial",editorial:true,verifiedOn:"2026-12-24",publishedAt:null})).slice(0,8);
+}
+
 function localWebMatch(item,query,m=webMatch(item,query)){
   if(item.source!=="DiamondSite Index")return true;
   if(!m.terms.length||m.meaningfulTotal&&!m.meaningfulMatched)return false;
@@ -144,7 +352,7 @@ function rankWebResults(items,query){
   // Score each candidate once (not once per sort comparison); Workers' free CPU
   // budget should be spent on actual search work, not repeated text tokenization.
   for(const item of items){
-    if(!isDirectWebResult(item))continue;
+    if(!isDirectWebResult(item)||!matchesSiteOperator(item,query))continue;
     const match=webMatch(item,query),wiki=isWikipedia(item),mirror=isWikipediaMirror(item);
     if(!localWebMatch(item,query,match)||(excludedWiki&&(wiki||mirror)))continue;
     const key=webURLKey(item),prior=seen.get(key),score=webResultRank(item,query,match);
@@ -158,7 +366,7 @@ function rankWebResults(items,query){
   // If enough topical results exist, omit clearly unrelated provider matches.
   // Keep weakly lexical matches when the coverage is sparse; synonyms can be real.
   const topical=direct.filter(entry=>entry.match.coverage>=0.5);
-  const candidates=topical.length>=3?direct.filter(entry=>entry.match.matched>0||!entry.match.terms.length):direct;
+  const candidates=topical.length>=3?direct.filter(entry=>!entry.match.terms.length||(!entry.match.meaningfulTotal||entry.match.meaningfulMatched>0)&&(entry.match.coverage>=0.34||entry.match.titleHits+entry.match.hostHits>0)):direct;
   const ordered=orderWebPublishers(candidates.map(entry=>entry.item)),wikiLimit=ordered.length>=5?2:ordered.length?1:2;
   const selectedWiki=genuineWiki.slice(0,wikiLimit),at=Math.min(6,ordered.length);
   return ordered.slice(0,at).concat(selectedWiki,ordered.slice(at)).slice(0,MAX_RESULTS);
@@ -212,6 +420,14 @@ function normalizePublishedAt(value) {
   return null;
 }
 
+function safeStillThumbnail(value){
+ try{
+  const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.port||/\.(?:mp3|m4a|mp4|webm|wav|ogg|m3u8|mov|flac|aac)(?:$|\/)/i.test(u.pathname)||[...u.searchParams.values()].some(v=>/^(?:audio|video)\/|^(?:mp3|mp4|webm|m4a|m3u8|ogg)$/i.test(v)))return null;
+  if(/\.(?:jpe?g|png|webp|avif|gif)$/i.test(u.pathname))return u.href;
+  if(/^tse\d*\.mm\.bing\.net$/i.test(u.hostname)&&u.pathname==="/th"&&/^OIP\.[-\w]+/.test(u.searchParams.get("id")||""))return u.href;
+  return null;
+ }catch{return null}
+}
 function rankAndDedupeImages(items, query) {
   const rawTerms = (String(query || "").toLowerCase().match(/[a-z0-9]{2,}/g) || []);
   const stopWords = new Set(["a","an","and","are","as","at","be","by","for","from","how","in","is","it","of","on","or","the","to","what","when","where","with"]);
@@ -235,11 +451,11 @@ function rankAndDedupeImages(items, query) {
       const url = new URL(value);
       url.hash = "";
       ["utm_source","utm_medium","utm_campaign","ref","fbclid"].forEach(key => url.searchParams.delete(key));
-      return url.href.toLowerCase();
+      return url.href;
     } catch { return String(value || "").toLowerCase(); }
   };
   const candidates = [...(items || [])].filter(item => {
-    if (!item?.thumbnail) return false;
+    if (!item?.thumbnail || !safeStillThumbnail(item.thumbnail) || !safeHttpUrl(item.pageUrl||item.url)) return false;
     const title = cleanText(item?.title || "").toLowerCase();
     const description = cleanText(item?.description || item?.snippet || "").toLowerCase();
     const context = title + " " + description;
@@ -265,49 +481,40 @@ function rankAndDedupeImages(items, query) {
     if(title.length>=18) seenTitles.add(title);
     return true;
   });
-  const selected=[], domainCounts=new Map(), sourceCounts=new Map();
+  const selected=[],overflow=[],domainCounts=new Map(), sourceCounts=new Map();
   for (const entry of unique) {
     if (selected.length >= MAX_RESULTS) break;
-    if ((domainCounts.get(entry.domain)||0) >= 7 || (sourceCounts.get(entry.source)||0) >= 20) continue;
+    if ((domainCounts.get(entry.domain)||0) >= 7 || (sourceCounts.get(entry.source)||0) >= 20) {overflow.push(entry.item);continue;}
     selected.push(entry.item);
     domainCounts.set(entry.domain,(domainCounts.get(entry.domain)||0)+1);
     sourceCounts.set(entry.source,(sourceCounts.get(entry.source)||0)+1);
   }
-  return selected;
+  return selected.concat(overflow).slice(0,MAX_RESULTS);
 }
 
 function safeHttpUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    return (url.protocol === "https:" || url.protocol === "http:")&&!url.username&&!url.password ? url.href : null;
   } catch {
     return null;
   }
 }
 
 function parseDuckDuckGo(html, source) {
-  const results = [];
-  const blocks = html.match(/<div class="result[^"]*"[^>]*>[\s\S]*?(?=<div class="result[^"]*"|$)/gi) || [];
-  for (const block of blocks) {
-    const link = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
-    if (!link) continue;
-    let href = link[1];
-    try {
-      const parsed = new URL(href, "https://duckduckgo.com");
-      const redirect = parsed.searchParams.get("uddg");
-      if (redirect) href = decodeURIComponent(redirect);
-    } catch {}
-    const url = safeHttpUrl(href);
-    if (!url) continue;
-    const snippetMatch = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i) || block.match(/class="result__snippet"[^>]*>([\s\S]*?)<div/i);
-    results.push({
-      title: cleanText(link[2]),
-      url,
-      displayUrl: new URL(url).hostname,
-      snippet: cleanText(snippetMatch?.[1] || ""),
-      source
-    });
-    if (results.length >= MAX_RESULTS) break;
+  if(!html||/anomaly-modal|challenge-form|bots use DuckDuckGo too/i.test(html))return [];
+  const results=[],seen=new Set();
+  // Only top-level result-card class, not nested result__body/result__snippet.
+  const blocks = html.match(/<div\b[^>]*class\s*=\s*["']result(?:\s[^"']*)?["'][^>]*>[\s\S]*?(?=<div\b[^>]*class\s*=\s*["']result(?:\s[^"']*)?["']|$)/gi)||[];
+  for(const block of blocks){
+    const links=[...block.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
+    const match=links.find(x=>/\bclass=["'][^"']*\bresult__a\b[^"']*["']/i.test(x[1]));
+    if(!match)continue;
+    let href=match[1].match(/\bhref=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,"&")||"";
+    try{const u=new URL(href,"https://duckduckgo.com");href=u.searchParams.get("uddg")||u.href}catch{}
+    const url=safeHttpUrl(href),title=cleanText(match[2]);if(!url||!title||seen.has(url))continue;
+    const snippetMatch=block.match(/class=["'][^"']*\bresult__snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div)/i);
+    seen.add(url);results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source});if(results.length>=MAX_RESULTS)break;
   }
   return results;
 }
@@ -430,7 +637,7 @@ async function fetchYouTubeVideos(query){
   const url=new URL("https://www.youtube.com/results");url.searchParams.set("search_query",query);
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"text/html"},signal:AbortSignal.timeout(8500)});
   if(!response.ok)throw new Error("YouTube search returned "+response.status);
-  const html=await response.text(),results=[],seen=new Set();
+  const html=await boundedSearchText(response,3145728),results=[],seen=new Set();
   const pattern=/"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})"[\s\S]*?"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"/g;
   for(const match of html.matchAll(pattern)){const id=match[1];if(seen.has(id))continue;seen.add(id);let title=match[2];try{title=JSON.parse('"'+title+'"')}catch{}results.push({title:cleanText(title)||"YouTube video",url:"https://www.youtube.com/watch?v="+id,thumbnail:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg",videoId:id,displayUrl:"YouTube",source:"YouTube"});if(results.length>=MAX_RESULTS)break}
   return results;
@@ -439,12 +646,12 @@ async function fetchYouTubeVideos(query){
 async function fetchGoogleNews(query,page=0){
   // Google News RSS has no supported offset/page parameter and caps the feed.
   // Slice that one feed locally so later pages return its remaining unique items.
-  const offset=Math.max(0,Math.min(20,Number(page)||0))*MAX_RESULTS;
+  const count=20,offset=Math.max(0,Math.min(MAX_WEB_PAGE,Number(page)||0))*count;
   const url=new URL("https://news.google.com/rss/search");url.searchParams.set("q",query);url.searchParams.set("hl","en-US");url.searchParams.set("gl","US");url.searchParams.set("ceid","US:en");
   const response=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)","Accept":"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw new Error("Google News returned "+response.status);
-  const xml=await response.text(),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
-  return blocks.slice(offset,offset+MAX_RESULTS).map(block=>{
+  const xml=await boundedSearchText(response,2097152),blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
+  const results=blocks.slice(offset,offset+count).map(block=>{
     const url=safeHttpUrl(xmlValue(block,"link"));
     if(!url)return null;
     const sourceMatch=block.match(/<source\b([^>]*)>([\s\S]*?)<\/source>/i);
@@ -460,6 +667,7 @@ async function fetchGoogleNews(query,page=0){
       publishedAt:xmlValue(block,"pubDate")||null
     };
   }).filter(Boolean);
+  results.moreAvailable=offset+count<blocks.length;return results;
 }
 async function fetchWikipediaSearch(query,limit=12,timeoutMs=3500){
   const topic=String(query||"").replace(/(?:^|\s)(?:site:)?(?:[a-z]+\.)?wikipedia(?:\.org)?\b/gi," ").trim()||String(query||"");
@@ -501,7 +709,7 @@ function parseDuckDuckGoLite(html, source) {
   return results;
 }
 
-async function fetchDuckDuckGo(query, kind, page=0) {
+async function fetchDuckDuckGo(query, kind, page=0, signal=null) {
   const source = kind === "news" ? "DuckDuckGo News" : "DuckDuckGo";
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
@@ -514,11 +722,11 @@ async function fetchDuckDuckGo(query, kind, page=0) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
-      signal: AbortSignal.timeout(6500)
+      signal: searchSignal(6500,signal)
     });
-    if (response.ok) htmlResults = parseDuckDuckGo(await response.text(), source);
+    if (response.ok) htmlResults = parseDuckDuckGo(await boundedSearchText(response), source);
   } catch {}
-  if (htmlResults.length || kind === "news") return htmlResults;
+  if (htmlResults.length || kind === "news" || signal?.aborted) return htmlResults;
   const liteUrl = new URL("https://lite.duckduckgo.com/lite/");
   liteUrl.searchParams.set("q", query);
   if (page > 0) liteUrl.searchParams.set("s", String(page * 30));
@@ -528,10 +736,10 @@ async function fetchDuckDuckGo(query, kind, page=0) {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       "Accept-Language": "en-US,en;q=0.9"
     },
-    signal: AbortSignal.timeout(6500)
+    signal: searchSignal(6500,signal)
   });
   if (!liteResponse.ok) throw new Error("DuckDuckGo HTML and Lite search returned " + liteResponse.status);
-  return parseDuckDuckGoLite(await liteResponse.text(), source);
+  return parseDuckDuckGoLite(await boundedSearchText(liteResponse), source);
 }
 
 
@@ -541,7 +749,7 @@ function xmlValue(block, tag) {
   return cleanText(match[1].replace(/^<!\\[CDATA\\[|\\]\\]>$/g, ""));
 }
 
-async function fetchBing(query, kind, page=0) {
+async function fetchBing(query, kind, page=0, signal=null) {
   const endpoint = kind === "news" ? "https://www.bing.com/news/search"
     : kind === "videos" ? "https://www.bing.com/videos/search"
     : "https://www.bing.com/search";
@@ -551,10 +759,10 @@ async function fetchBing(query, kind, page=0) {
   if (page > 0) url.searchParams.set("first", String(page * 10 + 1));
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Bing search returned " + response.status);
-  const xml = await response.text();
+  const xml = await boundedSearchText(response);
   const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
   const parsed = items.slice(0, MAX_RESULTS).map(item => {
     let rawUrl = xmlValue(item, "link");
@@ -578,15 +786,15 @@ async function fetchBing(query, kind, page=0) {
   }).filter(Boolean);
   // Bing's dedicated video RSS endpoint is inconsistent. Fall back to public
   // web RSS results for video-specific queries rather than returning a blank tab.
-  if (kind === "videos" && !parsed.length) {
-    const fallback = await fetchBing(query + " video", "web");
-    return fallback.map(item => ({ ...item, source: "Bing Video Discovery" }));
+  if (kind === "videos" && !parsed.length && page===0) {
+    const fallback = await fetchBing(query + " video", "web",page,signal);
+    const links=fallback.map(item => ({ ...item, source: "Bing Video Discovery" }));links.moreAvailable=false;return links;
   }
   return parsed;
 }
 
 
-async function fetchMojeekSearch(query, page=0) {
+async function fetchMojeekSearch(query, page=0, signal=null) {
   const url = new URL("https://www.mojeek.com/search");
   url.searchParams.set("q", query);
   url.searchParams.set("s", String(page * 10));
@@ -595,40 +803,39 @@ async function fetchMojeekSearch(query, page=0) {
       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
       "Accept": "text/html,application/xhtml+xml"
     },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Mojeek Search returned " + response.status);
-  const html = await response.text();
-  const blocks = [...html.matchAll(/<a\b[^>]*class=["'][^"']*\bob\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>([\s\S]*?)(?=<a\b[^>]*class=["'][^"']*\bob\b|$)/gi)];
-  const results = [];
-  const seen = new Set();
-  for (const match of blocks) {
-    const url = safeHttpUrl(match[1]);
-    const title = cleanText(match[2]);
-    if (!url || !title || seen.has(url) || /mojeek\.com/i.test(url)) continue;
-    seen.add(url);
-    const snippetMatch = match[3].match(/<p\b[^>]*class=["'][^"']*\bs\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
-    results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source:"Mojeek"});
-    if (results.length >= MAX_RESULTS) break;
+  const html = await boundedSearchText(response);
+  const blocks=[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].filter(m=>/\bclass=["'][^"']*\bob\b[^"']*["']/i.test(m[1]));
+  const results=[],seen=new Set();
+  for(let i=0;i<blocks.length;i++){
+    const match=blocks[i],href=match[1].match(/\bhref=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g,"&")||"";
+    const url=safeHttpUrl(href),title=cleanText(match[2]);
+    if(!url||!title||seen.has(url)||/(?:^|\.)mojeek\.com$/.test(new URL(url).hostname))continue;
+    const block=html.slice(match.index+match[0].length,blocks[i+1]?.index||html.length);
+    const snippetMatch=block.match(/<p\b[^>]*class=["'][^"']*\bs\b[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+    seen.add(url);results.push({title,url,displayUrl:new URL(url).hostname,snippet:cleanText(snippetMatch?.[1]||""),source:"Mojeek"});
+    if(results.length>=MAX_RESULTS)break;
   }
   return results;
 }
 
-async function fetchBraveSearch(query, kind, apiKey, page=0) {
-  if (!apiKey) return [];
+async function fetchBraveSearch(query, kind, apiKey, page=0, signal=null) {
+  if (!apiKey || page>9) return [];
   const endpoint = kind === "news" ? "https://api.search.brave.com/res/v1/news/search" : "https://api.search.brave.com/res/v1/web/search";
   const url = new URL(endpoint);
   url.searchParams.set("q", query);
   url.searchParams.set("count", String(Math.min(20, MAX_RESULTS)));
-  if (page > 0) url.searchParams.set("offset", String(page * 20));
+  if (page > 0) url.searchParams.set("offset", String(page));
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "X-Subscription-Token": apiKey },
-    signal: AbortSignal.timeout(7000)
+    signal: searchSignal(7000,signal)
   });
   if (!response.ok) throw new Error("Brave Search returned " + response.status);
-  const data = await response.json();
+  const data = JSON.parse(await boundedSearchText(response,786432));
   const items = kind === "news" ? (data.results || []) : (data.web?.results || []);
-  return items.slice(0, MAX_RESULTS).map(item => {
+  const results = items.slice(0, MAX_RESULTS).map(item => {
     const resultUrl = safeHttpUrl(item.url);
     if (!resultUrl) return null;
     return {
@@ -636,27 +843,32 @@ async function fetchBraveSearch(query, kind, apiKey, page=0) {
       url: resultUrl,
       displayUrl: new URL(resultUrl).hostname,
       snippet: cleanText(item.description || item.extra_snippets?.join(" ") || ""),
-      source: kind === "news" ? "Brave News" : "Brave Search"
+      source: kind === "news" ? "Brave News" : "Brave Search",
+      publishedAt: normalizePublishedAt(item.page_age||item.age)
     };
   }).filter(Boolean);
+  results.moreAvailable=typeof data.query?.more_results_available==='boolean'?data.query.more_results_available:null;
+  return results;
 }
 
-async function fetchBraveVideos(query,apiKey) {
-  if(!apiKey)return [];
+async function fetchBraveVideos(query,apiKey,page=0) {
+  if(!apiKey||page>9)return [];
   const url=new URL("https://api.search.brave.com/res/v1/videos/search");
   url.searchParams.set("q",query);
   url.searchParams.set("count",String(Math.min(50,MAX_RESULTS)));
+  if(page>0)url.searchParams.set("offset",String(page));
   url.searchParams.set("country","US");
   url.searchParams.set("search_lang","en");
   url.searchParams.set("safesearch","strict");
   const response=await fetch(url,{headers:{"Accept":"application/json","X-Subscription-Token":apiKey},signal:AbortSignal.timeout(7000)});
   if(!response.ok)throw new Error("Brave Video Search returned "+response.status);
-  const data=await response.json();
-  return (data.results||[]).slice(0,MAX_RESULTS).map(item=>{
+  const data=JSON.parse(await boundedSearchText(response,1048576));
+  const results=(data.results||[]).slice(0,MAX_RESULTS).map(item=>{
     const resultUrl=safeHttpUrl(item.url);
     if(!resultUrl)return null;
-    return {title:cleanText(item.title)||"Video result",url:resultUrl,displayUrl:new URL(resultUrl).hostname,snippet:cleanText(item.description||""),thumbnail:safeHttpUrl(item.thumbnail?.src||item.thumbnail?.original),source:"Brave Videos",duration:item.video?.duration||null,creator:item.video?.creator||item.video?.author?.name||null};
+    return {title:cleanText(item.title)||"Video result",url:resultUrl,displayUrl:new URL(resultUrl).hostname,snippet:cleanText(item.description||""),thumbnail:safeStillThumbnail(item.thumbnail?.src||item.thumbnail?.original),source:"Brave Videos",duration:item.video?.duration||null,creator:item.video?.creator||item.video?.author?.name||null};
   }).filter(Boolean);
+  results.moreAvailable=data.query?.more_results_available===true;return results;
 }
 
 async function fetchBraveImages(query, apiKey) {
@@ -672,10 +884,10 @@ async function fetchBraveImages(query, apiKey) {
     signal: AbortSignal.timeout(7000)
   });
   if (!response.ok) throw new Error("Brave Image Search returned " + response.status);
-  const data = await response.json();
+  const data = JSON.parse(await boundedSearchText(response,2097152));
   return (data.results || []).slice(0, MAX_RESULTS).map(item => ({
     title: cleanText(item.title || item.source || "Image"),
-    thumbnail: safeHttpUrl(item.thumbnail?.src || item.properties?.url),
+    thumbnail: safeStillThumbnail(item.thumbnail?.src)||safeStillThumbnail(item.properties?.url),
     pageUrl: safeHttpUrl(item.url),
     source: "Brave Images"
   })).filter(item => item.thumbnail && item.pageUrl);
@@ -691,19 +903,19 @@ async function fetchNasaImages(query, page=0) {
   const url = new URL("https://images-api.nasa.gov/search");
   url.searchParams.set("q", query);
   url.searchParams.set("media_type", "image");
-  url.searchParams.set("page_size", String(MAX_RESULTS));
+  url.searchParams.set("page_size", String(IMAGE_PAGE_SIZE));
   if (page > 0) url.searchParams.set("page", String(page + 1));
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "User-Agent": "DiamondSite/0.1 (public NASA image search)" },
     signal: AbortSignal.timeout(6500)
   });
   if (!response.ok) throw new Error("NASA Images returned " + response.status);
-  const data = await response.json();
-  return (data.collection?.items || []).slice(0, MAX_RESULTS).map(item => {
+  const data = JSON.parse(await boundedSearchText(response,2097152));
+  const results = (data.collection?.items || []).slice(0, IMAGE_PAGE_SIZE).map(item => {
     const metadata = item.data?.[0] || {};
     const image = (item.links || []).find(link => link.render === "image" && link.href)?.href;
     const nasaId = metadata.nasa_id;
-    const thumbnail = safeHttpUrl(image);
+    const thumbnail = safeStillThumbnail(image);
     if (!thumbnail || !nasaId) return null;
     return {
       title: cleanText(metadata.title || "NASA image"),
@@ -714,33 +926,38 @@ async function fetchNasaImages(query, page=0) {
       date: metadata.date_created || null
     };
   }).filter(Boolean);
+  const total=Number(data.collection?.metadata?.total_hits);
+  results.moreAvailable=Number.isFinite(total)?total>(page+1)*IMAGE_PAGE_SIZE:Boolean(data.collection?.links?.some(x=>x.rel==="next"));
+  return results;
 }
 
 
-async function fetchCommons(query) {
+async function fetchCommons(query,page=0) {
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
     action: "query", generator: "search", gsrsearch: query, gsrnamespace: "6",
-    gsrlimit: String(MAX_RESULTS), prop: "imageinfo", iiprop: "url|mime",
+    gsrlimit: String(IMAGE_PAGE_SIZE), gsroffset:String(page*IMAGE_PAGE_SIZE), prop: "imageinfo", iiprop: "url|mime",
     iiurlwidth: "640", format: "json", origin: "*"
   }).toString();
   const response = await fetch(url, { headers: { "User-Agent": "DiamondSite/0.1 (public image search)" }, signal: AbortSignal.timeout(6500) });
   if (!response.ok) throw new Error("Wikimedia Commons returned " + response.status);
-  const data = await response.json();
-  return Object.values(data.query?.pages || {}).map(page => {
+  const data = JSON.parse(await boundedSearchText(response,2097152));
+  const results=Object.values(data.query?.pages || {}).sort((a,b)=>(a.index||0)-(b.index||0)).map(page => {
     const info = page.imageinfo?.[0] || {};
-    if (info.mime && !info.mime.startsWith("image/")) return null;
-    return { title: cleanText(page.title.replace(/^File:/, "")), thumbnail: safeHttpUrl(info.thumburl || info.url), pageUrl: safeHttpUrl(info.descriptionurl) || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title.replace(/ /g, "_")), source: "Wikimedia Commons" };
-  }).filter(item => item.thumbnail && item.pageUrl);
+    if (!info.mime || !info.mime.startsWith("image/")) return null;
+    return { title: cleanText(page.title.replace(/^File:/, "")), thumbnail: safeStillThumbnail(info.thumburl || info.url), pageUrl: safeHttpUrl(info.descriptionurl) || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(page.title.replace(/ /g, "_")), source: "Wikimedia Commons" };
+  }).filter(item => item?.thumbnail && item.pageUrl);
+  results.moreAvailable=Number.isFinite(Number(data.continue?.gsroffset));return results;
 }
 
 async function fetchInternetArchiveImages(query, page=0) {
   const searchUrl = new URL("https://archive.org/advancedsearch.php");
-  searchUrl.searchParams.set("q", "(" + query + ") AND mediatype:image");
+  const terms=(String(query||"").match(/[\p{L}\p{N}]+/gu)||[]).slice(0,10);if(!terms.length)return [];
+  searchUrl.searchParams.set("q", terms.map(t=>'"'+t+'"').join(" AND ")+" AND mediatype:image");
   searchUrl.searchParams.append("fl[]", "identifier");
   searchUrl.searchParams.append("fl[]", "title");
   searchUrl.searchParams.append("fl[]", "description");
-  searchUrl.searchParams.set("rows", "24");
+  searchUrl.searchParams.set("rows", "8");
   searchUrl.searchParams.set("page", String(page + 1));
   searchUrl.searchParams.set("output", "json");
   const response = await fetch(searchUrl, {
@@ -748,19 +965,20 @@ async function fetchInternetArchiveImages(query, page=0) {
     signal: AbortSignal.timeout(7000)
   });
   if (!response.ok) throw new Error("Internet Archive image search returned " + response.status);
-  const data = await response.json();
+  const data = JSON.parse(await boundedSearchText(response,2097152));
   const docs = data.response?.docs || [];
-  const details = await Promise.allSettled(docs.slice(0, 16).map(async doc => {
-    if (!doc.identifier) return null;
+  const details = await Promise.allSettled(docs.slice(0, 8).map(async doc => {
+    if (typeof doc.identifier!=="string"||!/^[A-Za-z0-9_.-]{1,160}$/.test(doc.identifier)) return null;
     const metadataResponse = await fetch("https://archive.org/metadata/" + encodeURIComponent(doc.identifier), {
       headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(6000)
     });
     if (!metadataResponse.ok) return null;
-    const metadata = await metadataResponse.json();
+    const metadata = JSON.parse(await boundedSearchText(metadataResponse,524288));
     const files = metadata.files || [];
-    const file = files.find(item => /\.(jpe?g|png|webp|gif)$/i.test(item.name || "") && !/thumb|_small|_med\./i.test(item.name));
+    const images=files.filter(item=>/\.(jpe?g|png|webp|gif)$/i.test(item.name||"")&&Number(item.size||0)<=4000000);
+    const file=images.find(item=>/thumb|_small|_med\./i.test(item.name))||images[0];
     if (!file) return null;
-    const thumbnail = safeHttpUrl("https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" + file.name);
+    const thumbnail = safeStillThumbnail("https://archive.org/download/" + encodeURIComponent(doc.identifier) + "/" + String(file.name).split("/").map(encodeURIComponent).join("/"));
     if (!thumbnail) return null;
     return {
       title: cleanText(doc.title || doc.identifier),
@@ -770,7 +988,8 @@ async function fetchInternetArchiveImages(query, page=0) {
       snippet: cleanText(doc.description || "").slice(0, 350)
     };
   }));
-  return details.filter(item => item.status === "fulfilled" && item.value).map(item => item.value);
+  const results=details.filter(item => item.status === "fulfilled" && item.value).map(item => item.value);
+  const count=Number(data.response?.numFound);results.moreAvailable=Number.isFinite(count)&&count>(page+1)*8;return results;
 }
 
 async function fetchBingImages(query, page=0, filters={}) {
@@ -791,7 +1010,7 @@ async function fetchBingImages(query, page=0, filters={}) {
     signal: AbortSignal.timeout(7000)
   });
   if (!response.ok) throw new Error("Bing Images returned " + response.status);
-  const html = await response.text();
+  const html = await boundedSearchText(response,2097152);
   const matches = [...html.matchAll(/\bm="([^"]+)"/g)];
   const results = [];
   const seen = new Set();
@@ -801,13 +1020,14 @@ async function fetchBingImages(query, page=0, filters={}) {
       const decoded = match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;/g, "'");
       data = JSON.parse(decoded);
     } catch { continue; }
-    const thumbnail = safeHttpUrl(data.murl || data.turl);
-    if (!thumbnail || seen.has(thumbnail)) continue;
+    const thumbnail = safeStillThumbnail(data.turl)||safeStillThumbnail(data.murl);
+    const pageUrl=safeHttpUrl(data.purl);
+    if (!thumbnail || !pageUrl || seen.has(thumbnail)) continue;
     seen.add(thumbnail);
     results.push({
       title: cleanText(data.t || "Image result"),
       thumbnail,
-      pageUrl: safeHttpUrl(data.purl) || url.href,
+      pageUrl,
       source: "Bing Images",
       width: Number(data.w) || null,
       height: Number(data.h) || null
@@ -828,7 +1048,7 @@ async function fetchLocalIndex(env, query, page=0) {
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
   // Narrow the local FTS scan: never pad a phone search with unrelated pages that only match a version number.
-  const localLimit=24;
+  const localLimit=LOCAL_WEB_LIMIT;
   try {
     const found = await env.DB.prepare(
       "SELECT p.title, p.url, p.hostname, p.fetched_at, " +
@@ -845,8 +1065,10 @@ async function fetchLocalIndex(env, query, page=0) {
       snippet: cleanText(item.excerpt || ""),
       source: "DiamondSite Index"
     })).filter(item => item.url);
-  } catch {
-    return [];
+  } catch(error) {
+    if(isD1QuotaError(error))webIndexBlockedUntil=nextUtcReset();
+    // Preserve explicit degraded state for the Web adapter without logging the query.
+    const unavailable=[];unavailable.indexError=isD1QuotaError(error)?'quota-paused':'unavailable';return unavailable;
   }
 }
 
@@ -870,7 +1092,7 @@ async function fetchLocalNews(env,query,page=0) {
       "JOIN search_news n ON n.page_url=p.canonical_url " +
       "WHERE search_pages_fts MATCH ? " +
       "ORDER BY bm25(search_pages_fts,8.0,4.0,1.0),COALESCE(n.published_at,n.fetched_at) DESC LIMIT ? OFFSET ?"
-    ).bind(matchQuery,MAX_RESULTS,page*MAX_RESULTS).all();
+    ).bind(matchQuery,LOCAL_WEB_LIMIT,page*LOCAL_WEB_LIMIT).all();
     return (found.results||[]).map(item=>({
       title:cleanText(item.title)||item.hostname,
       url:safeHttpUrl(item.page_url),
@@ -879,16 +1101,16 @@ async function fetchLocalNews(env,query,page=0) {
       source:"DiamondSite News Index",
       publishedAt:item.published_at||null
     })).filter(item=>item.url);
-  } catch { return []; }
+  } catch(error) { return localIndexFailure(error); }
 }
 async function fetchLocalFeedNews(env,query,page=0) {
   if (!env?.DB) return [];
   const matchQuery=makeMatchQuery(query);
   if (!matchQuery) return [];
   try {
-    const found=await env.DB.prepare("SELECT r.title,r.page_url,r.hostname,r.published_at,r.description FROM rss_items_fts JOIN rss_items r ON r.id=rss_items_fts.rowid WHERE rss_items_fts MATCH ? ORDER BY bm25(rss_items_fts,8.0,3.0),COALESCE(r.published_at,r.discovered_at) DESC LIMIT ? OFFSET ?").bind(matchQuery,MAX_RESULTS,page*MAX_RESULTS).all();
+    const found=await env.DB.prepare("SELECT r.title,r.page_url,r.hostname,r.published_at,r.description FROM rss_items_fts JOIN rss_items r ON r.id=rss_items_fts.rowid WHERE rss_items_fts MATCH ? ORDER BY bm25(rss_items_fts,8.0,3.0),COALESCE(r.published_at,r.discovered_at) DESC LIMIT ? OFFSET ?").bind(matchQuery,LOCAL_WEB_LIMIT,page*LOCAL_WEB_LIMIT).all();
     return (found.results||[]).map(item=>({title:cleanText(item.title)||item.hostname,url:safeHttpUrl(item.page_url),displayUrl:item.hostname,snippet:cleanText(item.description||""),source:"DiamondSite News Feeds",publishedAt:item.published_at||null})).filter(item=>item.url);
-  } catch { return []; }
+  } catch(error) { return localIndexFailure(error); }
 }
 async function fetchLocalImages(env,query) {
   if (!env?.DB) return [];
@@ -911,7 +1133,7 @@ async function fetchLocalImages(env,query) {
       "WHERE search_pages_fts MATCH ? AND " + relevanceFilters + " " +
       "ORDER BY CASE WHEN lower(a.title) LIKE ? THEN 0 WHEN lower(p.title) LIKE ? THEN 1 ELSE 2 END, " +
       "bm25(search_pages_fts,8.0,4.0,1.0),a.fetched_at DESC LIMIT ?"
-    ).bind(matchQuery,...terms.map(term => "%" + term + "%"),phrase,phrase,MAX_RESULTS).all();
+    ).bind(matchQuery,...terms.map(term => "%" + term + "%"),phrase,phrase,LOCAL_WEB_LIMIT).all();
     return (found.results||[]).filter(item=>{
       const titleText = (String(item.title||"") + " " + String(item.page_title||"")).toLowerCase();
       const pageUrl = safeHttpUrl(item.page_url);
@@ -924,7 +1146,7 @@ async function fetchLocalImages(env,query) {
       pageUrl:safeHttpUrl(item.page_url),
       source:"DiamondSite Image Index"
     })).filter(item=>item.thumbnail&&item.pageUrl);
-  } catch { return []; }
+  } catch(error) { return localIndexFailure(error); }
 }
 
 
@@ -1152,58 +1374,99 @@ async function productSourceShopping(query, apiKey) {
 }
 
 
-// Do not let one slow index hold useful Web results hostage. All providers start
-// immediately; a short grace budget preserves good coverage. If too few results
-// are available, wait for the remaining providers instead of returning a weak set.
-async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=4200) {
-  const outcomes=tasks.map(()=>({status:"fulfilled",value:[]}));
+// Preserve useful quick navigation, but do not quit with only 6–8 results
+// while other direct-web providers are still working.
+async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=4200, options={}) {
+  const outcomes=tasks.map(()=>({status:"pending",value:[]}));
+  const qualities=tasks.map(()=>[]);
   let remaining=tasks.length,softExpired=false,done=false,softTimer,hardTimer;
   return new Promise(resolve=>{
-    const finish=()=>{
+    const finish=(reason="completed")=>{
       if(done)return;
       done=true;clearTimeout(softTimer);clearTimeout(hardTimer);
-      resolve(outcomes.slice());
+      const result=outcomes.map(o=>o.status==="pending"?{status:reason==="deadline"?"timed-out":"deferred",value:[]}:o);
+      if(remaining)options.controller?.abort();
+      resolve(result);
     };
     const maybeFinish=()=>{
       if(done)return;
-      const available=outcomes.filter(item=>item.status==="fulfilled"&&item.value.length);
-      const candidates=available.flatMap(item=>item.value).filter(isDirectWebResult);
-      const direct=candidates.filter(item=>!isWikipedia(item)&&!isWikipediaMirror(item)&&webMatch(item,query).coverage>=0.5);
-      const unique=new Set(direct.map(webURLKey)).size;
-      const publishers=new Set(direct.map(webPublisher)).size;
-      const wikiCount=new Set(candidates.filter(isWikipedia).map(webURLKey)).size;
-      const strongDirect=available.length>=2&&unique>=24&&publishers>=4;
-      const terms=webQueryTerms(query);
-      const navigational=terms.length>0&&terms.length<=2&&unique>=4&&direct.some(item=>terms.includes(webPublisher(item).split(".")[0]));
-      const enoughDirect=softExpired&&((unique>=8&&publishers>=3)||(unique>=6&&publishers>=4)||navigational);
+      const candidates=qualities.flat();
+      const direct=candidates.filter(x=>!x.wiki&&!x.mirror&&x.coverage>=0.5);
+      const unique=new Set(direct.map(x=>x.key)).size,publishers=new Set(direct.map(x=>x.publisher)).size;
+      const wikiCount=new Set(candidates.filter(x=>x.wiki).map(x=>x.key)).size;
+      const externalCount=Number.isInteger(options.externalCount)?options.externalCount:tasks.length;
+      const pendingExternal=outcomes.slice(0,externalCount).some(x=>x.status==="pending");
+      const strongDirect=unique>=26&&publishers>=5;
+      const enoughDirect=softExpired&&(pendingExternal?(unique>=16&&publishers>=4):(unique>=8&&publishers>=3)||(unique>=6&&publishers>=4));
       const enoughWiki=wikiRequested(query)&&softExpired&&wikiCount>=4;
-      if(!remaining||(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect)))finish();
+      if(!remaining)finish();
+      else if(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect))finish("coverage");
     };
     softTimer=setTimeout(()=>{softExpired=true;maybeFinish()},softBudgetMs);
-    hardTimer=setTimeout(finish,hardBudgetMs);
-    tasks.forEach((task,index)=>Promise.resolve(task).then(
-      value=>{outcomes[index]={status:"fulfilled",value:Array.isArray(value)?value:[]}},
-      reason=>{outcomes[index]={status:"rejected",reason}}
-    ).finally(()=>{remaining--;maybeFinish()}));
+    hardTimer=setTimeout(()=>finish("deadline"),hardBudgetMs);
+    tasks.forEach((task,index)=>Promise.resolve(task).then(value=>{
+      const rows=Array.isArray(value)?value:[];
+      outcomes[index]={status:"fulfilled",value:rows};
+      qualities[index]=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query)).map(item=>({key:webURLKey(item),publisher:webPublisher(item),wiki:isWikipedia(item),mirror:isWikipediaMirror(item),coverage:webMatch(item,query).coverage}));
+    },reason=>{outcomes[index]={status:"rejected",reason,value:[]}}).finally(()=>{remaining--;maybeFinish()}));
     if(!remaining)finish();
   });
 }
+function webProviderSummary(outcome,name,disabled="",page=0,query=""){
+ if(disabled)return {name,status:disabled,candidateCount:0,morePossible:false};
+ if(outcome?.status!=="fulfilled")return {name,status:outcome?.status==="rejected"?"unavailable":outcome?.status||"unavailable",candidateCount:0,morePossible:false};
+ const rows=Array.isArray(outcome.value)?outcome.value:[],usable=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query));
+ const count=new Set(usable.map(webURLKey)).size;
+ const state=rows.indexError|| (count?"available":"no-results");
+ const paged=["DuckDuckGo","Bing","Mojeek","Brave Search"].includes(name)&&page<MAX_WEB_PAGE;
+ const morePossible=paged&&state==="available"&&(name==="Brave Search"?rows.moreAvailable===true:count>=3);
+ return {name,status:state,candidateCount:count,morePossible};
+}
+
+// Category pages are bounded independently. Only explicitly supported provider
+// IDs are accepted on additional pages, never arbitrary URLs or new services.
+function selectedCategory(url,page,eligible,legacy=eligible){
+ if(page===0)return new Set(eligible);
+ return new Set(url.searchParams.has("providers")?String(url.searchParams.get("providers")||"").split(",").filter(x=>eligible.includes(x)):legacy.filter(x=>eligible.includes(x)));
+}
+function categoryProvider(name,key,outcome,disabled="",paged=false,page=0){
+ if(disabled)return {name,key,status:disabled,candidateCount:0,morePossible:false};
+ if(outcome?.status!=="fulfilled")return {name,key,status:outcome?.status==="rejected"?"unavailable":outcome?.status||"unavailable",candidateCount:0,morePossible:false};
+ const rows=Array.isArray(outcome.value)?outcome.value:[],count=new Set(rows.map(x=>x.thumbnail||webURLKey(x.url||x.pageUrl||"")).filter(Boolean)).size;
+ const state=rows.indexError||(count?"available":"no-results");
+ return {name,key,status:state,candidateCount:count,morePossible:paged&&page<MAX_WEB_PAGE&&state==="available"&&(key?.startsWith("brave")?rows.moreAvailable===true:typeof rows.moreAvailable==="boolean"?rows.moreAvailable:count>=3)};
+}
+function pagedCategoryResponse(results,sources,notice,page,providerStatuses,cacheSeconds=120){
+ const providerStatus=providerStatuses.map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length}));
+ const nextSources=results.length&&page<MAX_WEB_PAGE?providerStatus.filter(x=>x.morePossible&&x.key).map(x=>x.key):[];
+ const partial=providerStatus.some(x=>["unavailable","timed-out","quota-paused"].includes(x.status));
+ if(partial)notice+=" · Partial coverage: some providers are unavailable or quota-paused.";
+ return Response.json({results,sources,notice,page,hasMore:nextSources.length>0,nextPage:nextSources.length?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus},{headers:{"Cache-Control":"public, max-age="+cacheSeconds}});
+}
+function videoOutcome(outcome){
+ if(outcome?.status!=="fulfilled")return outcome;
+ const rows=dedupeVideos(outcome.value);rows.moreAvailable=outcome.value.moreAvailable;return {...outcome,value:rows}
+}
+function dedupeVideos(items){const seen=new Set();return items.filter(isLikelyVideoResult).map(normalizeVideoResult).filter(x=>{const key=x.videoId?"youtube:"+x.videoId:webURLKey(x);if(!key||seen.has(key))return false;seen.add(key);return true})}
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
   const kind = url.searchParams.get("kind") || "web";
-  const page = Math.max(0, Math.min(20, Number.parseInt(url.searchParams.get("page") || "0", 10) || 0));
+  const requestedPage=Math.max(0,Number.parseInt(url.searchParams.get("page")||"0",10)||0);
+  const page = Math.min(MAX_WEB_PAGE,requestedPage);
   const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any", color: url.searchParams.get("color") || "any", safeSearch: url.searchParams.get("safeSearch") || "moderate" };
   const imageFiltersActive = imageFilters.size !== "any" || imageFilters.orientation !== "any" || imageFilters.type !== "any" || imageFilters.color !== "any" || imageFilters.safeSearch !== "moderate";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
+  if(requestedPage>MAX_WEB_PAGE||(kind==="maps"&&requestedPage>0))return Response.json({results:[],sources:[],notice:"Bounded category pagination finished. Refine your search to discover different results.",page:requestedPage,hasMore:false,nextPage:null,nextSources:[],pageLimit:MAX_WEB_PAGE,partial:false,providerStatus:[]},{headers:{"Cache-Control":"no-store"}});
 
   if (kind === "shopping") {
+    const selectedShopping=selectedCategory(url,page,["bh"],["bh"]);
     const [shopifyResult, productSourceResult, bhResult] = await Promise.allSettled([
       page === 0 ? shopifyCatalogShopping(query) : Promise.resolve([]),
       page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
-      fetchBHShopping(query, page)
+      selectedShopping.has("bh")?fetchBHShopping(query,page):Promise.resolve([])
     ]);
     const shopifyItems = shopifyResult.status === "fulfilled" ? shopifyResult.value : [];
     const productSourceItems = productSourceResult.status === "fulfilled" ? productSourceResult.value : [];
@@ -1228,7 +1491,7 @@ export async function onRequestGet({ request, env }) {
 
     // Structured catalog results are preferred. If every product feed is
     // unavailable, public-web links remain explicitly labeled as discovery.
-    if (!results.length) {
+    if (!results.length && page===0) {
       const [duckResult, bingResult, braveResult, yahooResult] = await Promise.allSettled([
         fetchDuckDuckGo(query, "web", page),
         fetchBing(query, "web", page),
@@ -1269,8 +1532,9 @@ export async function onRequestGet({ request, env }) {
     const notice = results.length
       ? results.length + (hasStructured ? " verified product listings · " : " product discovery links · ") + sources.join(" + ") + " · Prices and availability are shown only when a merchant provides them; confirm before buying." + feedNote
       : "No matching products were returned by the available product feeds or public search providers. Try a broader product name." + feedNote;
+    const hasMore=page<MAX_WEB_PAGE&&results.length>0&&bhItems.filter(x=>shoppingRelevance(x,query)>=minimumShoppingScore).length>=3;
     return Response.json({
-      results, sources, hasMore: bhItems.length > 0,
+      results, sources, page, hasMore, nextPage:hasMore?page+1:null,nextSources:hasMore?["bh"]:[],pageLimit:MAX_WEB_PAGE,partial:errors.length>0,
       notice,
       providerWarnings: errors
     }, { headers: { "Cache-Control": "public, max-age=90" } });
@@ -1281,7 +1545,7 @@ export async function onRequestGet({ request, env }) {
     // be guaranteed by this distributed Pages app. Do not query it. City and
     // landmark results use a single official Wikimedia coordinate search;
     // business / street addresses use the explicit Maps experience fallback.
-    const mapReply=(results,notice)=>Response.json({results,sources:results.length?["Wikipedia public geographic coordinates"]:[],hasMore:false,notice},{headers:{"Cache-Control":"no-store"}});
+    const mapReply=(results,notice)=>Response.json({results,sources:results.length?["Wikipedia public geographic coordinates"]:[],hasMore:false,page:0,nextPage:null,nextSources:[],pageLimit:0,partial:false,notice},{headers:{"Cache-Control":"no-store"}});
     if(/^\d{1,6}[a-z]?\s/i.test(query))return mapReply([],"Street addresses: use the explicit US Census address lookup in Maps.");
     if(/\b(coffee shops?|cafes?|coffeehouses?|restaurants?|dining|bars?|pubs?|hotels?|motels?|gas stations?|fuel|grocery stores?|supermarkets?|pharmacies|drugstores?|banks?|near me|nearby)\b/i.test(query))return mapReply([],"Live business-directory results are unavailable here. Use the official map search link.");
     try {
@@ -1304,68 +1568,31 @@ export async function onRequestGet({ request, env }) {
   }
 
   if (kind === "images") {
-    const sources = [];
-    // Page zero blends all sources. Later pages use providers with page parameters.
-    if (page > 0) {
-      const nasaEnabled = !imageFiltersActive && isNasaRelatedQuery(query);
-      const [nasaResult, bingResult, archiveResult] = await Promise.allSettled([
-        nasaEnabled ? fetchNasaImages(query,page) : Promise.resolve([]),
-        fetchBingImages(query,page,imageFilters),
-        imageFiltersActive ? Promise.resolve([]) : fetchInternetArchiveImages(query,page)
-      ]);
-      const candidates = [
-        ...(nasaResult.status === "fulfilled" ? nasaResult.value : []),
-        ...(bingResult.status === "fulfilled" ? bingResult.value : []),
-        ...(archiveResult.status === "fulfilled" ? archiveResult.value : [])
-      ];
-      const results = rankAndDedupeImages(candidates, query);
-      if (nasaResult.status === "fulfilled" && nasaResult.value.length) sources.push("NASA Images");
-      if (bingResult.status === "fulfilled" && bingResult.value.length) sources.push("Bing Images");
-      if (archiveResult.status === "fulfilled" && archiveResult.value.length) sources.push("Internet Archive");
-      return Response.json({results,sources,hasMore:results.length>0,notice:results.length+" additional image results · "+(sources.join(" + ")||"No more paged image results available")},{headers:{"Cache-Control":"public, max-age=120"}});
-    }
-    let results = imageFiltersActive ? [] : await fetchLocalImages(env,query);
-    if (results.length) sources.push("DiamondSite Image Index");
-    // Openverse's public search endpoint has recently exhibited widespread
-    // timeouts/5xx responses from server environments. Keep it out of the
-    // request path until its availability is reliable; no paid key required.
-    const nasaEnabled = !imageFiltersActive && isNasaRelatedQuery(query);
-    const [commonsResult, nasaResult, braveImagesResult, bingImagesResult, archiveResult] = await Promise.allSettled([
-      imageFiltersActive ? Promise.resolve([]) : fetchCommons(query),
-      nasaEnabled ? fetchNasaImages(query) : Promise.resolve([]),
-      imageFiltersActive ? Promise.resolve([]) : fetchBraveImages(query, env?.BRAVE_SEARCH_API_KEY),
-      fetchBingImages(query,0,imageFilters),
-      imageFiltersActive ? Promise.resolve([]) : fetchInternetArchiveImages(query)
-    ]);
-    const externalProviders = [
-      commonsResult.status === "fulfilled" ? commonsResult.value : [],
-      nasaResult.status === "fulfilled" ? nasaResult.value : [],
-      braveImagesResult.status === "fulfilled" ? braveImagesResult.value : [],
-      bingImagesResult.status === "fulfilled" ? bingImagesResult.value : [],
-      archiveResult.status === "fulfilled" ? archiveResult.value : []
+    const eligible=["commons","nasa","bing-images","archive","brave-images"];
+    const selection=selectedCategory(url,page,eligible,eligible.filter(x=>x!=="brave-images"));
+    const localStatus=imageFiltersActive?"filter-unsupported":localCategoryStatus(env,page);
+    const configs=[
+      {key:"commons",name:"Wikimedia Commons",disabled:imageFiltersActive?"filter-unsupported":!selection.has("commons")?"not-selected":"",run:()=>fetchCommons(query,page),paged:true},
+      {key:"nasa",name:"NASA Images",disabled:imageFiltersActive?"filter-unsupported":!isNasaRelatedQuery(query)?"topic-not-supported":!selection.has("nasa")?"not-selected":"",run:()=>fetchNasaImages(query,page),paged:true},
+      {key:"bing-images",name:"Bing Images",disabled:!selection.has("bing-images")?"not-selected":"",run:()=>fetchBingImages(query,page,imageFilters),paged:true},
+      {key:"archive",name:"Internet Archive",disabled:imageFiltersActive?"filter-unsupported":!selection.has("archive")?"not-selected":"",run:()=>fetchInternetArchiveImages(query,page),paged:true},
+      {key:"brave-images",name:"Brave Images",disabled:page>0?"first-page-only":imageFiltersActive?"filter-unsupported":!env?.BRAVE_SEARCH_API_KEY?"disabled":"",run:()=>fetchBraveImages(query,env?.BRAVE_SEARCH_API_KEY),paged:false},
+      {key:"",name:"DiamondSite Image Index",disabled:localStatus,run:()=>fetchLocalImages(env,query),paged:false}
     ];
-    if (externalProviders[0].length) sources.push("Wikimedia Commons");
-    if (externalProviders[1].length) sources.push("NASA Images");
-    if (externalProviders[2].length) sources.push("Brave Images");
-    if (externalProviders[3].length) sources.push("Bing Images");
-    if (externalProviders[4].length) sources.push("Internet Archive");
-    const seen = new Set(results.map(item => item.thumbnail));
-    for (let i = 0; i < Math.max(...externalProviders.map(items => items.length)); i++) {
-      for (const items of externalProviders) {
-        const item = items[i];
-        if (item?.thumbnail && !seen.has(item.thumbnail) && results.length < MAX_RESULTS) {
-          seen.add(item.thumbnail);
-          results.push(item);
-        }
-      }
-    }
-    results = rankAndDedupeImages(results, query);
-    return Response.json({results,sources,notice:results.length+" image results · "+(sources.join(" + ")||"No image matches in DiamondSite's index yet")},{headers:{"Cache-Control":"public, max-age=120"}});
+    const outcomes=await Promise.allSettled(configs.map(x=>x.disabled?Promise.resolve([]):x.run()));
+    const lists=outcomes.map(x=>x.status==="fulfilled"?x.value:[]);
+    const candidates=[];for(let i=0;i<Math.max(0,...lists.map(x=>x.length))&&candidates.length<MAX_RESULTS*3;i++)for(const items of lists){if(items[i])candidates.push(items[i])}
+    const results=rankAndDedupeImages(candidates,query),sources=[...new Set(results.map(x=>x.source))];
+    const providerStatuses=configs.map((c,i)=>categoryProvider(c.name,c.key,outcomes[i],c.disabled,c.paged,page));
+    return pagedCategoryResponse(results,sources,results.length?results.length+" image references · Open the source to verify usage rights.":"No matching still-image references were available.",page,providerStatuses);
   }
 
   if (kind === "videos" && page > 0) {
-    const results = (await fetchBing(query, "videos", page).catch(() => [])).filter(isLikelyVideoResult).map(normalizeVideoResult);
-    return Response.json({results,sources:results.length?["Bing Video Search"]:[],hasMore:results.length>0,notice:results.length+" additional video results · "+(results.length?"verified video pages":"No more video results available")},{headers:{"Cache-Control":"public, max-age=120"}});
+    const selection=selectedCategory(url,page,["bing-video","brave-video"],["bing-video"]);
+    const bingDisabled=selection.has("bing-video")?"":"not-selected",braveDisabled=!env?.BRAVE_SEARCH_API_KEY?"disabled":selection.has("brave-video")?"":"not-selected";
+    const outcomes=await Promise.allSettled([bingDisabled?Promise.resolve([]):fetchBing(query,"videos",page),braveDisabled?Promise.resolve([]):fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY,page)]);
+    const results=diversifyByDomain(dedupeVideos(outcomes.flatMap(x=>x.status==="fulfilled"?x.value:[])),3).slice(0,MAX_RESULTS);
+    return pagedCategoryResponse(results,[...new Set(results.map(x=>x.source))],results.length?results.length+" additional video source links · Open publisher to view.":"No additional video source links were available.",page,[categoryProvider("Bing Video Search","bing-video",videoOutcome(outcomes[0]),bingDisabled,true,page),categoryProvider("Brave Videos","brave-video",videoOutcome(outcomes[1]),braveDisabled,true,page)]);
   }
 
   const sources = [];
@@ -1381,17 +1608,13 @@ export async function onRequestGet({ request, env }) {
   };
 
   // Search the local index concurrently rather than delaying public providers.
-  const indexedPromise = kind === "web" ? fetchLocalIndex(env, query, page) : Promise.resolve([]);
+  const localWebStatus = kind!=="web"?"disabled":localCategoryStatus(env,page);
+  const indexedPromise = kind==="web"&&!localWebStatus?fetchLocalIndex(env,query,0):Promise.resolve([]);
 
-  if (kind === "news") {
-    const feedNews = await fetchLocalFeedNews(env,query,page);
-    if (feedNews.length) { sources.push("DiamondSite News Feeds"); appendUnique(feedNews); }
-    const indexedNews = await fetchLocalNews(env,query,page);
-    if (indexedNews.length) {
-      sources.push("DiamondSite News Index");
-      appendUnique(indexedNews);
-    }
-  }
+  // One bounded local news-feed lookup at most, first page after the quota reset.
+  const localNewsStatus=kind==="news"?localCategoryStatus(env,page):"disabled";
+  const newsLocalPromise=kind==="news"&&!localNewsStatus?fetchLocalFeedNews(env,query,0):Promise.resolve([]);
+  let newsLocalOutcome=null;
 
 
 
@@ -1399,13 +1622,18 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
+  const ids=kind==="news"?["duckduckgo","bing","brave","yahoo","google-news"]:["duckduckgo","bing","brave","mojeek"];
+  const selectedWebProviders=selectedCategory(url,page,ids,ids.filter(x=>x!=="brave"));
+  const selected=id=>!["web","news"].includes(kind)||selectedWebProviders.has(id);
+  const webController=kind==="web"?new AbortController():null;
+  const webSignal=webController?.signal||null;
   const providerTasks = [
-    kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
-    kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
-    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
-    kind==="news"?fetchYahooSearch(providerQuery,kind,page):Promise.resolve([]),
-    kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
-    kind==="news"?fetchGoogleNews(query,page):Promise.resolve([]),
+    kind==="shopping"||!selected("duckduckgo")?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page,webSignal),
+    kind==="shopping"||!selected("bing")?Promise.resolve([]):fetchBing(providerQuery,kind,page,webSignal),
+    kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):selected("brave")?fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page,webSignal):Promise.resolve([]),
+    kind==="news"&&selected("yahoo")?fetchYahooSearch(providerQuery,kind,page):Promise.resolve([]),
+    kind==="web"&&selected("mojeek")?fetchMojeekSearch(providerQuery,page,webSignal):Promise.resolve([]),
+    kind==="news"&&selected("google-news")?fetchGoogleNews(query,page):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
     kind==="web"&&page===0&&wikiRequested(query)?fetchWikipediaSearch(query):Promise.resolve([])
@@ -1414,15 +1642,16 @@ export async function onRequestGet({ request, env }) {
   // the small reference fallback. No sequential provider round can extend the deadline.
   const ordinaryReferenceFallback = kind==="web"&&page===0&&!wikiRequested(query)&&!wikiExcluded(query)
     ? fetchWikipediaSearch(query,2,2500) : Promise.resolve([]);
-  let settledProviders, indexed, referenceFallback=[];
+  let settledProviders, indexed, referenceFallback=[],localOutcome=null,referenceOutcome=null;
   if(kind==="web"){
-    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query);
+    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query,1500,4200,{externalCount:providerTasks.length,controller:webController});
     settledProviders=outcomes.slice(0,providerTasks.length);
-    indexed=outcomes[providerTasks.length].status==="fulfilled"?outcomes[providerTasks.length].value:[];
-    const fallback=outcomes[providerTasks.length+1];
+    localOutcome=outcomes[providerTasks.length];indexed=localOutcome.status==="fulfilled"?localOutcome.value:[];
+    const fallback=outcomes[providerTasks.length+1];referenceOutcome=fallback;
     referenceFallback=fallback.status==="fulfilled"?fallback.value:[];
   } else {
-    [settledProviders,indexed]=await Promise.all([Promise.allSettled(providerTasks),indexedPromise]);
+    const out=await Promise.all([Promise.allSettled(providerTasks),indexedPromise,newsLocalPromise]);settledProviders=out[0];indexed=out[1];newsLocalOutcome={status:"fulfilled",value:out[2]};
+    if(kind==="news"&&out[2].length){sources.push("DiamondSite News Feeds");appendUnique(out[2])}
   }
   if (indexed.length) {
     sources.push("DiamondSite Index");
@@ -1449,21 +1678,22 @@ export async function onRequestGet({ request, env }) {
         : ["DuckDuckGo","Bing","Brave Search","Yahoo Search","Mojeek",null,null,null,"Wikipedia"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
-  const externalSeen = new Set(results.map(item => item.url));
+  const resultKey=item=>kind==="news"||kind==="videos"?webURLKey(item)||item.url:item.url;
+  const externalSeen = new Set(results.map(resultKey));
   // Collect bounded candidates from every available provider before ranking Web links.
   const candidateLimit=kind==="web"?MAX_RESULTS*4:MAX_RESULTS;
   for (let i = 0; i < Math.max(...providerResults.map(items => items.length)) && results.length < candidateLimit; i++) {
     for (const items of providerResults) {
       const item = items[i];
-      if (item?.url && (kind==="web"||!externalSeen.has(item.url)) && results.length < candidateLimit) {
-        externalSeen.add(item.url);
+      if (item?.url && (kind==="web"||!externalSeen.has(resultKey(item))) && results.length < candidateLimit) {
+        externalSeen.add(resultKey(item));
         results.push(item);
       }
     }
   }
 
   if (kind === "videos") {
-    results = results.filter(isLikelyVideoResult).map(normalizeVideoResult);
+    results = dedupeVideos(results);
   }
 
   if (kind === "shopping") {
@@ -1483,6 +1713,9 @@ export async function onRequestGet({ request, env }) {
     // broad shopping searches to a single retailer result.
   }
 
+  const editorialEnabled=kind==='web'&&page===0&&new Set(results.filter(x=>isDirectWebResult(x)&&!isWikipedia(x)&&webMatch(x,query).coverage>=0.5).map(webURLKey)).size<16;
+  const editorial=editorialEnabled?curatedWebResults(query):[];
+  if(editorial.length)results.push(...editorial);
   // Rank broad Web results toward query relevance and primary sources.
   // Encyclopedias remain available, but should not dominate ordinary searches.
   if (kind === "web") {
@@ -1510,8 +1743,29 @@ export async function onRequestGet({ request, env }) {
     ).map(({ _freshnessOrder, ...item }) => item);
   }
   const onlyWiki=kind==="web"&&results.length>0&&results.every(isWikipedia)&&!wikiRequested(query);
-  const notice = results.length
+  const providerStatus=kind==="web"?[
+   webProviderSummary(duckResult,"DuckDuckGo",selected("duckduckgo")?"":"not-selected",page,query),webProviderSummary(bingResult,"Bing",selected("bing")?"":"not-selected",page,query),
+   webProviderSummary(braveResult,"Brave Search",!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",page,query),webProviderSummary(mojeekResult,"Mojeek",selected("mojeek")?"":"not-selected",page,query),
+   webProviderSummary(localOutcome,"DiamondSite Index",localWebStatus,page,query),
+   webProviderSummary({status:"fulfilled",value:editorial},"DiamondSite Editorial",page>0?"first-page-only":editorialEnabled?"":"not-needed",page,query),
+   webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query)
+  ].map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length})):[];
+  const partial=kind==="web"&&providerStatus.some(x=>["unavailable","timed-out","deferred","quota-paused"].includes(x.status));
+  const providerIds={"DuckDuckGo":"duckduckgo","Bing":"bing","Brave Search":"brave","Mojeek":"mojeek"};
+  const nextSources=kind==="web"&&results.length&&page<MAX_WEB_PAGE?providerStatus.filter(x=>x.morePossible&&providerIds[x.name]).map(x=>providerIds[x.name]):[];
+  const webHasMore=nextSources.length>0;
+  let notice = results.length
     ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : onlyWiki ? " · Other free web sources returned no usable direct website links; these are reference results only." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
-  return Response.json({ results, sources, notice, page, hasMore: results.length >= MAX_RESULTS }, { headers: { "Cache-Control": "public, max-age=60" } });
+  if(kind==="web"){
+    if(results.some(x=>x.editorial))notice+=" · Includes handpicked official/reference links, not a live editorial news feed.";
+    if(partial)notice+=" · Partial coverage: some sources are unavailable, quota-paused or outside the response budget.";
+    return Response.json({results,sources,notice,page,hasMore:webHasMore,nextPage:webHasMore?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus},{headers:{"Cache-Control":"public, max-age=60"}});
+  }
+  if(kind==="news")return pagedCategoryResponse(results,[...new Set(results.map(x=>x.source))],results.length?results.length+" news article links · Dates shown when supplied by their source.":"No current matching article links were available.",page,[
+    categoryProvider("DuckDuckGo News","duckduckgo",duckResult,selected("duckduckgo")?"":"not-selected",true,page),categoryProvider("Bing News","bing",bingResult,selected("bing")?"":"not-selected",true,page),
+    categoryProvider("Brave News","brave",braveResult,!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",true,page),categoryProvider("Yahoo News","yahoo",yahooResult,selected("yahoo")?"":"not-selected",true,page),
+    categoryProvider("Google News","google-news",googleNewsResult,selected("google-news")?"":"not-selected",true,page),categoryProvider("DiamondSite News Feeds","",newsLocalOutcome,localNewsStatus,false,page)],60);
+  if(kind==="videos")return pagedCategoryResponse(results,[...new Set(results.map(x=>x.source))],results.length?results.length+" video source links · Open the publisher to view.":"No matching verified video source links were available.",page,[categoryProvider("DuckDuckGo","",videoOutcome(duckResult),"",false,page),categoryProvider("Bing Video Search","bing-video",videoOutcome(bingResult),"",true,page),categoryProvider("Brave Videos","brave-video",videoOutcome(braveResult),env?.BRAVE_SEARCH_API_KEY?"":"disabled",true,page),categoryProvider("YouTube","",videoOutcome(youtubeResult),"",false,page)],60);
+  return Response.json({results,sources,notice,page,hasMore:false,nextPage:null,nextSources:[],pageLimit:MAX_WEB_PAGE},{headers:{"Cache-Control":"public, max-age=60"}});
 }
