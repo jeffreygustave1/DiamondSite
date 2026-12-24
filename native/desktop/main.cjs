@@ -1,15 +1,15 @@
 "use strict";
-const { app, BaseWindow, WebContentsView, session, ipcMain, Menu } = require("electron");
+const { app, BaseWindow, WebContentsView, session, ipcMain, Menu, dialog } = require("electron");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
-const { HOME, AI, safeURL, addressTarget, isolatedPartition, guestPreferences, defaultSettingsGuide } = require("./browser-policy.cjs");
+const { HOME, AI, safeURL, addressTarget, isolatedPartition, guestPreferences, defaultSettingsGuide, searchQuery, lookupSearch, canPreviewPage } = require("./browser-policy.cjs");
 const smoke = process.argv.includes("--smoke");
 const chromePath = path.join(__dirname,"chrome.html");
 const chromeURL = pathToFileURL(chromePath).href;
 app.setName("DiamondSite Desktop Pilot");
 app.setPath("userData",path.join(app.getPath("appData"),"DiamondSite-Desktop-Pilot" + (smoke?"-Smoke":"")));
 const configured = new WeakSet();
-let win, chrome, active, nextId=0, message="";
+let win, chrome, active, nextId=0, message="", searchState=null, previewState=null, liveState=null;
 const tabs=new Map();
 let pendingOSURL=null;
 const initialURL=process.argv.map(safeURL).find(Boolean);
@@ -28,16 +28,16 @@ function publish() {
   const tab=tabs.get(active);const wc=tab?.view.webContents;
   chrome.webContents.send("diamond:state",{
     tabs:[...tabs.values()].map(t=>({id:t.id,isPrivate:t.isPrivate,title:t.isPrivate?"Private tab":(t.view.webContents.getTitle()||"New tab").slice(0,120)})),
-    active,url:wc?.getURL()||"",canBack:wc?.navigationHistory.canGoBack()||false,
-    canForward:wc?.navigationHistory.canGoForward()||false,isPrivate:tab?.isPrivate||false,message
+    active,url:searchState?.query||wc?.getURL()||"",canBack:!!searchState||wc?.navigationHistory.canGoBack()||false,
+    canForward:wc?.navigationHistory.canGoForward()||false,isPrivate:tab?.isPrivate||false,message,search:searchState,preview:previewState,live:!!liveState
   });
 }
 function layout() {
   if(!win || win.isDestroyed()) return;
   const {width,height}=win.getContentBounds(), headerHeight=108;
-  chrome.setBounds({x:0,y:0,width,height:headerHeight});
+  chrome.setBounds({x:0,y:0,width,height:(searchState||previewState)?height:headerHeight});
   const tab=tabs.get(active);
-  if(tab) tab.view.setBounds({x:0,y:headerHeight,width,height:Math.max(1,height-headerHeight)});
+  if(tab){tab.view.setVisible(!searchState&&!previewState);tab.view.setBounds({x:0,y:headerHeight,width,height:Math.max(1,height-headerHeight)});}
 }
 function select(id) {
   const next=tabs.get(id);
@@ -45,11 +45,11 @@ function select(id) {
   const previous=tabs.get(active);
   if(previous && previous!==next) win.contentView.removeChildView(previous.view);
   if(previous!==next) win.contentView.addChildView(next.view);
-  active=id;message="";layout();publish();return true;
+  active=id;message="";searchState=null;previewState=null;liveState=null;layout();publish();return true;
 }
 async function navigate(tab, url) {
   if(!tab || !safeURL(url) || tab.view.webContents.isDestroyed()) return false;
-  message="";publish();
+  message="";searchState=null;previewState=null;liveState=null;layout();publish();
   try {
     await tab.view.webContents.loadURL(safeURL(url));
     return true;
@@ -57,6 +57,19 @@ async function navigate(tab, url) {
     if(tabs.get(tab.id)!==tab) return false;
     if(error.code!=="ERR_ABORTED") message="Site could not load. Check its address, connection, or browser compatibility.";
     publish();return false;
+  }
+}
+async function runSearch(tab,query) {
+  if(!tab || tab.isPrivate || smoke || !searchQuery(query))return false;
+  const state={query,results:[],loading:true};
+  previewState=null;liveState=null;searchState=state;message="Searching DiamondSite…";layout();publish();
+  try {
+    const results=await lookupSearch(query);
+    if(searchState!==state || active!==tab.id)return false;
+    state.results=results;state.loading=false;message=results.length?"Select a result to load the website directly.":"No results from DiamondSite.";publish();return true;
+  } catch {
+    if(searchState===state){state.loading=false;message="DiamondSite search unavailable. Try again or enter a website address.";publish();}
+    return false;
   }
 }
 function newTab({url=null,isPrivate=false,focus=true}={}) {
@@ -84,6 +97,9 @@ function newTab({url=null,isPrivate=false,focus=true}={}) {
     return {action:"deny"};
   });
   for(const event of ["did-navigate","did-navigate-in-page","did-stop-loading","page-title-updated","did-finish-load"]) wc.on(event,publish);
+  wc.on("did-start-navigation",details=>{
+    if(active===tab.id && details.isMainFrame && (previewState||liveState)){previewState=null;liveState=null;message="Allow Live stopped on navigation.";layout();publish();}
+  });
   wc.on("render-process-gone",()=>{message="Page process stopped. Reload or close the tab.";publish();});
   if(focus || active==null) select(tab.id);
   if(url) void navigate(tab,url);
@@ -119,13 +135,15 @@ function makeWindow({loadHome=true}={}) {
   chrome.webContents.on("did-finish-load",publish);
   void chrome.webContents.loadFile(chromePath);
   win.on("resize",layout);
+  win.on("hide",()=>{previewState=null;liveState=null;layout();publish();});
+  win.on("minimize",()=>{previewState=null;liveState=null;layout();publish();});
   win.on("closed",()=>{
     if(chrome && !chrome.webContents.isDestroyed())chrome.webContents.close();
     for(const tab of tabs.values()) {
       if(!tab.view.webContents.isDestroyed())tab.view.webContents.close({waitForBeforeUnload:false});
       if(tab.isPrivate)void Promise.allSettled([tab.ses.clearStorageData(),tab.ses.clearCache()]);
     }
-    tabs.clear();active=null;win=null;
+    tabs.clear();active=null;searchState=null;previewState=null;liveState=null;win=null;
   });
   newTab({url:loadHome?(pendingOSURL||initialURL||HOME):null});
   layout();
@@ -136,7 +154,7 @@ ipcMain.handle("diamond:toolbar",async(event,command,value)=>{
   const tab=tabs.get(active),wc=tab?.view.webContents;
   switch(command) {
     case "state": publish();return true;
-    case "back": if(wc?.navigationHistory.canGoBack())wc.navigationHistory.goBack();return true;
+    case "back": if(searchState||previewState){searchState=null;previewState=null;layout();publish();return true;} if(wc?.navigationHistory.canGoBack())wc.navigationHistory.goBack();return true;
     case "forward": if(wc?.navigationHistory.canGoForward())wc.navigationHistory.goForward();return true;
     case "reload": if(wc?.getURL())wc.reload();return true;
     case "new": newTab({url:HOME});return true;
@@ -148,8 +166,44 @@ ipcMain.handle("diamond:toolbar",async(event,command,value)=>{
     case "navigate": {
       const url=addressTarget(value);
       if(url)return navigate(tab,url);
-      message="Use a complete web address or DiamondSite's homepage search. Unsupported URL schemes are blocked.";publish();return false;
+      const query=searchQuery(value);
+      if(query && !tab?.isPrivate)return runSearch(tab,query);
+      message=tab?.isPrivate?"Private tabs accept direct website addresses only; central search is not used.":"Enter a website address or search terms; unsupported schemes are blocked.";publish();return false;
     }
+    case "search-open": {
+      const result=Number.isInteger(value)?searchState?.results[value]:null;
+      if(result && !tab?.isPrivate)return navigate(tab,result.url);
+      return false;
+    }
+    case "live-toggle": {
+      if(liveState){liveState=null;previewState=null;message="Allow Live off";layout();publish();return true;}
+      if(!tab || smoke || searchState || !win.isVisible() || !canPreviewPage(wc?.getURL(),tab.isPrivate)){
+        message="Allow Live unavailable on private tabs, DiamondChat/DiamondSite or sensitive routes.";publish();return false;
+      }
+      const originalURL=wc.getURL();
+      const consent=await dialog.showMessageBox({type:"question",buttons:["Cancel","Allow current website"],defaultId:0,cancelId:0,
+        message:"Allow Live for this website tab?",detail:"This enables on-demand current-page capture in this pilot only. No automatic capture or transmission to AI; stop at any time. It ends on navigation, tab switch, minimize or close."});
+      if(consent.response!==1||active!==tab.id||wc.isDestroyed()||wc.getURL()!==originalURL||!win.isVisible())return false;
+      liveState={tabId:tab.id,url:originalURL};
+      message="Allow Live ON • local pilot, not connected to AI vision";publish();return true;
+    }
+    case "preview": {
+      // Local diagnostic on demand. A future DiamondChat question flow must request
+      // a fresh frame from this same consent gate and obtain review before sending.
+      if(!liveState || !tab || active!==liveState.tabId || liveState.url!==wc?.getURL() || !win.isVisible() ||
+         searchState || previewState || !canPreviewPage(wc.getURL(),tab.isPrivate))return false;
+      const originalURL=wc.getURL();
+      const originalConsent=liveState;
+      try {
+        let image=await wc.capturePage();
+        if(liveState!==originalConsent||active!==tab.id||wc.isDestroyed()||wc.getURL()!==originalURL||image.isEmpty())return false;
+        if(image.getSize().width>1200)image=image.resize({width:1200});
+        const dataURL=image.toDataURL();
+        if(dataURL.length>4_000_000){message="Local preview too large.";publish();return false;}
+        previewState={dataURL,title:wc.getTitle().slice(0,200),url:originalURL};message="Allow Live ON • fresh local diagnostic frame, not shared with AI";layout();publish();return true;
+      } catch {message="Page preview unavailable.";publish();return false;}
+    }
+    case "preview-off": previewState=null;message=liveState?"Allow Live ON • local pilot, not connected to AI vision":"";layout();publish();return true;
     case "default": message=defaultSettingsGuide(process.platform,app.isPackaged);publish();return true;
     default:return false;
   }

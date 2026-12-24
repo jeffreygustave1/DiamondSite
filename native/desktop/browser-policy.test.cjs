@@ -34,3 +34,22 @@ test("pilot does not claim default-browser registration",()=>{
  assert.match(p.defaultSettingsGuide("win32",false),/not installed or registered/);
  assert.match(p.defaultSettingsGuide("win32",true),/Settings > Apps > Default apps/);
 });
+test("central search results keep only safe top-level destinations",async()=>{
+  assert.equal(p.searchQuery("javascript:alert(1)"),null);
+  assert.equal(p.searchQuery("AI browser"),"AI browser");
+  const result=await p.lookupSearch("AI browser",async(url,options)=>{
+    assert.equal(url,"https://diamondsite.pages.dev/api/search?q=AI+browser&kind=web");
+    assert.equal(options.redirect,"error");
+    return new Response(JSON.stringify({results:[{title:"Safe website",url:"https://example.com/"},{title:"Bad",url:"file:///secret"}]}),{status:200});
+  });
+  assert.deepEqual(result,[{url:"https://example.com/",title:"Safe website",description:""}]);
+});
+test("page preview is local-only eligible and excludes private, assistant and sensitive routes",()=>{
+ assert.equal(p.canPreviewPage("https://example.com/news"),true);
+ assert.equal(p.canPreviewPage("https://example.com/news",true),false);
+ assert.equal(p.canPreviewPage("https://diamondchat.pages.dev/"),false);
+ assert.equal(p.canPreviewPage("https://diamondsite.pages.dev/"),false);
+ assert.equal(p.canPreviewPage("https://example.com/login"),false);
+ assert.equal(p.canPreviewPage("https://accounts.example.com/oauth"),false);
+ assert.equal(p.canPreviewPage("file:///secret"),false);
+});

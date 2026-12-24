@@ -31,6 +31,9 @@ async function runSmoke(api){
    const wc=tab.view.webContents;
    assert.equal(wc.getURL(),url);
    assert.equal(wc.getTitle(),"Unframeable fixture");
+   const image=await wc.capturePage();
+   assert.equal(image.isEmpty(),false);
+   assert.ok(image.getSize().width>0);
    // Deliberately execute only this test fixture, never arbitrary websites.
    assert.deepEqual(await wc.executeJavaScript("({topLevel:window.top===window,noNode:typeof require==='undefined',noBridge:typeof window.diamondToolbar==='undefined',heading:document.querySelector('h1').textContent})"),{topLevel:true,noNode:true,noBridge:true,heading:"Loaded as top-level page"});
    const toolbar=api.toolbar().webContents;

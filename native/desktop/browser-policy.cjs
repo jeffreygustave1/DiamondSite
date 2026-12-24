@@ -34,4 +34,40 @@ function defaultSettingsGuide(platform, packaged) {
   if (platform === "darwin") return "Choose DiamondSite in macOS System Settings > Desktop & Dock > Default web browser.";
   return "Choose DiamondSite using your desktop's Default Applications controls after installation.";
 }
-module.exports = {HOME,AI,safeURL,addressTarget,isolatedPartition,guestPreferences,defaultSettingsGuide};
+function searchQuery(input) {
+  if(typeof input!=="string")return null;
+  const query=input.trim();
+  if(!query || query.length>300 || /[\u0000-\u001f\u007f]/u.test(query) || /^[a-z][a-z\d+.-]*:/i.test(query))return null;
+  return query;
+}
+function searchResults(payload) {
+  if(!Array.isArray(payload?.results))return [];
+  return payload.results.slice(0,30).flatMap(item=>{
+    const url=safeURL(item?.url);
+    if(!url)return [];
+    return [{url,title:String(item.title||url).slice(0,300),description:String(item.description||item.snippet||"").slice(0,600)}];
+  });
+}
+async function lookupSearch(query,fetchImpl=fetch) {
+  if(!searchQuery(query))return [];
+  const endpoint=new URL("https://diamondsite.pages.dev/api/search");
+  endpoint.searchParams.set("q",query);
+  endpoint.searchParams.set("kind","web");
+  const response=await fetchImpl(endpoint.href,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error("Search unavailable");
+  const reader=response.body.getReader(),chunks=[];
+  let bytes=0;
+  try {
+    for(;;){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>524288)throw Error("Search response too large");chunks.push(Buffer.from(value));}
+  } finally {await reader.cancel().catch(()=>{});}
+  return searchResults(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+}
+function canPreviewPage(url,isPrivate=false) {
+  if(isPrivate || !safeURL(url))return false;
+  const u=new URL(url);
+  // Hosted assistant and common auth/payment routes are excluded. Unknown page
+  // sensitivity cannot be guaranteed; only an on-device preview is allowed.
+  return !["diamondsite.pages.dev","diamondchat.pages.dev"].includes(u.hostname) &&
+    !/(?:^|[./_-])(login|signin|sign-in|oauth|auth|account|checkout|payment|password)(?:$|[./_?-])/i.test(u.hostname+u.pathname);
+}
+module.exports = {HOME,AI,safeURL,addressTarget,isolatedPartition,guestPreferences,defaultSettingsGuide,searchQuery,searchResults,lookupSearch,canPreviewPage};
