@@ -4,8 +4,20 @@ export function originals(raw){
  const allowed=new Set(['/assets/ai-cinema/sealed-letter/preview.mp4','/assets/ai-cinema/sealed-letter/continuation.mp4']);
  const used=new Set();return raw.original3d.flatMap(t=>{
  if(t?.rights?.authorization!=='owner-original'||t.rights.music!=='silent-original'||typeof t.title!=='string'||!Array.isArray(t.parts))return [];
- return t.parts.flatMap(p=>{const src=p?.srcs?.[0];if(!allowed.has(src)||used.has(src)||!Number.isFinite(p.duration)||p.duration<=0)return [];used.add(src);return [{title:t.title,src,duration:p.duration}]});
+ return t.parts.flatMap(p=>{const src=p?.srcs?.[0];if(!allowed.has(src)||used.has(src)||!Number.isFinite(p.duration)||p.duration<=0)return [];used.add(src);return [{id:t.id,title:t.title,src,duration:p.duration}]});
  });
+}
+// Shared reviewed Core assignment; only exact authored IDs and duration permitted.
+export function approvedSequence(d,now=Date.now()){
+ const c=d?.channels?.original3d,ids=['the-sealed-letter','the-hidden-mark'],seconds=[6,8];
+ if(d?.engine!=='diamond-core'||d.permissionScope!=='owner-approved-deployed-film-catalog-read-only-v1'||d.assignment!=='approved-media-catalog-maintenance'||d.generation!==false||d.mediaFetch!==false||d.modelCalls!==false||!Number.isFinite(d.checkedAt)||Math.abs(now-d.checkedAt)>1800000||!Array.isArray(c?.sequence)||c.sequence.length>ids.length)return null;
+ const seq=c.sequence.map(id=>ids.indexOf(id));if(seq.some((i,n)=>i<0||(n>0&&i<=seq[n-1]))||c.durationSeconds!==seq.reduce((a,i)=>a+seconds[i],0)||!c.sequence.every((id,i)=>c.next?.[id]===(c.sequence[i+1]||null)))return null;
+ return c.sequence;
+}
+let catalogPromise;
+export function approvedOriginals(){
+ if(!catalogPromise)catalogPromise=Promise.all([fetch('/assets/cinema-catalog.json',{credentials:'omit',cache:'no-store'}).then(r=>{if(!r.ok)throw Error('No catalog');return r.json()}),fetch('/api/media-assignment',{credentials:'omit',signal:AbortSignal.timeout(3500)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>approvedSequence(d)).catch(()=>null)]).then(([raw,seq])=>{const items=originals(raw);return seq===null?items:seq.map(id=>items.find(x=>x.id===id)).filter(Boolean)});
+ return catalogPromise;
 }
 if(typeof document!=='undefined'&&document.querySelector('#feed')&&document.querySelector('#clip')){
  const feed=document.querySelector('#feed'),status=document.querySelector('#status'),position=document.querySelector('#position'),prev=document.querySelector('#previous'),next=document.querySelector('#next');let cards=[],active=-1,observer,manualPause=new Set(),systemPause=new WeakSet(),reduced=matchMedia('(prefers-reduced-motion:reduce)');
@@ -16,8 +28,7 @@ if(typeof document!=='undefined'&&document.querySelector('#feed')&&document.quer
  prev.onclick=()=>go(active-1);next.onclick=()=>go(active+1);
  feed.addEventListener('keydown',e=>{if(e.target!==feed)return;if(['ArrowDown','PageDown','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();go(active+(/Down$/.test(e.key)?1:-1));}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cards.forEach(c=>pauseVideo(c.querySelector('video')));else autoStart(active);});
- fetch('/assets/cinema-catalog.json',{credentials:'omit',cache:'no-store'}).then(r=>{if(!r.ok)throw Error('No catalog');return r.json()}).then(raw=>{
- const items=originals(raw);if(!items.length)throw Error('No cleared originals');status.remove();
+ approvedOriginals().then(items=>{if(!items.length)throw Error('No cleared originals');status.remove();
  for(const [i,item] of items.entries()){const c=document.querySelector('#clip').content.firstElementChild.cloneNode(true),v=c.querySelector('video'),p=c.querySelector('.play');v.src=item.src;v.defaultMuted=true;v.muted=true;v.loop=false;c.querySelector('h1').textContent=item.title;c.querySelector('p').textContent=item.duration+' seconds · Original 3D scene, not a full episode';v.onplay=()=>{p.textContent='Pause';manualPause.delete(i);};v.onpause=()=>{p.textContent='Play';if(systemPause.has(v))systemPause.delete(v);else manualPause.add(i);};v.onerror=()=>{c.querySelector('p').textContent='Video temporarily unavailable.'};p.onclick=()=>{if(v.paused){manualPause.delete(i);v.play().catch(()=>{});}else{manualPause.add(i);v.pause();}};c.querySelector('.fullscreen').onclick=async()=>{try{if(v.requestFullscreen)await v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();}catch{}};v.onended=()=>{manualPause.add(i);if(active===i&&!document.hidden&&!reduced.matches)go(i+1)};feed.append(c);cards.push(c);}
  const end=document.createElement('article');end.className='end';const h=document.createElement('h1');h.textContent='You’re caught up.';const p=document.createElement('p');p.textContent='More original clips appear after review. Nothing repeats automatically.';end.append(h,p);feed.append(end);cards.push(end);
  const ratios=new Map();observer=new IntersectionObserver(es=>{es.forEach(e=>ratios.set(e.target,e.intersectionRatio));let best=-1,m=.55;cards.forEach((c,i)=>{if((ratios.get(c)||0)>m){m=ratios.get(c);best=i;}});sync(best);},{root:feed,threshold:[0,.55,.8,1]});cards.forEach(c=>observer.observe(c));sync(0);
@@ -30,7 +41,7 @@ export async function mountRecommendedShorts(root){
  const reduced=matchMedia('(prefers-reduced-motion:reduce)'),hover=matchMedia('(hover:hover) and (pointer:fine)');let playing=null,visibility;
  const pause=()=>{if(playing){playing.pause();playing=null;}};
  const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Loading original shorts…';root.append(status);
- try{const res=await fetch('/assets/cinema-catalog.json',{credentials:'omit',cache:'no-store'});if(!res.ok)throw Error();const items=originals(await res.json());if(!items.length)throw Error();status.remove();
+ try{const items=await approvedOriginals();if(!items.length)throw Error();status.remove();
  const row=document.createElement('div');row.className='diamond-shorts-row';root.append(row);
  visibility=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting&&playing===e.target){pause();}}),{threshold:.15});
  for(const item of items){const card=document.createElement('article');card.className='diamond-short-card';const v=document.createElement('video');v.src=item.src;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='metadata';v.loop=false;v.setAttribute('aria-label',item.title+' silent original preview');visibility.observe(v);
