@@ -1,0 +1,9 @@
+# Packaging template ONLY: requires a built DiamondSite executable at this location.
+[Desktop Entry]
+Type=Application
+Name=DiamondSite
+Exec=diamondsite-browser %u
+Icon=diamondsite
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
