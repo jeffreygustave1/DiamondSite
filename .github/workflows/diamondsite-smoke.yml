@@ -90,3 +90,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/home-weather-browser.mjs
+
+      - name: Test tab actions, favorites panel and spoken search
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/tab-actions-voice-browser.mjs
