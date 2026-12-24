@@ -128,7 +128,9 @@ try {
     const url = new URL('/api/search', base);
     url.searchParams.set('q', item.q);
     url.searchParams.set('kind', item.kind);
+    const started=Date.now();
     const response = await page.request.get(url.toString(), { timeout: 60000 });
+    const elapsedMs=Date.now()-started;
     assert(response.ok(), `${item.kind} API returned HTTP ${response.status()}`);
     const data = await response.json();
     assert(Array.isArray(data.results), `${item.kind} API did not return a results array`);
@@ -181,6 +183,7 @@ try {
     }
     report.checks.push({
       name: `${item.kind} search API`,
+      query:item.q,elapsedMs,
       status: count > 0 ? 'passed' : 'responded-empty',
       count,
       ...(item.kind === 'shopping' ? {

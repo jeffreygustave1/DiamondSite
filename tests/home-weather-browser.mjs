@@ -17,7 +17,7 @@ try{
  assert(await page.locator('#homeWeatherBackdrop .weather-cloud').first().isVisible());
  const previewPixels=await changedSky();console.log('Default visible sky changed pixel ratio:',previewPixels);assert(previewPixels>.005);
  const boxes=()=>page.evaluate(()=>['homeWeather','searchForm','homeClock'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}));
- let [w,s,c]=await boxes();assert(w.x+w.w<=s.x+1&&s.x+s.w<=c.x+1,'Desktop side weather, search and time');assert(w.w>=180&&c.w>=180&&w.h>=110&&c.h>=110);
+ let [w,s,c]=await boxes();const shared=await page.locator('#homeLocalPanel').boundingBox();assert(shared);assert(s.x+s.w<=shared.x+1&&w.x+w.w<=c.x+1,'Desktop shared weather/time panel right of search');assert(w.x>=shared.x&&c.x+c.w<=shared.x+shared.width+1&&shared.width>=360);assert.equal(await page.locator('#homeLocalPanel > #homeWeather').count(),1);assert.equal(await page.locator('#homeLocalPanel > #homeClock').count(),1);assert.equal(await page.locator('#homeWeather').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');assert.notEqual(await page.locator('#homeLocalPanel').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
  await page.locator('#homeWeatherChoices summary').click();await page.getByRole('button',{name:'Use my location'}).click();assert.equal(await page.evaluate(()=>window.__geoRequested),1);assert.equal(count,0);
  assert.match(await page.locator('#homeWeatherStatus').textContent(),/Choose a city/);
  await page.locator('#homeWeatherCity').selectOption('Houston, TX');await page.waitForFunction(()=>document.body.dataset.homeWeather==='rain');
