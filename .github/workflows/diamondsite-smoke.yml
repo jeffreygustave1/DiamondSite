@@ -36,6 +36,9 @@ jobs:
       - name: Test extensible movie catalogs and full original films
         run: node --test tests/cinema-feeds.test.mjs
 
+      - name: Test continuous discovery pagination and deduplication
+        run: node --test tests/continuous-discovery.test.mjs
+
       - name: Test privacy-preserving weather API
         run: node --test tests/home-weather.test.mjs
 
@@ -96,3 +99,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/tab-actions-voice-browser.mjs
+
+      - name: Test continuous homepage discovery in browser
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/continuous-discovery-browser.mjs
