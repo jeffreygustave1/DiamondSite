@@ -1094,6 +1094,7 @@ select:focus-visible{outline:2px solid #d8b77e;outline-offset:2px}
 body :is(main,#aiPanel,#browserShell,header,footer) :is(h1,h2,h3,h4,p,strong,b,small,label,summary,input,textarea,select,.ai-msg,.result-site,.snippet,.news-copy,.continuous-copy){filter:none!important}
 body :is(main,#aiPanel,#browserShell,header,footer) :is(p,strong,b,small,label,summary,.ai-msg,.snippet,.news-copy,.continuous-copy) {text-shadow:none!important}
 body.browser-newtab-mode main,body.browser-newtab-mode #homeDiscovery{filter:none!important;opacity:1!important}
+body>main{isolation:isolate;transform-style:flat}
 body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){filter:none!important;transform:none!important;image-rendering:auto}
 </style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
@@ -1476,33 +1477,41 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
 
     aiPrompt.addEventListener('input',()=>{if(aiPrompt.value.length>4000)aiPrompt.value=aiPrompt.value.slice(0,4000);aiPrompt.style.height='48px';aiPrompt.style.height=Math.min(aiPrompt.scrollHeight,144)+'px'});
     aiLaunch.addEventListener('click',()=>setAiOpen(!aiPanel.classList.contains('open')));document.getElementById('diamondFooterAsk').addEventListener('click',()=>{closeDiamondFooter();setAiOpen(true)});aiClose.addEventListener('click',()=>setAiOpen(false));const aiSettings=document.getElementById('aiSettings');document.getElementById('aiSettingsOpen').addEventListener('click',()=>{aiSettings.hidden=true;aiMessages.hidden=false;aiForm.hidden=false;document.querySelector('.ai-context').hidden=false});document.getElementById('settingsBack').addEventListener('click',()=>{aiSettings.hidden=true;aiMessages.hidden=false;aiForm.hidden=false;document.querySelector('.ai-context').hidden=false});document.getElementById('settingMotion').addEventListener('change',e=>document.body.classList.toggle('reduce-motion',e.target.checked));document.getElementById('settingMemory').addEventListener('change',e=>{document.getElementById('clearMemory').disabled=!e.target.checked});const clearMem=async()=>{try{const r=await fetch('/api/memories',{method:'DELETE'});aiStatus.textContent=r.ok?'Saved memories cleared for this browser session.':'Memory clearing is not available on this version yet.'}catch{aiStatus.textContent='Memory clearing is not available on this version yet.'}};document.getElementById('settingsClearMemory').addEventListener('click',clearMem);document.getElementById('clearMemory').addEventListener('click',clearMem);document.getElementById('composePlus').addEventListener('click',()=>document.getElementById('composeFile').click());
-     let browserTabStream=null,browserTabVideo=null,liveShareMode=false,liveObservationTimer=null,liveObservationBusy=false,liveObservationHistory=[],liveObservationController=null,lastObservedScreenImage='',liveObservationRun=0;
+     let browserTabStream=null,browserTabVideo=null,liveShareMode=false,liveObservationTimer=null,liveObservationBusy=false,liveObservationHistory=[],liveObservationController=null,lastObservedScreenImage='',liveObservationRun=0,siteShareRequest=0,siteContentRestricted=false;
      function syncSiteScreenState(){siteComposer?.setScreenState({active:Boolean(browserTabStream?.active),live:Boolean(liveShareMode)})}
-     function stopBrowserTabShare(){if(browserTabStream){const old=browserTabStream;browserTabStream=null;old.getTracks().forEach(track=>track.stop())}if(browserTabVideo){browserTabVideo.pause();browserTabVideo.srcObject=null;browserTabVideo=null}liveShareMode=false}
+     function stopBrowserTabShare(){siteShareRequest++;siteContentRestricted=false;if(browserTabStream){const old=browserTabStream;browserTabStream=null;old.getTracks().forEach(track=>track.stop())}if(browserTabVideo){browserTabVideo.pause();browserTabVideo.srcObject=null;browserTabVideo=null}liveShareMode=false}
      function stopLiveObserver(){liveObservationRun++;if(liveObservationTimer){clearInterval(liveObservationTimer);liveObservationTimer=null}if(liveObservationController)liveObservationController.abort();liveObservationController=null;liveObservationBusy=false;liveObservationHistory=[];lastObservedScreenImage=''}
      function stopAllScreenSharing(){stopLiveObserver();stopBrowserTabShare();syncSiteScreenState()}
      async function startBrowserTabShare(live){
        siteComposer?.close();
-       if(!navigator.mediaDevices?.getDisplayMedia){aiStatus.textContent='Browser tab sharing is not supported in this browser. Try from a supported desktop browser.';return}
+       if(!navigator.mediaDevices?.getDisplayMedia){aiStatus.textContent='Live page sharing is not supported in this browser. Attach a screenshot with Diamond closed instead.';return}
+       if(!window.RestrictionTarget?.fromElement){aiStatus.textContent='This browser cannot isolate website content from the Diamond panel. Use supported desktop Chrome, or attach a screenshot taken with Diamond closed.';return}
+       stopAllScreenSharing();const run=siteShareRequest;let stream=null;
        try{
-         stopAllScreenSharing();
-         const stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser',frameRate:{ideal:8,max:12}},audio:false,preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude'});
+         // The native user-facing chooser opens directly from the click. Never
+         // transmit a raw full-tab stream or sample the assistant overlay.
+         stream=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:'browser',frameRate:{ideal:8,max:12}},audio:false,preferCurrentTab:true,selfBrowserSurface:'include',surfaceSwitching:'exclude'});
          const track=stream.getVideoTracks()[0];
-         if(!track||track.getSettings().displaySurface!=='browser'){stream.getTracks().forEach(item=>item.stop());aiStatus.textContent='Choose a browser tab in the browser picker. Window and whole-screen sharing are unavailable.';return}
-         if(!aiPanel.classList.contains('open')){stream.getTracks().forEach(item=>item.stop());return}
-         browserTabStream=stream;liveShareMode=live;
-         track.addEventListener('ended',()=>{if(browserTabStream!==stream)return;stopAllScreenSharing();aiStatus.textContent='Browser tab sharing ended.'},{once:true});
-         browserTabVideo=document.createElement('video');browserTabVideo.muted=true;browserTabVideo.playsInline=true;browserTabVideo.srcObject=stream;await browserTabVideo.play();syncSiteScreenState();
-         if(live){aiStatus.textContent='Live viewing is on. Diamond can see this selected tab. Open Diamond options to stop.';startLiveObserver()}
-         else aiStatus.textContent='The selected tab is ready. Diamond receives a frame when you send a message.';
-       }catch(error){stopAllScreenSharing();aiStatus.textContent=error.name==='NotAllowedError'?'Browser tab sharing was cancelled.':'Could not start browser tab sharing. Please try again.'}
+         if(!track||track.getSettings().displaySurface!=='browser'||typeof track.restrictTo!=='function')throw Error('Choose this DiamondSite tab in a browser supporting isolated page capture. Window or whole-screen capture is not allowed.');
+         const target=document.querySelector('main');
+         if(!target||target.contains(aiPanel))throw Error('The page cannot be isolated safely.');
+         const restriction=await RestrictionTarget.fromElement(target);
+         await track.restrictTo(restriction);
+         if(run!==siteShareRequest||!aiPanel.classList.contains('open')){stream.getTracks().forEach(item=>item.stop());return}
+         siteContentRestricted=true;browserTabStream=stream;liveShareMode=live;
+         track.addEventListener('ended',()=>{if(browserTabStream!==stream)return;stopAllScreenSharing();aiStatus.textContent='Page sharing ended.'},{once:true});
+         browserTabVideo=document.createElement('video');browserTabVideo.muted=true;browserTabVideo.playsInline=true;browserTabVideo.srcObject=stream;await browserTabVideo.play();
+         if(run!==siteShareRequest||!siteContentRestricted)return;syncSiteScreenState();
+         if(live){aiStatus.textContent='Live website viewing is on. Diamond can see page content, not this chat panel. Open Diamond options to stop.';startLiveObserver()}
+         else aiStatus.textContent='Website content is ready. Diamond receives an isolated frame when you send a message.';
+       }catch(error){stream?.getTracks().forEach(item=>item.stop());if(run!==siteShareRequest)return;stopAllScreenSharing();aiStatus.textContent=error.name==='NotAllowedError'?'Browser tab sharing was cancelled.':'Could not safely isolate this website from the Diamond panel. Select this DiamondSite tab in supported desktop Chrome, or attach a screenshot taken with Diamond closed.'}
      }
-     async function captureBrowserTab(){if(!browserTabStream||!browserTabVideo||browserTabStream.getVideoTracks().every(track=>track.readyState!=='live'))return undefined;try{const canvas=document.createElement('canvas');canvas.width=browserTabVideo.videoWidth||1280;canvas.height=browserTabVideo.videoHeight||720;canvas.getContext('2d').drawImage(browserTabVideo,0,0,canvas.width,canvas.height);let image=canvas.toDataURL('image/jpeg',.62);if(image.length>3800000){const smaller=document.createElement('canvas');smaller.width=Math.round(canvas.width*.8);smaller.height=Math.round(canvas.height*.8);smaller.getContext('2d').drawImage(canvas,0,0,smaller.width,smaller.height);image=smaller.toDataURL('image/jpeg',.5)}return image.length<=4000000?image:undefined}catch(error){aiStatus.textContent='Could not capture the selected browser tab.';return undefined}}
+     async function captureBrowserTab(){if(!siteContentRestricted||!browserTabStream||!browserTabVideo||browserTabStream.getVideoTracks().every(track=>track.readyState!=='live'))return undefined;try{const canvas=document.createElement('canvas');if(!browserTabVideo.videoWidth||!browserTabVideo.videoHeight||browserTabVideo.readyState<2)return undefined;canvas.width=browserTabVideo.videoWidth;canvas.height=browserTabVideo.videoHeight;canvas.getContext('2d').drawImage(browserTabVideo,0,0,canvas.width,canvas.height);let image=canvas.toDataURL('image/jpeg',.62);if(image.length>3800000){const smaller=document.createElement('canvas');smaller.width=Math.round(canvas.width*.8);smaller.height=Math.round(canvas.height*.8);smaller.getContext('2d').drawImage(canvas,0,0,smaller.width,smaller.height);image=smaller.toDataURL('image/jpeg',.5)}return image.length<=4000000?image:undefined}catch(error){aiStatus.textContent='Could not capture the selected browser tab.';return undefined}}
 
     
     async function imageFileToDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read that image.'));reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,1600/Math.max(img.width,img.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.68))};img.onerror=()=>reject(new Error('That image could not be opened.'));img.src=reader.result};reader.readAsDataURL(file)})}
     document.getElementById('composeFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')){aiStatus.textContent='Please attach an image screenshot.';return}try{window.__diamondScreenImage=await imageFileToDataUrl(file);window.__diamondScreenshotAttached=true;aiStatus.textContent='Screenshot attached. DIAMOND can inspect it with your next message.'}catch(error){aiStatus.textContent=error.message}finally{e.target.value=''}});
-    function liveVisionActive(){return liveShareMode&&Boolean(browserTabStream?.active&&browserTabVideo)}
+    function liveVisionActive(){return siteContentRestricted&&liveShareMode&&Boolean(browserTabStream?.active&&browserTabVideo)}
     async function captureLiveVisionFrame(){return liveVisionActive()?captureBrowserTab():undefined}
     async function observeLiveScreen(){
       if(!liveVisionActive()||liveObservationBusy||aiTurnBusy||document.hidden)return;
@@ -1518,7 +1527,7 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
         const response=await fetch('/api/assistant',{
           method:'POST',
           headers:{'Content-Type':'application/json','Accept':'application/json'},
-          body:JSON.stringify({mode:'auto',message,history:liveObservationHistory.slice(-4),screenImage,screenShareActive:true,screenContext:diamondVisibleContext()+' LIVE SCREEN FEED: The member explicitly enabled live viewing of this browser tab. This frame includes DIAMOND’s own panel. Observe only while sharing is active, and do not repeat your previous messages as new events.'}),
+          body:JSON.stringify({mode:'auto',message,history:liveObservationHistory.slice(-4),screenImage,screenShareActive:true,screenContext:diamondVisibleContext()+' LIVE SCREEN FEED: The member explicitly enabled live viewing of this browser tab. The browser restricted frames to website content; the Diamond chat panel is excluded. Observe only while sharing is active, and do not repeat your previous messages as new events.'}),
           signal:controller.signal
         });
         const data=await response.json();
