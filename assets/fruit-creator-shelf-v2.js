@@ -59,7 +59,7 @@ function render(){
  const f=document.createDocumentFragment();
  for(const x of items){
  const card=document.createElement('article');card.className='creator-shelf-card';
- const poster=link(x,'creator-poster');const watchable=x.url.startsWith('https://youtu.be/');poster.setAttribute('aria-label',(watchable?'Watch at source: ':'Open creator episode guide: ')+x.title+' (opens another tab)');
+ const poster=link(x,'creator-poster');const watchable=/^https:\/\/(?:youtu\.be\/|www\.youtube\.com\/watch\?v=)/.test(x.url);poster.setAttribute('aria-label',(watchable?'Watch at source: ':'Open creator episode guide: ')+x.title+' (opens another tab)');
  const image=document.createElement('img');image.src=x.image;image.alt=x.title+' — creator still image';image.loading='lazy';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>{image.hidden=true;poster.classList.add('creator-image-unavailable')});const play=document.createElement('span');play.className='creator-source-play';play.setAttribute('aria-hidden','true');play.textContent=watchable?'▶':'↗';const badge=document.createElement('span');badge.className='creator-watch-badge';badge.textContent=watchable?'YouTube · External':'Creator episode guide';
  const title=document.createElement('h3');title.className='creator-shelf-title';title.textContent=x.title;
  const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';meta.textContent=x.meta;
