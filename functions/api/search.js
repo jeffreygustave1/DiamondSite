@@ -89,8 +89,8 @@ function webMatch(item,query){
   const meaningful=terms.filter(t=>!(/^\d+$/.test(t)));
   return {terms,title,snippet,titleHits,hostHits,snippetHits,pathHits,matched:matched.length,meaningfulMatched:meaningful.filter(t=>matched.includes(t)).length,meaningfulTotal:meaningful.length,coverage:terms.length?matched.length/terms.length:1,phrase:terms.length>=2&&title.includes(terms.join(" "))};
 }
-function webResultRank(item,query){
-  const m=webMatch(item,query),host=webHost(item),publisher=webPublisher(item);
+function webResultRank(item,query,m=webMatch(item,query)){
+  const host=webHost(item),publisher=webPublisher(item);
   const topic=m.coverage>=0.5&&(!m.meaningfulTotal||m.meaningfulMatched>0);
   let score=m.titleHits*5+m.hostHits*3+m.snippetHits*2+m.pathHits*1.5+m.coverage*10;
   if(m.phrase)score+=5;
@@ -128,9 +128,8 @@ function isDirectWebResult(item){
     return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
   }catch{return false}
 }
-function localWebMatch(item,query){
+function localWebMatch(item,query,m=webMatch(item,query)){
   if(item.source!=="DiamondSite Index")return true;
-  const m=webMatch(item,query);
   if(!m.terms.length||m.meaningfulTotal&&!m.meaningfulMatched)return false;
   return m.coverage>=0.5&&(m.titleHits+m.hostHits+m.pathHits>0||m.coverage===1);
 }
@@ -141,20 +140,26 @@ function orderWebPublishers(items,perPublisher=2){
 }
 function rankWebResults(items,query){
   const seen=new Map();
+  const askedWiki=wikiRequested(query),excludedWiki=wikiExcluded(query);
+  // Score each candidate once (not once per sort comparison); Workers' free CPU
+  // budget should be spent on actual search work, not repeated text tokenization.
   for(const item of items){
-    if(!isDirectWebResult(item)||!localWebMatch(item,query))continue;
-    if(wikiExcluded(query)&&(isWikipedia(item)||isWikipediaMirror(item)))continue;
-    const key=webURLKey(item),prior=seen.get(key);
-    if(!prior||webResultRank(item,query)>webResultRank(prior,query))seen.set(key,item);
+    if(!isDirectWebResult(item))continue;
+    const match=webMatch(item,query),wiki=isWikipedia(item),mirror=isWikipediaMirror(item);
+    if(!localWebMatch(item,query,match)||(excludedWiki&&(wiki||mirror)))continue;
+    const key=webURLKey(item),prior=seen.get(key),score=webResultRank(item,query,match);
+    if(!prior||score>prior.score)seen.set(key,{item,match,wiki,mirror,score});
   }
-  const sorted=[...seen.values()].sort((a,b)=>webResultRank(b,query)-webResultRank(a,query));
-  const genuineWiki=sorted.filter(isWikipedia),mirrors=sorted.filter(isWikipediaMirror),direct=sorted.filter(item=>!isWikipedia(item)&&!isWikipediaMirror(item));
-  if(wikiRequested(query))return genuineWiki.concat(orderWebPublishers(direct),genuineWiki.length?[]:mirrors.slice(0,1)).slice(0,MAX_RESULTS);
+  const sorted=[...seen.values()].sort((a,b)=>b.score-a.score);
+  const genuineWiki=sorted.filter(entry=>entry.wiki).map(entry=>entry.item);
+  const mirrors=sorted.filter(entry=>entry.mirror).map(entry=>entry.item);
+  const direct=sorted.filter(entry=>!entry.wiki&&!entry.mirror);
+  if(askedWiki)return genuineWiki.concat(orderWebPublishers(direct.map(entry=>entry.item)),genuineWiki.length?[]:mirrors.slice(0,1)).slice(0,MAX_RESULTS);
   // If enough topical results exist, omit clearly unrelated provider matches.
   // Keep weakly lexical matches when the coverage is sparse; synonyms can be real.
-  const topical=direct.filter(item=>webMatch(item,query).coverage>=0.5);
-  const candidates=topical.length>=3?direct.filter(item=>webMatch(item,query).matched>0||!webQueryTerms(query).length):direct;
-  const ordered=orderWebPublishers(candidates),wikiLimit=ordered.length>=5?2:ordered.length?1:2;
+  const topical=direct.filter(entry=>entry.match.coverage>=0.5);
+  const candidates=topical.length>=3?direct.filter(entry=>entry.match.matched>0||!entry.match.terms.length):direct;
+  const ordered=orderWebPublishers(candidates.map(entry=>entry.item)),wikiLimit=ordered.length>=5?2:ordered.length?1:2;
   const selectedWiki=genuineWiki.slice(0,wikiLimit),at=Math.min(6,ordered.length);
   return ordered.slice(0,at).concat(selectedWiki,ordered.slice(at)).slice(0,MAX_RESULTS);
 }
@@ -1168,7 +1173,9 @@ async function settleWebProviders(tasks, query, softBudgetMs=3200, hardBudgetMs=
       const publishers=new Set(direct.map(webPublisher)).size;
       const wikiCount=new Set(candidates.filter(isWikipedia).map(webURLKey)).size;
       const strongDirect=available.length>=2&&unique>=24&&publishers>=4;
-      const enoughDirect=softExpired&&unique>=8&&publishers>=3;
+      const terms=webQueryTerms(query);
+      const navigational=terms.length>0&&terms.length<=2&&unique>=4&&direct.some(item=>terms.includes(webPublisher(item).split(".")[0]));
+      const enoughDirect=softExpired&&((unique>=8&&publishers>=3)||(unique>=6&&publishers>=4)||navigational);
       const enoughWiki=wikiRequested(query)&&softExpired&&wikiCount>=4;
       if(!remaining||(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect)))finish();
     };
