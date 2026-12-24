@@ -13,5 +13,5 @@ for path in paths:
  target=out/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/path,target)
 source=Image.open(root/'icons/diamondsite-home-icon.png').convert('RGBA')
 for size in (192,512):
- im=Image.new('RGB',(size,size),'#18120f');d=ImageDraw.Draw(im);font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',int(size*.095));gem=source.copy();gem.thumbnail((int(size*.62),int(size*.62)));im.paste(gem,((size-gem.width)//2,(size-gem.height)//2),gem);d.text((size//2,int(size*.14)),'DIAMOND',fill='#e4c49e',font=font,anchor='mm');d.text((size//2,int(size*.86)),'SITE CHAT',fill='#e4c49e',font=font,anchor='mm');im.save(out/f'icon-{size}.png')
+ im=Image.new('RGB',(size,size),'#18120f');d=ImageDraw.Draw(im);fontpath=Path('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf');font=ImageFont.truetype(str(fontpath),int(size*.095)) if fontpath.exists() else ImageFont.load_default(size=int(size*.095));gem=source.copy();gem.thumbnail((int(size*.62),int(size*.62)));im.paste(gem,((size-gem.width)//2,(size-gem.height)//2),gem);d.text((size//2,int(size*.14)),'DIAMOND',fill='#e4c49e',font=font,anchor='mm');d.text((size//2,int(size*.86)),'SITE CHAT',fill='#e4c49e',font=font,anchor='mm');im.save(out/f'icon-{size}.png')
 print(out)
