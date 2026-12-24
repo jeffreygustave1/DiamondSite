@@ -856,6 +856,13 @@
       #homeDiscovery .news-item:not(.featured) strong {font-size:14px}
       #homeDiscovery .discovery-panel {padding:10px}
     }
+
+    #homeDiscovery .spotlight h3 {font-size:clamp(20px,1.4vw,27px);margin:0 0 7px;letter-spacing:-.02em;color:#fff7ed}
+    #homeDiscovery .spotlight-links {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:16px}
+    #homeDiscovery .spotlight-links a {color:#f3d3a7;font-size:14px;font-weight:600;text-underline-offset:4px;padding-block:8px}
+    #homeDiscovery .spotlight-links a:first-child {text-decoration:none;padding:11px 14px;border:1px solid #deb78288;border-radius:12px;background:#ffd8a414}
+    #homeDiscovery .spotlight-links a:is(:hover,:focus-visible) {color:white;background:#ffd8a425}
+    @media(max-height:940px){#homeDiscovery .discovery-side {position:static}}
 </style>
 
 
@@ -899,8 +906,23 @@
             <button class="topic-chip" type="button" data-query="Technology and innovation">Technology</button>
             <button class="topic-chip" type="button" data-query="Climate and environment">Environment</button>
             <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
+            <button class="topic-chip" type="button" data-query="AI microdramas and AI short films on TikTok">AI drama &amp; short films</button>
           </div></section>
-          <section class="discovery-panel"><div class="discovery-panel-title"><span>A quieter kind of search</span><span>DIAMONDSITE</span></div><p class="discover-note">Explore real websites, follow a story, and move between search and browsing without losing your place. Your search stays on this page.</p></section>
+          <section class="discovery-panel spotlight" aria-labelledby="dramaTitle">
+            <div class="discovery-panel-title"><span>AI microdramas</span><span>TIKTOK</span></div>
+            <h3 id="dramaTitle">Fruit Love Island</h3>
+            <p class="discover-note">A strawberry walks into a dating show. Who gets picked, and who gets dumped? Meet the AI-generated cast in short episodes by @ai.cinema021.</p>
+            <div class="spotlight-links">
+              <a href="https://www.tiktok.com/@ai.cinema021" target="_blank" rel="noopener noreferrer">Visit creator on TikTok ↗</a>
+              <a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">More AI dramas ↗</a>
+            </div>
+          </section>
+          <section class="discovery-panel spotlight" aria-labelledby="promoTitle">
+            <div class="discovery-panel-title"><span>Brand spotlight</span><span>DIAMOND PROMO</span></div>
+            <h3 id="promoTitle">DiamondChat</h3>
+            <p class="discover-note">Write your own microdrama. Give DiamondChat two characters and a secret, then ask for a 60-second script with a cliffhanger.</p>
+            <div class="spotlight-links"><a href="https://diamondchat.pages.dev/" target="_blank" rel="noopener noreferrer">Open DiamondChat ↗</a></div>
+          </section>
         </div>
       </div>
     </section>
