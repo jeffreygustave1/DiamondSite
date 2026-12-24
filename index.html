@@ -1028,6 +1028,16 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
 }
 </style>
 <link rel="stylesheet" href="/assets/diamond-crystal-type.css?v=20261224.1">
+<style id="diamondConsolidatedBrowserMenu">
+body.browser-newtab-mode #browserShell>.browser-toolbar>#browserBack,body.browser-newtab-mode #browserShell>.browser-toolbar>#browserForward{display:none!important}
+body #browserShell #profilePopover{position:absolute!important;top:calc(100% + 7px)!important;bottom:auto!important;right:0!important;left:auto!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:4px!important;width:min(300px,calc(100vw - 20px))!important;max-height:min(72dvh,650px)!important;overflow:auto!important;padding:12px!important;z-index:2147483647!important}
+body #browserShell #profilePopover[hidden]{display:none!important}
+body #browserShell #profilePopover .diamond-profile-tools-heading{font-size:11px!important;letter-spacing:.05em;color:#e9d4bd!important;margin:3px 0}
+body #browserShell #profilePopover>button{width:100%!important;min-width:0!important;flex:0 0 auto!important;height:auto!important;min-height:34px!important;text-align:left!important;white-space:normal!important}
+body #browserShell #profilePopover>button:disabled{opacity:.45!important;cursor:default!important}
+body #browserShell #profilePopover #appsPopover{position:static!important;inset:auto!important;width:auto!important;max-width:100%!important;margin-top:6px!important;box-shadow:none!important}
+body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
+</style>
 </head>
 <body class="browser-newtab-mode">
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1209,46 +1219,44 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
         <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
         <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
           <div class="global-controls" aria-label="DiamondSite browser controls">
-    <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>DIAMOND ID</strong><span id="diamondSiteIdentityStatus">Use your DIAMOND ID to connect this browser across the Diamond ecosystem.</span><button type="button" id="diamondIdMainButton" class="diamond-id-button">Continue with DIAMOND</button></section></div>
-    
-    <div class="global-control-wrap browser-menu-wrap"><button class="browser-menu-launch" id="browserMenuButton" type="button" aria-label="Open DiamondSite menu" aria-expanded="false"><span></span><span></span><span></span></button>
-      <section class="browser-menu" id="browserMenu" aria-label="DiamondSite menu" hidden>
-        <button type="button" data-browser-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
-        <button type="button" data-browser-action="new-window">New window <kbd>Ctrl+N</kbd></button>
-        <button type="button" data-browser-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
-        <div class="browser-menu-separator"></div>
-        <button type="button" data-browser-action="zoom-in">Zoom in <kbd>Ctrl++</kbd></button>
-        <button type="button" data-browser-action="zoom-out">Zoom out <kbd>Ctrl+-</kbd></button>
-        <button type="button" data-browser-action="zoom-reset">Reset zoom <kbd>Ctrl+0</kbd></button>
-        <button type="button" data-browser-action="favorites">Favorites <kbd>Ctrl+D</kbd></button>
-        <button type="button" data-browser-action="history">History <kbd>Ctrl+H</kbd></button>
-        <button type="button" data-browser-action="downloads">Downloads <kbd>Ctrl+J</kbd></button>
-        <button type="button" data-browser-action="extensions">Extensions</button>
-        <button type="button" data-browser-action="passwords">Passwords</button>
-        <button type="button" data-browser-action="clear-data">Delete browsing data <kbd>Ctrl+Shift+Delete</kbd></button>
-        <button type="button" data-browser-action="print">Print <kbd>Ctrl+P</kbd></button>
-        <button type="button" data-browser-action="split">Split screen</button>
-        <button type="button" data-browser-action="screenshot">Screenshot</button>
-        <button type="button" data-browser-action="find">Find on page <kbd>Ctrl+F</kbd></button>
-        <div class="browser-menu-subwrap"><button type="button" class="browser-menu-more" aria-haspopup="true">More tools <span>›</span></button>
-          <div class="browser-menu-submenu">
-            <button type="button" data-browser-action="share">Share</button>
-            <button type="button" data-browser-action="safe">Safe page</button>
-            <button type="button" data-browser-action="cast">Cast media to device</button>
-            <button type="button" data-browser-action="apps">Website apps</button>
-            <button type="button" data-browser-action="shopping">Perform shopping</button>
-            <button type="button" data-browser-action="customize">Customize DiamondSite</button>
-          </div>
-        </div>
-      </section>
-    </div>
-    <section class="global-popover apps-popover" id="appsPopover" hidden><strong>Website apps</strong><div class="diamond-app-grid">
+    <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="DIAMOND ID and browser menu" aria-controls="profilePopover" aria-expanded="false">G</button><section class="global-popover profile-popover browser-menu" id="profilePopover" aria-label="DIAMOND ID and browser menu" hidden><strong>DIAMOND ID</strong><span id="diamondSiteIdentityStatus">Use your DIAMOND ID to connect this browser across the Diamond ecosystem.</span><button type="button" id="diamondIdMainButton" class="diamond-id-button">Continue with DIAMOND</button>
+      <div class="browser-menu-separator"></div>
+      <strong class="diamond-profile-tools-heading">Browser navigation</strong>
+      <button type="button" data-browser-action="back" id="profileHistoryBack">Go back</button>
+      <button type="button" data-browser-action="forward" id="profileHistoryForward">Go forward</button>
+      <button type="button" data-browser-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
+      <button type="button" data-browser-action="new-window">New window <kbd>Ctrl+N</kbd></button>
+      <button type="button" data-browser-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+      <div class="browser-menu-separator"></div>
+      <button type="button" data-browser-action="zoom-in">Zoom in <kbd>Ctrl++</kbd></button>
+      <button type="button" data-browser-action="zoom-out">Zoom out <kbd>Ctrl+-</kbd></button>
+      <button type="button" data-browser-action="zoom-reset">Reset zoom <kbd>Ctrl+0</kbd></button>
+      <button type="button" data-browser-action="favorites">Favorites <kbd>Ctrl+D</kbd></button>
+      <button type="button" data-browser-action="history">History <kbd>Ctrl+H</kbd></button>
+      <button type="button" data-browser-action="downloads">Downloads <kbd>Ctrl+J</kbd></button>
+      <button type="button" data-browser-action="extensions">Extensions</button>
+      <button type="button" data-browser-action="passwords">Passwords</button>
+      <button type="button" data-browser-action="clear-data">Delete browsing data <kbd>Ctrl+Shift+Delete</kbd></button>
+      <button type="button" data-browser-action="print">Print <kbd>Ctrl+P</kbd></button>
+      <button type="button" data-browser-action="split">Split screen</button>
+      <button type="button" data-browser-action="screenshot">Screenshot</button>
+      <button type="button" data-browser-action="find">Find on page <kbd>Ctrl+F</kbd></button>
+      <div class="browser-menu-separator"></div>
+      <strong class="diamond-profile-tools-heading">More tools</strong>
+      <button type="button" data-browser-action="share">Share</button>
+      <button type="button" data-browser-action="safe">Safe page</button>
+      <button type="button" data-browser-action="cast">Cast media to device</button>
+      <button type="button" data-browser-action="apps">Website apps</button>
+      <button type="button" data-browser-action="shopping">Perform shopping</button>
+      <button type="button" data-browser-action="customize">Customize DiamondSite</button>
+      <section class="global-popover apps-popover" id="appsPopover" hidden><strong>Website apps</strong><div class="diamond-app-grid">
       <button type="button" data-app-url="https://diamond-lounge.pages.dev" data-app-title="Diamond Lounge"><img class="app-logo" src="https://diamond-lounge.pages.dev/diamond-tab.gif?v=full-fit-20261222b" alt="Diamond Lounge"><small>Diamond Lounge</small></button>
       <button type="button" data-app-url="https://diamondchat.pages.dev" data-app-title="DiamondChat"><img class="app-logo app-logo-chat" src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt="DiamondChat"><small>DiamondChat</small></button>
       <button type="button" data-app-url="https://diamondbot.pages.dev" data-app-title="Diamond Bot"><img class="app-logo" src="https://diamondbot.pages.dev/diamondbot-tab.gif?v=full-fit-20261222b" alt="Diamond Bot"><small>Diamond Bot</small></button>
       <button type="button" data-app-url="https://diamondsite.pages.dev" data-app-title="DiamondSite"><img class="app-logo" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="DiamondSite"><small>DiamondSite</small></button>
       <button type="button" data-app-url="https://diamondlux.pages.dev" data-app-title="DiamondLux"><img class="app-logo" src="https://diamondlux.pages.dev/diamondlux-tab.gif?v=full-fit-20261222b" alt="DiamondLux"><small>DiamondLux</small></button>
     </div></section>
+    </section></div>
   </div>
       </div>
       <div class="browser-frame-wrap"><iframe class="browser-frame" id="browserFrame" title="Website viewer" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation" allow="accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe><div class="browser-swipe-edge browser-swipe-edge-left" aria-hidden="true"></div><div class="browser-swipe-edge browser-swipe-edge-right" aria-hidden="true"></div><div class="browser-frame-note" id="browserFrameNote" role="status" aria-live="polite">If this page is blank or unavailable, use Open original site.</div></div>
@@ -1289,11 +1297,11 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
     const aiModePicker=document.getElementById("aiModePicker"),aiModeCurrent=document.getElementById("aiModeCurrent"),aiModeCurrentLabel=document.getElementById("aiModeCurrentLabel"),aiModeMenu=document.getElementById("aiModeMenu");let aiMode="auto";const aiModeNames={auto:"Auto",fast:"Fast",think:"Think",intelligent:"Intelligent",creative:"Creative",precise:"Precise"};function closeAiModeMenu(){aiModeMenu.hidden=true;aiModeCurrent.setAttribute("aria-expanded","false")}function setAiMode(mode){mode="auto";aiMode=mode;aiModeCurrentLabel.textContent=aiModeNames[mode];aiModePicker?.querySelectorAll("[data-ai-mode]").forEach(button=>{const selected=button.dataset.aiMode===mode;button.classList.toggle("active",selected);button.setAttribute("aria-checked",String(selected))});try{localStorage.setItem("diamondsite-ai-mode",mode)}catch{}aiStatus.textContent="DIAMOND mode: "+aiModeNames[mode];closeAiModeMenu()}aiModeCurrent.addEventListener("click",()=>{const opening=aiModeMenu.hidden;aiModeMenu.hidden=!opening;aiModeCurrent.setAttribute("aria-expanded",String(opening))});aiModePicker.addEventListener("click",event=>{const button=event.target.closest("[data-ai-mode]");if(button&&!button.disabled&&button.dataset.aiMode==="auto")setAiMode("auto")});document.addEventListener("click",event=>{if(!event.target.closest("#aiModePicker"))closeAiModeMenu()});aiModePicker.addEventListener("keydown",event=>{if(event.key==="Escape")closeAiModeMenu()});setAiMode(aiMode);
 
     function setAiOpen(open){aiPanel.classList.toggle('open',open);aiPanel.setAttribute('aria-hidden',String(!open));aiLaunch.setAttribute('aria-expanded',String(open));if(open)setTimeout(()=>aiPrompt.focus({preventScroll:true}),180);else{aiPrompt.blur();if(typeof stopAllScreenSharing==='function')stopAllScreenSharing();else if(typeof stopDiamondScreenShare==='function')stopDiamondScreenShare()}}
-    const memberAvatar=document.getElementById('memberAvatar'),profilePopover=document.getElementById('profilePopover'),appsPopover=document.getElementById('appsPopover'),browserMenuButton=document.getElementById('browserMenuButton'),browserMenu=document.getElementById('browserMenu');
-    memberAvatar.addEventListener('click',()=>{profilePopover.hidden=!profilePopover.hidden;appsPopover.hidden=true;browserMenu.hidden=true;memberAvatar.setAttribute('aria-expanded',String(!profilePopover.hidden));browserMenuButton.setAttribute('aria-expanded','false')});
-    browserMenuButton.addEventListener('click',()=>{browserMenu.hidden=!browserMenu.hidden;profilePopover.hidden=true;appsPopover.hidden=true;browserMenuButton.setAttribute('aria-expanded',String(!browserMenu.hidden));memberAvatar.setAttribute('aria-expanded','false')});
-    document.querySelectorAll('[data-app-url]').forEach(button=>button.addEventListener('click',()=>{openExternalWebsite(button.dataset.appUrl,button.dataset.appTitle);appsPopover.hidden=true;browserMenu.hidden=true;browserMenuButton.setAttribute('aria-expanded','false')}));
-    document.addEventListener('click',event=>{if(!event.target.closest('.global-control-wrap')&&!event.target.closest('#appsPopover')){profilePopover.hidden=true;browserMenu.hidden=true;memberAvatar.setAttribute('aria-expanded','false');browserMenuButton.setAttribute('aria-expanded','false')}});
+    const memberAvatar=document.getElementById('memberAvatar'),profilePopover=document.getElementById('profilePopover'),appsPopover=document.getElementById('appsPopover'),browserMenu=profilePopover;
+    function closeProfileMenu(){profilePopover.hidden=true;appsPopover.hidden=true;memberAvatar.setAttribute('aria-expanded','false')}
+    memberAvatar.addEventListener('click',()=>{if(!profilePopover.hidden){closeProfileMenu();return}profilePopover.hidden=false;appsPopover.hidden=true;memberAvatar.setAttribute('aria-expanded','true');updateBrowserControls()});
+    document.querySelectorAll('[data-app-url]').forEach(button=>button.addEventListener('click',()=>{openExternalWebsite(button.dataset.appUrl,button.dataset.appTitle);closeProfileMenu()}));
+    document.addEventListener('click',event=>{if(!event.target.closest('#memberAvatar,#profilePopover'))closeProfileMenu()});
     const browserTabContext=document.getElementById('browserTabContext'),browserNewTabButton=document.getElementById('browserNewTab');
     function placeTabContextMenu(x,y){browserTabContext.hidden=false;const width=278,height=Math.min(310,window.innerHeight-16);browserTabContext.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+'px';browserTabContext.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+'px'}
     browserNewTabButton.addEventListener('contextmenu',event=>{event.preventDefault();placeTabContextMenu(event.clientX,event.clientY)});
@@ -1304,6 +1312,8 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
     function createNamedTabGroup(name){const tab=createBrowserTab();tab.group=String(name||'New group').slice(0,32);tab.title=tab.group+' · New tab';persistBrowserSession();renderBrowserTabs();browserNotice('Created tab in group: '+tab.group)}
     function runBrowserAction(action){
       const tab=activeTab(),url=tab?.url||currentBrowserUrl||location.href;
+      if(action==='back'){document.getElementById('browserBack').click();return}
+      if(action==='forward'){document.getElementById('browserForward').click();return}
       if(action==='new-tab'){createBrowserTab();return}
       if(action==='new-window'){browserNewWindow(false);return}
       if(action==='inprivate'){browserNewWindow(true);return}
@@ -1321,14 +1331,14 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
       if(action==='share'){if(navigator.share)navigator.share({title:tab?.title||document.title,url}).catch(()=>{});else navigator.clipboard?.writeText(url).then(()=>browserNotice('Page link copied.')).catch(()=>browserNotice('Sharing is not available in this browser.'));return}
       if(action==='safe'){browserNotice(url.startsWith('https://')?'This page uses HTTPS encryption. That does not guarantee the site itself is trustworthy.':'This page is not using HTTPS. Avoid entering sensitive information.');return}
       if(action==='cast'){browserNotice('Casting is controlled by your device browser and operating system. DiamondSite cannot start a cast session from an embedded page.');return}
-      if(action==='apps'){appsPopover.hidden=!appsPopover.hidden;browserMenu.hidden=true;return}
+      if(action==='apps'){appsPopover.hidden=!appsPopover.hidden;return}
       if(action==='shopping'){const q=input.value.trim();if(q){kind='shopping';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));runSearch(q)}else browserNotice('Search for a product first, then choose Perform shopping.');return}
       if(action==='customize'){const choice=prompt('Customize DiamondSite: enter “zoom” to adjust page zoom, or “motion” to toggle reduced motion.','zoom');if(choice==='zoom'){const value=Number(prompt('Choose zoom from 50 to 200:',String(Number(sessionStorage.getItem('diamondsite-zoom')||100))));if(value>=50&&value<=200){document.documentElement.style.zoom=value+'%';sessionStorage.setItem('diamondsite-zoom',String(value))}}else if(choice==='motion'){document.body.classList.toggle('reduce-motion');browserNotice('Reduced motion '+(document.body.classList.contains('reduce-motion')?'enabled':'disabled')+'.')}return}
     }
-    browserMenu.addEventListener('click',event=>{const button=event.target.closest('[data-browser-action]');if(!button)return;runBrowserAction(button.dataset.browserAction);if(!['apps'].includes(button.dataset.browserAction)){browserMenu.hidden=true;browserMenuButton.setAttribute('aria-expanded','false')}});
+    browserMenu.addEventListener('click',event=>{const button=event.target.closest('[data-browser-action]');if(!button||button.disabled)return;runBrowserAction(button.dataset.browserAction);if(button.dataset.browserAction!=='apps')closeProfileMenu()});
     browserTabContext.addEventListener('click',event=>{const button=event.target.closest('[data-tab-action]');if(!button)return;runBrowserAction(button.dataset.tabAction);browserTabContext.hidden=true});
     document.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){browserMenu.hidden=true;browserTabContext.hidden=true;browserMenuButton.setAttribute('aria-expanded','false');return}
+      if(event.key==='Escape'){if(!profilePopover.hidden){closeProfileMenu();memberAvatar.focus({preventScroll:true})}browserTabContext.hidden=true;return}
       if(!(event.ctrlKey||event.metaKey)||event.altKey)return;
       const key=String(event.key).toLowerCase();
       const shortcuts={t:'new-tab',n:event.shiftKey?'inprivate':'new-window',d:'favorites',h:'history',j:'downloads',p:'print',f:'find'};
@@ -1612,7 +1622,7 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
     }
     function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return null;const host=u.hostname.toLowerCase();let videoId='';if(host==='youtu.be')videoId=u.pathname.split('/').filter(Boolean)[0]||'';else if(/(^|\.)youtube\.com$/.test(host)){if(u.pathname==='/watch')videoId=u.searchParams.get('v')||'';else if(u.pathname.startsWith('/shorts/'))videoId=u.pathname.split('/')[2]||'';else if(u.pathname.startsWith('/live/'))videoId=u.pathname.split('/')[2]||''}if(/^[A-Za-z0-9_-]{11}$/.test(videoId))return 'https://www.youtube-nocookie.com/embed/'+videoId+'?rel=0';return u.href}catch{return null}}
     function renderBrowserTabs(){browserTabsEl.querySelectorAll('[data-browser-tab]').forEach(node=>node.remove());browserTabs.forEach(tab=>{const button=document.createElement('button');button.type='button';button.className='browser-tab'+(tab.id===activeBrowserTab?' active':'');button.setAttribute('role','tab');button.setAttribute('aria-selected',String(tab.id===activeBrowserTab));button.dataset.browserTab=String(tab.id);const label=document.createElement('span');label.className='tab-label';label.textContent=tab.title||'New tab';button.append(label);if(browserTabs.length>1){const close=document.createElement('span');close.className='tab-close';close.textContent='×';close.setAttribute('role','button');close.setAttribute('aria-label','Close '+(tab.title||'tab'));close.addEventListener('click',event=>{event.stopPropagation();closeBrowserTab(tab.id)});button.append(close)}button.addEventListener('click',()=>switchBrowserTab(tab.id));browserTabsEl.insertBefore(button,document.getElementById('browserNewTab'))});}
-    function updateBrowserControls(){const tab=activeTab();document.getElementById('browserBack').disabled=tab.index<=0;document.getElementById('browserForward').disabled=tab.index<0||tab.index>=tab.history.length-1;document.getElementById('browserReload').disabled=!tab.url}
+    function updateBrowserControls(){const tab=activeTab();document.getElementById('browserBack').disabled=tab.index<=0;document.getElementById('browserForward').disabled=tab.index<0||tab.index>=tab.history.length-1;document.getElementById('browserReload').disabled=false;document.getElementById('profileHistoryBack').disabled=tab.index<=0;document.getElementById('profileHistoryForward').disabled=tab.index<0||tab.index>=tab.history.length-1}
     function showBrowserTab(tab,scroll=true){browserViewRequestId++;revealMobileBrowserChrome();invalidateBrowserSearch();browserOriginal.hidden=true;browserNote.classList.remove('show','restricted');if(browserSplitLayout){browserSplitLayout.remove();browserSplitLayout=null;browserFrame.hidden=false;browserNote.hidden=false}hideBrowserFrames();const entry=tab.history[tab.index]||null;const view=entry?.type||tab.viewType||(tab.url?'website':'newtab');currentBrowserUrl=tab.url||'';if(view==='search'&&entry){document.body.classList.remove('browser-mode','browser-newtab-mode');document.body.classList.add('browser-search-mode');browserShell.classList.add('visible');browserAddress.value=entry.query||'';browserTitle.textContent='Search: '+(entry.query||'');hideBrowserFrames();document.querySelector('main').classList.add('search-active');input.value=entry.query||'';kind=entry.kind||'web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));results.innerHTML=entry.resultsHTML||'';statusEl.textContent=entry.statusText||'';hideBrowserFrames();renderBrowserTabs();updateBrowserControls();if(/searching|gathering|thinking|loading/i.test(entry.statusText||'')&&entry.query){runSearch(entry.query)}return}const hasPage=view==='website'&&Boolean(entry?.url||tab.url);document.body.classList.remove('browser-search-mode');document.body.classList.toggle('browser-mode',hasPage);document.body.classList.toggle('browser-newtab-mode',!hasPage);if(!hasPage){document.querySelector('main').classList.remove('search-active');input.value='';results.innerHTML='';statusEl.textContent='Search results are gathered from public sources. Your searches are not saved by this site.'}browserAddress.value=hasPage?(entry?.originalUrl||browserOriginalUrl(entry?.url||tab.url)):'';browserTitle.textContent=hasPage?(entry?.title||tab.title):'New tab';browserShell.classList.add('visible');if(hasPage){tab.url=entry?.url||tab.url;showBrowserDestination(tab,entry)}else{tab.url='';hideBrowserFrames();browserNote.classList.remove('show')}tab.viewType=hasPage?'website':'newtab';renderBrowserTabs();updateBrowserControls();if(scroll&&hasPage)window.scrollTo({top:0,behavior:'smooth'})}
     function switchBrowserTab(id){const tab=browserTabs.find(item=>item.id===id);if(!tab)return;activeBrowserTab=id;persistBrowserSession();showBrowserTab(tab)}
     function closeBrowserTab(id){const oldFrame=browserFrames.get(id);if(oldFrame){oldFrame.remove();browserFrames.delete(id)}if(browserTabs.length===1){const tab=activeTab();tab.url='';tab.title='New tab';tab.history=[];tab.index=-1;tab.viewType='newtab';showBrowserTab(tab,false);return}const index=browserTabs.findIndex(tab=>tab.id===id);browserTabs=browserTabs.filter(tab=>tab.id!==id);if(activeBrowserTab===id)activeBrowserTab=browserTabs[Math.max(0,index-1)].id;persistBrowserSession();showBrowserTab(activeTab(),false)}
@@ -1621,7 +1631,7 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
     document.getElementById('browserNewTab').addEventListener('click',createBrowserTab);
     function submitBrowserAddress(){const value=browserAddress.value.trim();if(!value)return;if(mobileBrowserChrome.matches)browserAddress.blur();const explicitUrl=/^https?:\/\//i.test(value);const looksLikeDomain=value.includes('.')&&!value.includes(' ');if(!explicitUrl&&!looksLikeDomain){input.value=value;kind='web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='web')));runSearch(value);return}openInDiamondBrowser(value,value)}
     browserAddress.addEventListener('keydown',event=>{if(event.key==='Enter')submitBrowserAddress()});
-    document.getElementById('browserReload').addEventListener('click',()=>{if(currentBrowserUrl&&!browserIsKnownRestricted(currentBrowserUrl))browserFrame.src=currentBrowserUrl});
+    document.getElementById('browserReload').addEventListener('click',()=>{const tab=activeTab();if(tab.viewType==='newtab'){refreshDiscovery();return}if(tab.viewType==='search'){const query=tab.history[tab.index]?.query;if(query)runSearch(query);return}if(currentBrowserUrl&&!browserIsKnownRestricted(currentBrowserUrl))browserFrame.src=currentBrowserUrl;else showBrowserTab(tab,false)});
     // Treat Ctrl/Cmd+Shift+R as a reload of the selected DiamondSite browser tab,
     // not a hard refresh of the entire DiamondSite shell and every embedded page.
     document.addEventListener('keydown',event=>{
