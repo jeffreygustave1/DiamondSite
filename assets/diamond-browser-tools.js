@@ -184,9 +184,6 @@ function syncFavoritesBar(){
  const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar"),created=false;
  if(!bar){created=true;
   bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites and pinned tabs");shell.querySelector(".browser-toolbar")?.after(bar);
-  const controls=make("div",undefined,"favorite-bar-controls");controls.id="favoriteBarControls";
-  const manager=btn("☆",favoriteView);manager.setAttribute("aria-label","Manage favorites and pinned tabs");manager.title="Manage favorites and pinned tabs";controls.append(manager);
-  const addBtn=btn("＋",()=>{if(addCurrentFavorite()){browserNotice("Saved to favorites.")}else favoriteView()});addBtn.id="favoriteBarAdd";addBtn.setAttribute("aria-label","Add current page to favorites");addBtn.title="Add current page to favorites";controls.append(addBtn);bar.append(controls);
   const pinned=make("div",undefined,"favorite-bar-strip");pinned.id="pinnedTabsBar";pinned.setAttribute("role","tablist");pinned.setAttribute("aria-label","Pinned tabs");bar.append(pinned);
   const bookmarks=make("div",undefined,"favorite-bar-strip");bookmarks.id="savedBookmarksBar";bookmarks.setAttribute("aria-label","Saved bookmarks");bar.append(bookmarks);
   if(typeof installDiamondTabOrder==="function"){installDiamondTabOrder(pinned,(id,index)=>reorderBrowserTabSubset(id,index,true));installDiamondTabOrder(bookmarks,moveFavorite)}
@@ -195,13 +192,13 @@ function syncFavoritesBar(){
  const visible=shouldShowFavoritesBar(),changed=created||bar.hidden===visible;bar.hidden=!visible;document.body.classList.toggle("diamond-favorites-bar-visible",visible);
  if(changed&&typeof renderBrowserTabs==="function")renderBrowserTabs();
  if(!visible)return;
- const active=typeof activeTab==="function"?activeTab():null,canAdd=Boolean(current());$("favoriteBarAdd").disabled=!canAdd;
+ const active=typeof activeTab==="function"?activeTab():null;
  const pinStrip=$("pinnedTabsBar"),books=$("savedBookmarksBar");pinStrip.replaceChildren();books.replaceChildren();
  const pins=typeof browserTabs!=="undefined"?browserTabs.filter(t=>t.pinned):[];
  pinStrip.hidden=!pins.length;
  for(const t of pins){const b=btn("⌖ "+(t.title||"New tab"),()=>switchBrowserTab(t.id));b.dataset.tabOrderId=String(t.id);b.dataset.pinnedTab=String(t.id);b.setAttribute("role","tab");b.setAttribute("aria-selected",String(active?.id===t.id));b.setAttribute("aria-label","Pinned tab: "+(t.title||"New tab"));b.title="Pinned · "+(t.title||"New tab")+" (drag to reorder)";pinStrip.append(b)}
  for(const e of list(KEYS.favorites).slice(0,300)){const b=btn(e.title||e.url||"Favorite",()=>openEntry(e));b.dataset.tabOrderId=keyOf(e);b.dataset.favoriteKey=keyOf(e);b.title=e.url||e.query||"";books.append(b)}
- if(!books.childElementCount)books.append(btn("Add favorites",favoriteView));
+ if(!books.childElementCount)books.append(make("span","No favorites yet","favorite-bar-empty"));
  if(!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px");
 }
 function selectSetting(label,key,options){
@@ -235,7 +232,7 @@ function appearanceView(){return show("Customize DiamondSite",()=>{
  actionRow("Restore customization defaults",()=>{write(KEYS.prefs,{...DEFAULT_PREFS});applyPrefs();applyTheme("dark");appearanceView();message("Customization defaults restored.")});
  help("Device browser settings, native password vault, native extensions and translation permissions remain in your device browser.");
 })}
-const handlers={favorites:favoriteView,history:historyView,downloads:downloadView,extensions:extensionView,passwords:passwordView,"clear-data":()=>clearView(),inprivate:()=>{location.assign("/private");return true},"new-window":()=>newWindowView(false),print:printView,find:findView,share:shareView,safe:safeView,screenshot:captureView,cast:castView,customize:appearanceView,appearance:appearanceView};
+const handlers={favorites:favoriteView,"add-favorite":()=>{if(!current()){browserNotice("Open a page or search first, then add it to favorites.");return true}browserNotice(addCurrentFavorite()?"Saved to favorites.":"Already in your favorites.");return true},history:historyView,downloads:downloadView,extensions:extensionView,passwords:passwordView,"clear-data":()=>clearView(),inprivate:()=>{location.assign("/private");return true},"new-window":()=>newWindowView(false),print:printView,find:findView,share:shareView,safe:safeView,screenshot:captureView,cast:castView,customize:appearanceView,appearance:appearanceView};
 window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open),syncFavoritesBar,shouldShowFavoritesBar};
 applyTheme(read(KEYS.theme,"dark"),false);matchMedia("(prefers-color-scheme:light)").addEventListener?.("change",()=>{if(theme==="auto")applyTheme("auto",false)});applyPrefs();syncTools();
 })();
