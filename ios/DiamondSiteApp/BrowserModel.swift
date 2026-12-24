@@ -191,8 +191,9 @@ final class BrowserModel: ObservableObject {
         addressDraft = tab.address
     }
 
-    func newTab(isPrivate: Bool = false) {
-        let tab = BrowserTab(startURL: isPrivate ? nil : URL(string: "https://diamondsite.pages.dev"), isPrivate: isPrivate)
+    func newTab(isPrivate: Bool = false, destination: URL? = nil) {
+        let startURL = destination ?? (isPrivate ? nil : URL(string: "https://diamondsite.pages.dev"))
+        let tab = BrowserTab(startURL: startURL, isPrivate: isPrivate)
         tabs.append(tab)
         observe(tab)
         select(tab)
@@ -230,8 +231,7 @@ final class BrowserModel: ObservableObject {
     func receiveExternalURL(_ url: URL) {
         guard isSafeWebURL(url) else { return }
         // A URL delivered by the OS never travels through a DiamondSite iframe.
-        newTab()
-        activeTab?.load(url)
+        newTab(destination: url)
     }
 
     private func record(_ url: URL, title: String) {
@@ -239,6 +239,11 @@ final class BrowserModel: ObservableObject {
         history.insert(BrowserVisit(id: UUID(), url: url.absoluteString, title: String(title.prefix(180))), at: 0)
         history = Array(history.prefix(200))
         if let data = try? JSONEncoder().encode(history) { UserDefaults.standard.set(data, forKey: historyKey) }
+    }
+
+    func openDiamondChat() {
+        guard activeTab?.isPrivate != true else { return }
+        newTab(destination: URL(string: "https://diamondchat.pages.dev"))
     }
 
     func clearHistory() {
