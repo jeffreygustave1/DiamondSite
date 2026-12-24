@@ -28,7 +28,7 @@ jobs:
       - name: Test daily discovery and live article filters
         run: node --test tests/daily-discover.test.mjs
       - name: Test Web ranking and Wikipedia source intent
-        run: node --test tests/web-ranking.test.mjs tests/web-pagination.test.mjs tests/research-quality.test.mjs
+        run: node --test tests/web-ranking.test.mjs tests/web-pagination.test.mjs tests/research-quality.test.mjs tests/category-pagination.test.mjs
 
       - name: Test homepage cinema queues and silent episodes
         run: node --test tests/home-cinema.test.mjs
@@ -189,3 +189,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/search-quality-browser.mjs
+
+      - name: Test category-specific pagination and safe video source navigation
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/category-pagination-browser.mjs
