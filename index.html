@@ -2207,13 +2207,13 @@ function installDiamondTabOrder(strip,reorder){
     document.addEventListener('click',event=>{if(!event.target.closest('#browserSingleTabContext'))closeSingleTabContext()});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!singleTabMenu.hidden){event.preventDefault();closeSingleTabContext(true)}});
     document.getElementById('browserNewTab').addEventListener('click',createBrowserTab);
-    function submitBrowserAddress(){const value=browserAddress.value.trim();if(!value)return;if(mobileBrowserChrome.matches)browserAddress.blur();const explicitUrl=/^https?:\/\//i.test(value);const looksLikeDomain=value.includes('.')&&!value.includes(' ');if(!explicitUrl&&!looksLikeDomain){input.value=value;kind='web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='web')));runSearch(value);return}openInDiamondBrowser(value,value)}
+    function submitBrowserAddress(){const value=browserAddress.value.trim();if(!value)return;if(mobileBrowserChrome.matches)browserAddress.blur();const explicitUrl=/^https?:\/\//i.test(value);const looksLikeDomain=value.includes('.')&&!value.includes(' ');if(!explicitUrl&&!looksLikeDomain){input.value=value;kind='all';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='all')));runSearch(value);return}openInDiamondBrowser(value,value)}
     // The centrally versioned Diamond voice-intent parser owns interpretation.
     // This host adapter only executes validated regular-browser navigation.
     window.DiamondSiteVoiceActions=Object.freeze({execute(intent){
       if(!window.DiamondBrowserIntents?.validate(intent)||document.body.classList.contains('browser-private-mode'))throw Error('Invalid voice command');
       if(intent.kind==='search'){
-        input.value=intent.query;kind='web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='web')));runSearch(intent.query);return;
+        input.value=intent.query;kind='all';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='all')));runSearch(intent.query);return;
       }
       if(intent.kind==='navigate'||intent.kind==='youtube-search'){
         const url=new URL(intent.url),host=url.hostname.toLowerCase();
