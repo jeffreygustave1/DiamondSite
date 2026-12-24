@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - native-ios-browser-foundation
+      - native-cross-platform-browser-readiness
     paths:
       - "ios/**"
       - ".github/workflows/ios-build.yml"
