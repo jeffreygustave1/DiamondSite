@@ -10,13 +10,16 @@ test("DiamondSite mounts canonical DiamondChat composer without copied controls"
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.css"/);
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-voice-composer\.js"/);
   assert.match(html, /DiamondComposer\.mount/);
+  assert.match(html, /DiamondMessageRenderer\.render\(node,text\)/);
   assert.match(html, /id="siteDiamondOptions"/);
   assert.match(html, /isMember:\(\)=>false/);
   assert.doesNotMatch(html, /id="aiModeMenu"|id="composeScreenShare"|id="screenShareMenu"|id="shareBrowserTab"/);
   assert.doesNotMatch(html, /diamond-ai-controls\.js|aiPrompt\.addEventListener\('keydown'/);
   assert.match(html, /onScreenShare:mode=>mode==='live'\?startSiteLiveContext\(\):startBrowserTabShare\(\)/);
   assert.match(html, /onStopScreenShare:/);
-  assert.match(html, /displaySurface:'browser'/);
+  assert.match(html, /monitorTypeSurfaces:'include'/);
+  assert.match(html, /setCaptureHandleConfig/);
+  assert.match(html, /getDisplayMedia\(options\)/);
   assert.match(html, /surfaceSwitching:'exclude'/);
   assert.match(html, /async function startBrowserTabShare\(\)/);
   assert.match(html, /allowLive:true,liveContext:true/);
