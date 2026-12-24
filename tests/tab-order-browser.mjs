@@ -42,19 +42,20 @@ try{
  await touchDrag(mobile,mp,await point(mt(mids[0])),await point(mt(mids[1]),'after'));
  assert.deepEqual(await order(mp,strip),[mids[1],mids[0]]);assert.equal(await active(mp,strip),mactive);
  const regular=await mp.evaluate(key=>sessionStorage.getItem(key),key);
- const local=await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+ await mp.addInitScript(()=>{if(!/^\/private(?:\.html)?$/.test(location.pathname))return;window.__privateStorageWrites=0;for(const name of ['setItem','removeItem','clear']){const original=Storage.prototype[name];Storage.prototype[name]=function(...args){window.__privateStorageWrites++;return original.apply(this,args)}}});
  let logoFetched=false;
  await mobile.addCookies([{name:'qa_identity',value:'synthetic',url:base}]);
  await mp.route('**/assets/diamondsite-tab.gif?**',async route=>{if(route.request().resourceType()==='fetch'){assert(!((await route.request().allHeaders()).cookie||'').includes('qa_identity'));logoFetched=true}await route.continue()});
  await mp.locator('#memberAvatar').click();await mp.locator('#profilePopover [data-browser-action="inprivate"]').click();await mp.waitForURL(/\/private(?:\.html)?$/);
  await mp.locator('#privateBrandGem').waitFor({state:'visible'});assert(logoFetched);assert(await mp.locator('#privateBrandGem').evaluate(img=>img.naturalWidth>0&&img.src.startsWith('blob:')));
  assert(await mp.getByText('InPrivate',{exact:true}).isVisible());
+ const local=await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);
  await mp.locator('#newTab').click();
  const ps='#tabs',pids=await order(mp,ps),pactive=await active(mp,ps);assert.equal(pids.length,2);
  const pt=(id)=>mp.locator(ps+' [data-tab-order-id="'+id+'"]');
  await touchDrag(mobile,mp,await point(pt(pids[0])),await point(pt(pids[1]),'after'));
  assert.deepEqual(await order(mp,ps),[pids[1],pids[0]]);assert.equal(await active(mp,ps),pactive);
  assert.equal(await mp.evaluate(key=>sessionStorage.getItem(key),key),regular);assert.equal(await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),local);
- await mp.reload({waitUntil:'domcontentloaded'});assert.equal((await order(mp,ps)).length,1);
+ assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);await mp.reload({waitUntil:'domcontentloaded'});assert.equal((await order(mp,ps)).length,1);assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);assert.equal(await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),local);
  console.log('PASS desktop drag, keyboard reorder and restored regular tab order; mobile long-press reorder; private animated branding, isolated tab order, and cleared private reload.');
 }finally{await browser.close()}
