@@ -22,7 +22,12 @@ export async function onRequestPost({ request, env }) {
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 20,000 characters." }, 413);
   const requestedMode = String(body?.mode || "auto").toLowerCase();
-  const mode = ["auto", "fast", "think", "intelligent", "creative", "precise"].includes(requestedMode) ? requestedMode : "auto";
+  const supportedMode = ["auto", "fast", "think", "intelligent", "creative", "precise"].includes(requestedMode) ? requestedMode : "auto";
+  // This public adapter only has an anonymous ds_session identifier, never a verified
+  // DIAMOND member session. Do not trust a client-provided plan, member or entitlement.
+  // Authenticated DiamondChat uses its private ASSISTANT binding, not this guest gateway.
+  const mode = "auto";
+  const modeRestricted = supportedMode !== "auto";
   const screenShareActive = body?.screenShareActive === true;
   const screenshotAttached = body?.screenshotAttached === true;
   const screenImage = (screenShareActive || screenshotAttached) && typeof body?.screenImage === "string" ? body.screenImage : "";
@@ -40,7 +45,7 @@ export async function onRequestPost({ request, env }) {
     .map(item => ({ role: item.role, content: item.content.trim().slice(0, MAX_MESSAGE) }))
     .filter(item => item.content);
 
-  if (!screenImage && /^(?:can you|do you|are you able to).{0,40}(?:see|view|watch|look at).{0,40}(?:my )?(?:screen|display|desktop)\??$/i.test(message)) return json({ answer: "No. Screen sharing is off, so I cannot see your screen. Turn on the screen-share control and approve the browser permission if you want me to view it." });
+  if (!screenImage && /^(?:can you|do you|are you able to).{0,40}(?:see|view|watch|look at).{0,40}(?:my )?(?:screen|display|desktop)\??$/i.test(message)) return json({ answer: "No. Screen sharing is off, so I cannot see your screen. Turn on the screen-share control and approve the browser permission if you want me to view it.", mode, modeRestricted, workspace: "guest" });
 
   const sessionId = sessionFrom(request);
   let memories = [];
@@ -69,7 +74,7 @@ export async function onRequestPost({ request, env }) {
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
     const answer = String(data?.answer || "").trim();
     if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
-    return json({ answer, mode: data.mode || mode, engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
+    return json({ answer, mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
       "set-cookie": "ds_session=" + sessionId + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
     });
   } catch {
