@@ -61,3 +61,7 @@ html[data-theme="light"] body .cinema-viewer{background:#f1ece6!important;color:
 html[data-theme="light"] body .browser-tools-notice{color:#795025!important}
 html[data-theme="light"] body .diamond-browser-tools::backdrop{background:#c8bba780}
 html[data-theme="light"] body .browser-tools-row-copy small{color:#685344!important}
+
+html[data-hide-discover="true"] [data-home-section="discover"]{display:none!important}
+.browser-tools-setting{display:flex;align-items:center;justify-content:space-between;gap:10px}.browser-tools-setting select{max-width:58%}.browser-tools-settings-heading{font-size:15px;margin:10px 0 3px;padding-top:10px;border-top:1px solid var(--diamond-accent)}
+@media(max-width:450px){.browser-tools-setting{align-items:flex-start;flex-direction:column}.browser-tools-setting select{max-width:100%}}
