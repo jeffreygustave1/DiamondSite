@@ -31,7 +31,13 @@ async function runSmoke(api){
    const wc=tab.view.webContents;
    assert.equal(wc.getURL(),url);
    assert.equal(wc.getTitle(),"Unframeable fixture");
-   const image=await wc.capturePage();
+   // A hidden native view has no actual display surface. Show only the synthetic fixture,
+   // wait for an active compositor surface, then request a real page-only frame.
+   api.window().show();
+   let image;
+   await waitFor(async()=>{try{
+     image=await wc.capturePage();return !image.isEmpty()&&image.getSize().width>0;
+   }catch{return false;}},7000);
    assert.equal(image.isEmpty(),false);
    assert.ok(image.getSize().width>0);
    // Deliberately execute only this test fixture, never arbitrary websites.

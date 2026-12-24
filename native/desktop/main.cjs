@@ -123,7 +123,7 @@ async function closeTab(id,{replace=true}={}) {
   publish();return true;
 }
 function makeWindow({loadHome=true}={}) {
-  win=new BaseWindow({width:1200,height:850,minWidth:750,minHeight:450,title:"DiamondSite Desktop Pilot",show:!smoke});
+  win=new BaseWindow({width:1200,height:850,minWidth:750,minHeight:450,title:"DiamondSite Desktop Pilot",show:true});
   chrome=new WebContentsView({webPreferences:{
     sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,
     webviewTag:false,preload:path.join(__dirname,"preload.cjs")
