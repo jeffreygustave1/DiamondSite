@@ -33,12 +33,45 @@ try {
   page.on('pageerror', error => consoleErrors.push(error.message));
   const home = await page.goto(base, { waitUntil: 'domcontentloaded', timeout: 45000 });
   assert(home && home.ok(), `Homepage returned ${home?.status()}`);
-  assert.equal(await page.title(), 'DiamondSite');
+  assert.equal(await page.title(), 'DiamondSite | Web Search, Browsing & DIAMOND AI');
   await page.locator('#query').waitFor({ state: 'visible' });
   for (const kind of ['web','images','videos','maps','news','shopping','ai']) {
     assert.equal(await page.locator(`.tab[data-kind="${kind}"]`).count(), 1, `Missing ${kind} tab`);
   }
   report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
+  async function checkInFlowFooter(label) {
+    await page.locator('#diamondSiteFooter').waitFor({state:'attached'});
+    const before=await page.evaluate(()=>{
+      const m=document.querySelector('body>main'),footer=document.querySelector('#diamondSiteFooter');
+      m.scrollTop=0;
+      const r=footer.getBoundingClientRect(),mr=m.getBoundingClientRect();
+      return {parent:footer.parentElement===m,position:getComputedStyle(footer).position,top:r.top,bottom:mr.bottom,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight};
+    });
+    assert(before.parent,'Footer must be inside the scrolling homepage main');
+    assert.equal(before.position,'static','Footer must never be pinned or fixed');
+    assert(before.scrollHeight>before.clientHeight,'Homepage must have a scrollable feed');
+    assert(before.top>=before.bottom-1,'Footer should start below the visible homepage viewport');
+    await page.evaluate(()=>{const m=document.querySelector('body>main');m.scrollTop=m.scrollHeight;});
+    await page.waitForFunction(()=>{const m=document.querySelector('body>main'),f=document.querySelector('#diamondSiteFooter');return f.getBoundingClientRect().top<m.getBoundingClientRect().bottom&&f.getBoundingClientRect().bottom<=m.getBoundingClientRect().bottom+5});
+    assert.equal(await page.locator('#diamondSiteFooter a[href="/jeffrey-gustave"]').count(),1);
+    assert.equal(await page.locator('#diamondSiteFooter a[href="https://diamondofficial.pages.dev/"]').count(),1);
+    assert.equal(await page.locator('#diamondFooterAsk').count(),1);
+    report.checks.push({name:label+' in-flow footer only after scrolling',status:'passed'});
+    await page.evaluate(()=>{document.querySelector('body>main').scrollTop=0;});
+  }
+  await checkInFlowFooter('desktop');
+  await page.setViewportSize({width:375,height:812});
+  await checkInFlowFooter('mobile');
+  // Verify the footer support action uses the existing assistant without sending a message.
+  await page.locator('#diamondFooterAsk').scrollIntoViewIfNeeded();
+  await page.locator('#diamondFooterAsk').click();
+  assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'false');
+  await page.waitForTimeout(220);
+  await page.locator('#aiClose').click();
+  assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'true');
+  await page.evaluate(()=>{document.activeElement?.blur();document.querySelector('body>main').scrollTop=0;});
+  await page.setViewportSize({width:1440,height:1000});
+
 
   for (const item of cases) {
     const url = new URL('/api/search', base);
@@ -192,6 +225,7 @@ try {
     const status = document.querySelector('#status')?.textContent || '';
     return !/searching|loading/i.test(status) && document.querySelector('#results')?.children.length > 0;
   }, { timeout: 60000 });
+  assert.equal(await page.locator('#diamondSiteFooter').isVisible(),false,'Footer must not obstruct search results');
   report.checks.push({ name: 'web search UI interaction', status: 'passed' });
 
   await page.locator('.tab[data-kind="news"]').click();
