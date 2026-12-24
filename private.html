@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src https: http:; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; frame-src https: http:; img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>DiamondSite · InPrivate tab</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#141015;color:#bcae9d;--glass-edge:#b79d7e55;--glass-surface:#251e24;--accent:#cbb69b}
@@ -30,8 +30,15 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;padding:15px}.intro{
 @media(prefers-color-scheme:light){:root{color-scheme:light;background:#f6f2ec;color:#685344;--glass-edge:#baa28e80;--glass-surface:#f7f1ed;--accent:#685344}body{background:linear-gradient(160deg,#fffefa,#eee7df)}header{background:linear-gradient(145deg,#fffdf9,#eee6de);color:#493929}button{color:#5d4836;background:#fff} .private-badge{background:#e8d9e8;color:#5c435f} .intro,.eyebrow,#status,.notice,.result p,.result small{color:#685344}h1,h2{background:linear-gradient(#635044,#795e4f);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}#address{background:#fffdf9;color:#4c392a}#address::placeholder{color:#806e61}.result button{color:#795025}.notice,.private-info{background:#fff8}}
 @media(max-width:500px){header{padding-inline:5px}.browser-toolbar,.browser-tabs{gap:3px}.browser-tabs .private-badge{font-size:11px;padding:7px 5px}.private-badge svg{display:none}#endSession{font-size:11px;padding:8px 5px}.brand{width:23px;flex-basis:23px}#addressForm button{padding:0 6px;min-width:27px}#tabs .tab{max-width:100px;font-size:12px}#newTab{padding:8px 6px}.intro{margin-top:55px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+.brand img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
+[data-tab-order-id]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+[data-tab-order-id]:active{cursor:grabbing}
+.tab-order-dragging [data-tab-order-id]{cursor:grabbing}
+[data-tab-order-id].tab-order-source{opacity:.60;outline:1px dashed currentColor;outline-offset:-2px}
+[data-tab-order-id].tab-order-before{box-shadow:inset 3px 0 #d8bb96!important}
+[data-tab-order-id].tab-order-after{box-shadow:inset -3px 0 #d8bb96!important}
 </style></head><body>
-<header id="browserShell" aria-label="DiamondSite InPrivate browser"><div class="browser-tabs" id="browserTabs"><span class="brand" aria-label="DiamondSite">◇</span><div id="tabs" role="tablist" aria-label="InPrivate browser tabs"></div><button id="newTab" aria-label="New private tab">＋</button><span class="private-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>InPrivate</span><button id="endSession" aria-label="Close InPrivate and return to regular DiamondSite">Exit InPrivate</button></div><form id="addressForm" class="browser-toolbar"><button type="button" id="back" aria-label="Back">‹</button><button type="button" id="forward" aria-label="Forward">›</button><button type="button" id="reload" aria-label="Refresh">↻</button><input id="address" type="text" aria-label="Private search or website address" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search or enter website address"><button type="submit">Go</button></form></header>
+<header id="browserShell" aria-label="DiamondSite InPrivate browser"><div class="browser-tabs" id="browserTabs"><span class="brand" aria-label="DiamondSite"><span id="brandFallback" aria-hidden="true">◇</span><img id="privateBrandGem" alt="DiamondSite" hidden></span><div id="tabs" role="tablist" aria-label="InPrivate browser tabs"></div><button id="newTab" aria-label="New private tab">＋</button><span class="private-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>InPrivate</span><button id="endSession" aria-label="Close InPrivate and return to regular DiamondSite">Exit InPrivate</button></div><form id="addressForm" class="browser-toolbar"><button type="button" id="back" aria-label="Back">‹</button><button type="button" id="forward" aria-label="Forward">›</button><button type="button" id="reload" aria-label="Refresh">↻</button><input id="address" type="text" aria-label="Private search or website address" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search or enter website address"><button type="submit">Go</button></form></header>
 <main><section id="intro" class="intro"><div class="eyebrow">DIAMONDSITE · INPRIVATE</div><h1>Browse in private.</h1><p>This DiamondSite tab keeps its tabs, search queries and history in memory only. Ending or reloading the private session discards them. It has no DIAMOND account, chat, favorites, download history or owner/admin history access.</p><div class="private-info"><p>Your public-search query goes to external search providers. Network infrastructure and those providers may keep independent records. This is not native browser incognito, and it does not make you anonymous.</p><p>External sites can open here only when your browser supports credentialless embedded pages and the publisher allows framing. Otherwise, copy the address and open it yourself in a device private browser window.</p></div></section>
 <p id="status" role="status" aria-live="polite"></p><section id="results" aria-label="Private Web search results" hidden></section><section id="view" hidden><div class="notice"><strong id="destination"></strong><p id="websiteHelp"></p><button type="button" id="copyAddress">Copy address</button></div><div id="frameHost"></div></section><section id="ended" class="intro" hidden><h1>Private session ended.</h1><p>Its in-memory tabs and results were discarded. Returning to regular DiamondSite opens a separate session.</p></section></main>
 <script>
@@ -45,7 +52,66 @@ function entry(){return tab()?.history[tab().index]}
 function text(tag,value){const el=document.createElement(tag);el.textContent=value;return el}
 function safeURL(value){try{const u=new URL(value);return (u.protocol==="https:"||u.protocol==="http:")&&!u.username&&!u.password?u.href:null}catch{return null}}
 function addTab(){if(ended)return;const t={id:nextId++,history:[{type:"home",title:"New private tab"}],index:0};tabs.push(t);active=t.id;render()}
-function renderTabs(){const host=$("tabs");host.replaceChildren();for(const t of tabs){const b=text("button",t.history[t.index]?.title||"New private tab");b.className="tab";b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-selected",String(t.id===active));b.addEventListener("click",()=>{active=t.id;render()});host.append(b);if(tabs.length>1){const close=text("button","×");close.type="button";close.setAttribute("aria-label","Close private tab");close.addEventListener("click",()=>{tabs=tabs.filter(x=>x.id!==t.id);if(active===t.id)active=tabs[0].id;render()});host.append(close)}}}
+function renderTabs(){const host=$("tabs");host.replaceChildren();for(const t of tabs){const b=text("button",t.history[t.index]?.title||"New private tab");b.className="tab";b.type="button";b.setAttribute("role","tab");b.setAttribute("aria-selected",String(t.id===active));b.dataset.tabOrderId=String(t.id);b.title="Drag to reorder private tabs (touch: hold then drag)";b.setAttribute("aria-description","Reorder with Alt+Shift+Left or Right");b.addEventListener("click",()=>{active=t.id;render()});host.append(b);if(tabs.length>1){const close=text("button","×");close.type="button";close.setAttribute("aria-label","Close private tab");close.addEventListener("click",()=>{tabs=tabs.filter(x=>x.id!==t.id);if(active===t.id)active=tabs[0].id;render()});host.append(close)}}}
+
+// Drag tabs without changing the selected tab. A quick touch swipe scrolls the
+// strip; a deliberate hold starts reorder. Keyboard Alt+Shift+Left/Right is equivalent.
+function installDiamondTabOrder(strip,reorder){
+  const selector="[data-tab-order-id]";let gesture=null,hold=0,frame=0,suppressUntil=0;
+  const tabs=()=>Array.from(strip.querySelectorAll(selector));
+  function clear(){clearTimeout(hold);hold=0;cancelAnimationFrame(frame);frame=0;strip.classList.remove("tab-order-dragging");for(const el of tabs())el.classList.remove("tab-order-source","tab-order-before","tab-order-after");gesture=null}
+  function target(x){
+    const g=gesture;if(!g)return 0;
+    const others=tabs().filter(el=>el.dataset.tabOrderId!==g.id);
+    for(const el of tabs())el.classList.remove("tab-order-before","tab-order-after");
+    let index=others.findIndex(el=>{const r=el.getBoundingClientRect();return x<r.left+r.width/2});
+    if(index<0)index=others.length;
+    if(others[index])others[index].classList.add("tab-order-before");else if(others.length)others[others.length-1].classList.add("tab-order-after");
+    g.currentIndex=index;return index;
+  }
+  function scrollEdge(){
+    const g=gesture;if(!g||g.mode!=="drag")return;
+    const box=strip.getBoundingClientRect();let dx=0;
+    if(g.x>box.right-28)dx=9;else if(g.x<box.left+28)dx=-9;
+    if(dx){const old=strip.scrollLeft;strip.scrollLeft+=dx;if(strip.scrollLeft!==old)target(g.x)}
+    frame=requestAnimationFrame(scrollEdge);
+  }
+  function begin(){const g=gesture;if(!g||g.mode!=="pending"||!g.el.isConnected||tabs().length<2)return;
+    g.mode="drag";g.el.classList.add("tab-order-source");strip.classList.add("tab-order-dragging");try{g.el.setPointerCapture(g.pointer)}catch{}target(g.x);frame=requestAnimationFrame(scrollEdge)
+  }
+  strip.addEventListener("pointerdown",e=>{
+    const el=e.target.closest?.(selector);if(!el||!strip.contains(el)||e.target.closest?.(".tab-close,[aria-label^='Close private tab']")||e.button!==0||e.isPrimary===false)return;
+    clear();gesture={el,id:el.dataset.tabOrderId,pointer:e.pointerId,touch:e.pointerType==="touch"||e.pointerType==="pen",x:e.clientX,startX:e.clientX,startY:e.clientY,startScroll:strip.scrollLeft,mode:"pending"};
+    if(gesture.touch)hold=setTimeout(begin,330);
+  });
+  window.addEventListener("pointermove",e=>{
+    const g=gesture;if(!g||e.pointerId!==g.pointer)return;if(!g.el.isConnected){clear();return}
+    g.x=e.clientX;const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    if(g.mode==="pending"&&Math.hypot(dx,dy)>(g.touch?11:6)){
+      if(g.touch){clearTimeout(hold);g.mode="scroll"}else begin();
+    }
+    if(g.mode==="scroll"){strip.scrollLeft=g.startScroll-dx;if(e.cancelable)e.preventDefault()}
+    if(g.mode==="drag"){target(g.x);if(e.cancelable)e.preventDefault()}
+  },{passive:false});
+  window.addEventListener("pointerup",e=>{
+    const g=gesture;if(!g||e.pointerId!==g.pointer)return;
+    const dragged=g.mode==="drag",moved=dragged||g.mode==="scroll";
+    const index=dragged?target(e.clientX):null,id=g.id;clear();
+    if(moved){suppressUntil=performance.now()+400;if(e.cancelable)e.preventDefault()}
+    if(dragged&&index!==null)reorder(id,index);
+  });
+  window.addEventListener("pointercancel",e=>{if(gesture?.pointer===e.pointerId)clear()});
+  strip.addEventListener("click",e=>{if(performance.now()<suppressUntil&&e.target.closest?.(selector)){e.preventDefault();e.stopImmediatePropagation();suppressUntil=0}},true);
+  strip.addEventListener("contextmenu",e=>{if(gesture?.touch&&e.target.closest?.(selector))e.preventDefault()});
+  strip.addEventListener("keydown",e=>{
+    const el=e.target.closest?.(selector);if(!el||!e.altKey||!e.shiftKey||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    const ordered=tabs(),index=ordered.indexOf(el),next=Math.max(0,Math.min(ordered.length-1,index+(e.key==="ArrowLeft"?-1:1)));
+    if(next===index)return;e.preventDefault();const id=el.dataset.tabOrderId;reorder(id,next);tabs().find(t=>t.dataset.tabOrderId===id)?.focus({preventScroll:true});
+  });
+}
+installDiamondTabOrder($("tabs"),(id,index)=>{const from=tabs.findIndex(t=>String(t.id)===id);if(from<0||from===index)return;const [tab]=tabs.splice(from,1);tabs.splice(index,0,tab);renderTabs()});
+let brandObjectURL="";
+fetch("/assets/diamondsite-tab.gif?v=full-fit-20261222b",{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer"}).then(response=>{if(!response.ok)throw Error("logo unavailable");return response.blob()}).then(blob=>{if(ended)return;brandObjectURL=URL.createObjectURL(blob);const img=$("privateBrandGem");img.addEventListener("load",()=>{img.hidden=false;$("brandFallback").hidden=true},{once:true});img.src=brandObjectURL}).catch(()=>{});
 function discardFrame(){frameHost.replaceChildren()}
 function render(){if(ended)return;controller?.abort();controller=null;discardFrame();const t=tab(),e=entry();if(!e)return;
  document.body.dataset.home=String(e.type==="home");$("intro").hidden=e.type!=="home";results.hidden=e.type!=="search";$("view").hidden=e.type!=="website";$("back").disabled=t.index<=0;$("forward").disabled=t.index>=t.history.length-1;address.value=e.type==="website"?e.url:e.type==="search"?e.query:"";status.textContent="";results.replaceChildren();renderTabs();
@@ -67,6 +133,6 @@ $("reload").addEventListener("click",()=>{const e=entry();if(e?.type==="search")
 $("copyAddress").addEventListener("click",async()=>{const e=entry();if(!e?.url)return;try{await navigator.clipboard.writeText(e.url);status.textContent="Address copied. Open it in a device private browser."}catch{address.value=e.url;address.focus();address.select();status.textContent="Select Copy from your device menu."}});
 function end(){controller?.abort();controller=null;tabs=[];active=0;ended=true;discardFrame();results.replaceChildren();address.value="";status.textContent="";$("intro").hidden=true;results.hidden=true;$("view").hidden=true;$("ended").hidden=false;document.querySelector("header").hidden=true}
 $("endSession").addEventListener("click",()=>{end();location.replace("/")});
-addEventListener("pagehide",()=>{controller?.abort();tabs=[];discardFrame()});addEventListener("pageshow",event=>{if(event.persisted)end()});addTab();
+addEventListener("pagehide",()=>{controller?.abort();tabs=[];discardFrame();if(brandObjectURL)URL.revokeObjectURL(brandObjectURL)});addEventListener("pageshow",event=>{if(event.persisted)end()});addTab();
 })();
 </script></body></html>
