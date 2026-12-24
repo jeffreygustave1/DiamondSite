@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { safeHttpURL, defaultBrowserCapabilities, createBrowserState } from "./browser-contract.mjs";
+const bad = ["javascript:alert(1)", "file:///etc/passwd", "https://alice:secret@example.com", "data:text/html,hi", "https://example.com/\n", "https://example.com\\evil", "", "https://"];
+bad.forEach(url => assert.equal(safeHttpURL(url), null));
+assert.equal(safeHttpURL("https://example.com/a?q=1"), "https://example.com/a?q=1");
+assert.equal(safeHttpURL("http://localhost:8080"), "http://localhost:8080/");
+assert.equal(defaultBrowserCapabilities("web", {installed:true, eligible:true}).canRequest, false);
+assert.equal(defaultBrowserCapabilities("ios", {installed:true}).canRequest, false);
+assert.equal(defaultBrowserCapabilities("ios", {installed:true, eligible:true}).canRequest, true);
+assert.equal(defaultBrowserCapabilities("android", {installed:true, eligible:true,roleAvailable:false}).canRequest, false);
+assert.equal(defaultBrowserCapabilities("android", {installed:true, eligible:true,roleAvailable:true}).canRequest, true);
+for (const platform of ["windows","macos","linux"]) {
+    assert.equal(defaultBrowserCapabilities(platform, { installed: true }).canRequest,false);
+    assert.equal(defaultBrowserCapabilities(platform, { installed: true, eligible:true }).canRequest,true);
+}
+const writes=[];
+const state=createBrowserState({recordVisit: url=>writes.push(["visit",url]), setTheme: value=>writes.push(["theme",value])});
+const regular=state.open();
+const secret=state.open({isPrivate:true});
+assert.equal(state.navigate(secret,"https://secret.example/"),true);
+assert.equal(state.setTheme(secret,"dark"),true);
+assert.deepEqual(writes,[]);
+assert.equal(state.close(secret),true);
+assert.equal(state.snapshot(secret),null);
+assert.equal(state.navigate(secret,"https://secret.example/"),false);
+assert.deepEqual(writes,[]);
+assert.equal(state.navigate(regular,"https://example.com/"),true);
+assert.equal(state.setTheme(regular,"white"),true);
+assert.deepEqual(writes,[["visit","https://example.com/"],["theme","white"]]);
+console.log("native browser contract assertions passed");
