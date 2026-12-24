@@ -1110,6 +1110,16 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
 #homeEntertainment #pineDramaPromo .pinedrama-icon{width:72px;height:72px;background:transparent;border:1px solid currentColor;border-radius:16px;display:grid;place-items:center;flex:none;font-size:20px;font-weight:650;overflow:hidden}
 #homeEntertainment #pineDramaPromo .pinedrama-icon img{display:block;width:100%;height:100%;object-fit:contain}
 #homeEntertainment #pineDramaPromo .pinedrama-copy{flex:1;min-width:0}
+</style><style id="diamondCreatorSourceActions">
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-poster{position:relative;cursor:pointer;min-height:88px}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-source-play{position:absolute;z-index:3;inset:50% auto auto 50%;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:none;width:clamp(44px,4vw,62px);aspect-ratio:1;border-radius:50%;font-size:clamp(19px,2vw,29px);line-height:1;color:#fff;background:rgba(18,17,17,.78);border:1px solid #ffdfb3;box-shadow:0 4px 16px #0008;text-shadow:none}
+#homeEntertainment .creator-poster:is(:hover,:focus-visible) .creator-source-play{background:#32231cee;border-color:white}
+#homeEntertainment .creator-poster .creator-watch-badge{pointer-events:none;z-index:4;max-width:calc(100% - 12px);overflow-wrap:anywhere}
+#homeEntertainment .creator-poster.creator-image-unavailable{background:linear-gradient(145deg,#3e3028,#201d1d);min-height:88px}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf .creator-watch-link,#pineDramaPromo .creator-watch-link{border:1px solid rgba(225,190,145,.52);border-radius:10px;background:transparent;display:inline-flex;padding:10px 12px;align-items:center;justify-content:center;min-height:40px;text-decoration:none;font-weight:650}
+#homeEntertainment .creator-watch-link:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
+#homeEntertainment #pineDramaPromo .pinedrama-icon{width:96px;height:96px;border:0;border-radius:20px;text-decoration:none}
+#homeEntertainment #pineDramaPromo .pinedrama-icon img{width:100%;height:100%;object-fit:contain;filter:none!important}#homeEntertainment #pineDramaPromo .pinedrama-icon img[hidden],#homeEntertainment #pineDramaPromo .pinedrama-icon-fallback[hidden]{display:none!important}#homeEntertainment #pineDramaPromo .pinedrama-icon-fallback{font-size:12px;line-height:1.2;text-align:center;padding:8px}
 </style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1191,7 +1201,7 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
             <noscript><p class="discover-note">Enable JavaScript to browse the rotating creator films, or open the official playlist below.</p></noscript>
             <a class="creator-watch-link" href="https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg" target="_blank" rel="noopener noreferrer">Play continuous creator playlist on YouTube ↗</a>
             <p class="discover-note">The playlist opens YouTube’s own player and can advance through its uploads there. DiamondSite cannot control external playback.</p>
-            <p class="discover-note creator-disclosure" data-photoreal-note>Creator promotion: these realistic AI dramas open on YouTube. Continuous in-site video playback requires a verified music-free, authorized film edition; no such stream has been verified for these titles.</p>
+            <p class="discover-note creator-disclosure" data-photoreal-note>Tap a play symbol or Watch at source to open YouTube in a new browser tab. Continuous in-site video playback requires a verified music-free, authorized film edition; no such stream has been verified for these titles.</p>
             <p class="discover-note" data-creator-task-status aria-live="polite">Background catalog check starts when this panel is in view.</p><div data-creator-latest class="cinema-catalog-list"></div>
             <p class="discover-note">To enable continuous inline realistic movies, provide complete authorized video files with verified music-free audio or no soundtrack. Approved films will play in the full-size viewer and advance to the next authorized title.</p>
             <p class="discover-note" data-creator-status aria-live="polite">Rotating creator spotlights. Each title opens on YouTube.</p>
@@ -1219,12 +1229,12 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
             <div class="discovery-panel-title"><span>3D fruit-character AI drama</span><span>CREATOR DISCOVERY · EXTERNAL WATCH LINKS</span></div>
             <h3 id="fruitShelfTitle">Discover 3D animated short dramas</h3>
             <div class="creator-shelf" data-fruit-creator-shelf aria-label="Verified external 3D animated creator films"></div>
-            <p class="discover-note" data-fruit-creator-status aria-live="polite">Discovering reviewed creator links.</p><div class="spotlight-links"><a href="https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd" target="_blank" rel="noopener noreferrer">Featured Fruvella AI drama on YouTube ↗</a></div>
-            <p class="discover-note">These official creator promotions open the original watch pages. They are not DiamondSite-owned films or inline streams.</p>
+            <p class="discover-note" data-fruit-creator-status aria-live="polite">Discovering reviewed creator links.</p><div class="spotlight-links"><a data-diamond-external-source="true" href="https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd" target="_blank" rel="noopener noreferrer">▶ Watch featured Fruvella AI at source ↗</a><a data-diamond-external-source="true" href="https://www.youtube.com/@FruvellaAii" target="_blank" rel="noopener noreferrer">More from Fruvella AI ↗</a><a data-diamond-external-source="true" href="https://fruitloveisland.ai/episodes/" target="_blank" rel="noopener noreferrer">AI Cinema episode guide archive ↗</a></div>
+            <p class="discover-note">Tap a play symbol or Watch at source to open the actual Fruvella video on YouTube in a new browser tab. These are not DiamondSite-owned inline streams.</p>
           </section>
           <section class="discovery-panel spotlight" id="pineDramaPromo" aria-labelledby="pineDramaTitle">
             <div class="discovery-panel-title"><span>Featured app</span><span>EXTERNAL APP STORE · NOT A PAID SPONSORSHIP</span></div>
-            <div class="pinedrama-card"><div class="pinedrama-icon" aria-hidden="true">▣</div><div class="pinedrama-copy"><h3 id="pineDramaTitle">PineDrama - Short Dramas</h3><p class="discover-note">TikTok Ltd. · iPhone and iPad · Free with in-app purchases. Explore 1–3 minute episodes in the original app.</p><a class="creator-watch-link" href="https://apps.apple.com/us/app/pinedrama-short-dramas/id6754134922" target="_blank" rel="noopener noreferrer">View PineDrama on the App Store ↗</a></div></div>
+            <div class="pinedrama-card"><a class="pinedrama-icon" data-diamond-external-source="true" href="https://apps.apple.com/us/app/pinedrama-short-dramas/id6754134922" target="_blank" rel="noopener noreferrer" aria-label="Open PineDrama in the App Store (new tab)"><img src="https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/f8/32/35/f8323549-b5a5-eaf7-e04b-3177e485a992/AppIcon-0-0-1x_U007epad-0-1-0-85-220.png/512x512bb.jpg" alt="PineDrama official App Store icon" width="96" height="96" loading="lazy" referrerpolicy="no-referrer"><span class="pinedrama-icon-fallback" hidden>App Store</span></a><div class="pinedrama-copy"><h3 id="pineDramaTitle">PineDrama - Short Dramas</h3><p class="discover-note">TikTok Ltd. · iPhone and iPad · Free with in-app purchases. Explore 1–3 minute episodes in the original app.</p><a class="creator-watch-link" data-diamond-external-source="true" href="https://apps.apple.com/us/app/pinedrama-short-dramas/id6754134922" target="_blank" rel="noopener noreferrer">Open App Store ↗</a></div></div>
           </section>
           <section class="discovery-panel spotlight" id="movieSpotlight" data-cinema-feed="real" aria-labelledby="movieTitle">
             <div class="discovery-panel-title"><span>Classic movie archive</span><span>OPTIONAL · SILENT CINEMA</span></div>
@@ -1781,6 +1791,8 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
     }
     function invalidateBrowserSearch(){if(activeController){activeController.abort();activeController=null}}
     // Saved search entries contain rendered markup, not live event listeners. Reinstate ordinary result links when revisiting history.
+    document.querySelectorAll('a[data-diamond-external-source]').forEach(link=>link.addEventListener('click',event=>event.stopPropagation()));
+    const pineIcon=document.querySelector('#pineDramaPromo .pinedrama-icon img');if(pineIcon){const fallback=()=>{pineIcon.hidden=true;pineIcon.closest('a').querySelector('.pinedrama-icon-fallback').hidden=false};pineIcon.addEventListener('error',fallback);if(pineIcon.complete&&!pineIcon.naturalWidth)fallback()}
     results.addEventListener('click',event=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;let anchor=event.target.closest('a[href]');if(!anchor&&event.target.closest('.result-actions button,.shopping-card-body button'))anchor=event.target.closest('.result,.shopping-card')?.querySelector('a[href]');if(!anchor)return;const url=safeUrl(anchor.href);if(url==='#')return;event.preventDefault();openExternalWebsite(url,anchor.textContent.trim()||undefined)});
     let browserSplitLayout=null;
     function closeSplitView(){
@@ -2114,7 +2126,7 @@ function installDiamondTabOrder(strip,reorder){
 </section>
 <script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
-<script src="/assets/creator-spotlight-v2.js" defer></script><script src="/assets/fruit-creator-shelf-v1.js" defer></script>
+<script src="/assets/creator-spotlight-v3.js" defer></script><script src="/assets/fruit-creator-shelf-v2.js?v=3" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 </body>
 </html>
