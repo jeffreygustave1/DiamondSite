@@ -168,7 +168,7 @@ function castView(){return show("Cast media",()=>{
  else help("No supported active player/cast chooser is available. Use your device browser's Cast or Screen Mirroring controls.");
 })}
 function applyTheme(value,save=true){theme=["dark","white","auto"].includes(value)?value:"dark";const light=theme==="white"||(theme==="auto"&&matchMedia("(prefers-color-scheme:light)").matches);document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.dataset.themePreference=theme;document.documentElement.style.colorScheme=light?"light":"dark";if(save)write(KEYS.theme,theme)}
-const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"always",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,hideDiscover:false,motion:false,zoom:100};
+const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,hideDiscover:false,motion:false,zoom:100};
 function getPrefs(){const saved=read(KEYS.prefs,{});return {...DEFAULT_PREFS,...(saved&&typeof saved==="object"?saved:{})}}
 function applyPrefs(prefs=getPrefs()){
  const root=document.documentElement;
@@ -179,28 +179,9 @@ function applyPrefs(prefs=getPrefs()){
  syncFavoritesBar();
 }
 function savePref(key,value){const prefs=getPrefs();prefs[key]=value;write(KEYS.prefs,prefs);applyPrefs(prefs);return prefs}
-function shouldShowFavoritesBar(){const prefs=getPrefs(),tab=typeof activeTab==="function"?activeTab():null;return prefs.favoritesBar!=="never"&&(prefs.favoritesBar!=="home"||tab?.viewType==="newtab"||!tab?.viewType)}
-function syncFavoritesBar(){
- const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar"),created=false;
- if(!bar){created=true;
-  bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites and pinned tabs");shell.querySelector(".browser-toolbar")?.after(bar);
-  const pinned=make("div",undefined,"favorite-bar-strip");pinned.id="pinnedTabsBar";pinned.setAttribute("role","tablist");pinned.setAttribute("aria-label","Pinned tabs");bar.append(pinned);
-  const bookmarks=make("div",undefined,"favorite-bar-strip");bookmarks.id="savedBookmarksBar";bookmarks.setAttribute("aria-label","Saved bookmarks");bar.append(bookmarks);
-  if(typeof installDiamondTabOrder==="function"){installDiamondTabOrder(pinned,(id,index)=>reorderBrowserTabSubset(id,index,true));installDiamondTabOrder(bookmarks,moveFavorite)}
-  if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if(shouldShowFavoritesBar()&&!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px")}).observe(shell);
- }
- const visible=shouldShowFavoritesBar(),changed=created||bar.hidden===visible;bar.hidden=!visible;document.body.classList.toggle("diamond-favorites-bar-visible",visible);
- if(changed&&typeof renderBrowserTabs==="function")renderBrowserTabs();
- if(!visible)return;
- const active=typeof activeTab==="function"?activeTab():null;
- const pinStrip=$("pinnedTabsBar"),books=$("savedBookmarksBar");pinStrip.replaceChildren();books.replaceChildren();
- const pins=typeof browserTabs!=="undefined"?browserTabs.filter(t=>t.pinned):[];
- pinStrip.hidden=!pins.length;
- for(const t of pins){const b=btn("⌖ "+(t.title||"New tab"),()=>switchBrowserTab(t.id));b.dataset.tabOrderId=String(t.id);b.dataset.pinnedTab=String(t.id);b.setAttribute("role","tab");b.setAttribute("aria-selected",String(active?.id===t.id));b.setAttribute("aria-label","Pinned tab: "+(t.title||"New tab"));b.title="Pinned · "+(t.title||"New tab")+" (drag to reorder)";pinStrip.append(b)}
- for(const e of list(KEYS.favorites).slice(0,300)){const b=btn(e.title||e.url||"Favorite",()=>openEntry(e));b.dataset.tabOrderId=keyOf(e);b.dataset.favoriteKey=keyOf(e);b.title=e.url||e.query||"";books.append(b)}
- if(!books.childElementCount)books.append(make("span","No favorites yet","favorite-bar-empty"));
- if(!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px");
-}
+// Bookmarks and their controls live only in the DIAMOND ID Favorites panel.
+function shouldShowFavoritesBar(){return false}
+function syncFavoritesBar(){$("diamondFavoritesBar")?.remove();document.body.classList.remove("diamond-favorites-bar-visible");document.body.style.removeProperty("--diamond-shell-height")}
 function selectSetting(label,key,options){
  const wrap=make("label",undefined,"browser-tools-setting"),name=make("span",label),select=make("select");select.setAttribute("aria-label",label);
  for(const [value,text] of options){const option=make("option",text);option.value=value;select.append(option)}
@@ -223,7 +204,8 @@ function appearanceView(){return show("Customize DiamondSite",()=>{
  selectSetting("When opening DiamondSite","startup",[["restore","Restore tabs in this browser session"],["newtab","Start with a new tab"]]);
  checkSetting("Hide discovery hub","hideDiscover");checkSetting("Hide homepage news","hideNews");checkSetting("Hide homepage quick topics","hideTopics");checkSetting("Hide movie shelves","hideCinema");checkSetting("Hide AI drama shelves","hideDrama");
  settingHeading("Toolbar and favorites");
- selectSetting("Favorites bar","favoritesBar",[["never","Never"],["home","On homepage only"],["always","Always"]]);
+ help("Manage saved bookmarks and pinned live tabs from the DIAMOND ID Favorites menu.");
+
  help("DIAMOND AI remains next to the address field; Back and Forward remain accessible through gestures and the menu.");
  settingHeading("Privacy and local tools");
  selectSetting("Save browsing history","history",[["7","7 days"],["30","30 days"],["all","Until I clear it"],["off","Do not record new visits"]]);
