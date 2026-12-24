@@ -27,3 +27,19 @@ test("embedded public mode selector starts with Auto and cannot select advanced 
  assert.match(html,/function setAiMode\(mode\)\{mode="auto"/);
  assert.match(html,/This guest assistant uses Auto/);
 });
+
+test("guest history is page-local; forged persistent memory and anonymous cookie never load or save D1 memory",async()=>{
+  const history=[{role:"user",content:"Remember this in the current page only"},{role:"assistant",content:"Understood"}];
+  const forwarded=[];
+  const env={get DB(){throw Error("Guest must not access persistent D1 memory")},ASSISTANT:{fetch:async(_url,init)=>{forwarded.push(JSON.parse(init.body));return Response.json({answer:"Guest follow-up"})}}};
+  const req=new Request("https://diamondsite.test/api/assistant",{method:"POST",headers:{"content-type":"application/json",origin:"https://diamondsite.test",cookie:"ds_session=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},body:JSON.stringify({message:"What did I say?",mode:"auto",history,sharedMemories:["do not trust"],memory:["do not load"],member:true})});
+  const res=await onRequestPost({request:req,env});
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get("set-cookie"),null);
+  const data=await res.json();
+  assert.equal(data.workspace,"guest");
+  assert.equal(data.memorySaved,false);
+  assert.deepEqual(forwarded[0].history,history);
+  assert.deepEqual(forwarded[0].memory,[]);
+  assert.equal(forwarded[0].sharedMemories,undefined);
+});
