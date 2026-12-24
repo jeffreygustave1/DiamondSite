@@ -298,7 +298,15 @@ try {
   assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://example.com/');
   await checkDockedAssistant('desktop website',true);
   assert.notEqual(await page.locator('#browserFrameNote').getAttribute('data-embed-status'),'verified-restriction');
-  await page.frameLocator('.browser-frame:not([hidden])').locator('h1').filter({hasText:'Example Domain'}).waitFor({state:'visible',timeout:15000});
+  // Confirm actual full content from our owned external site, not the changing
+  // markup of example.com (which is not a service intended for monitoring).
+  await page.locator('#browserAddress').fill('https://diamondofficial.pages.dev/');
+  await page.locator('#browserAddress').press('Enter');
+  await page.frameLocator('.browser-frame:not([hidden])').locator('h1').waitFor({state:'visible',timeout:20000});
+  assert.match(await page.frameLocator('.browser-frame:not([hidden])').locator('h1').innerText(),/Technology,\s*connected/i);
+  assert.notEqual(await page.locator('#browserFrameNote').getAttribute('data-embed-status'),'verified-restriction');
+  await page.locator('#browserBack').click();
+  assert.equal(await page.locator('#browserAddress').inputValue(),'https://example.com/');
   report.checks.push({ name: 'browser address bar opens explicit websites in-site with the toolbar', status: 'passed' });
 
   // Publishers can prohibit embedding full pages. The shell remains navigable
