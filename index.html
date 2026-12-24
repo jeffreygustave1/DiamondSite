@@ -1056,7 +1056,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row,#aiMessages .ai-assistant-row{margin:0;max-width:92%;display:flex;flex-direction:column;gap:4px;min-width:0}#aiMessages .ai-user-row{align-self:flex-end;align-items:flex-end}#aiMessages .ai-assistant-row{align-self:flex-start;align-items:flex-start}#aiMessages :is(.ai-user-row,.ai-assistant-row)>.ai-msg{max-width:100%}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-<link rel="stylesheet" href="/assets/home-atmosphere.css?v=8"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="https://diamondchat.pages.dev/diamond-browser-intents.js"></script><script defer src="/assets/diamond-voice-search.js?v=2"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><style id="diamondHomeBalancedLayout">
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=8"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="https://diamondchat.pages.dev/diamond-browser-intents.js"></script><script defer src="/assets/diamond-voice-search.js?v=2"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><script defer src="/assets/haiti-spotlight-v1.js"></script><style id="diamondHomeBalancedLayout">
 /* The previous news/sidebar arrangement made cinema shelves a tall right-hand
    column with an empty left side. Give discovery and entertainment their own
    responsive, full-width rows, preserving every existing card/player ID. */
@@ -1125,6 +1125,31 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
 #browserFrameNote.restricted p{margin:0 0 14px;line-height:1.55}
 #browserFrameNote.restricted .browser-blocked-original{display:inline-block;padding:11px 14px;border:1px solid currentColor;border-radius:10px;color:inherit;text-decoration:none;font-weight:650}
 #browserFrameNote.restricted small{display:block;margin:8px 0 0;font-size:11px;color:inherit}
+</style><style id="diamondHaitiAndSports">
+#homeSportsHeadlines,#homeHaitiSpotlight{width:100%;min-width:0;margin-top:16px}
+#homeHaitiSpotlight{border-color:rgba(197,155,113,.5);background-image:linear-gradient(140deg,rgba(100,143,160,.07),transparent 45%,rgba(220,178,120,.06))!important}
+#homeSportsHeadlines h3,#homeHaitiSpotlight h3{font-size:clamp(18px,1.5vw,25px);margin:7px 0 12px}
+#homeHaitiSpotlight .haiti-team-section{margin-top:20px;padding-top:15px;border-top:1px solid rgba(190,139,96,.25)}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-content-grid{gap:10px;min-width:0;align-items:stretch}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-card,.haiti-feed-card){display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:8px;border:1px solid rgba(190,139,96,.33);border-radius:12px;padding:10px;color:inherit;text-decoration:none;background:rgba(255,255,255,.035);overflow:hidden}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-card,.haiti-feed-card):is(:hover,:focus-visible){border-color:currentColor;background:rgba(255,255,255,.055)}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-card-link{display:flex;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none;flex:1}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-photo-credit{font-size:10px;line-height:1.4;overflow-wrap:anywhere;color:inherit;text-decoration:underline;text-underline-offset:2px}
+#homeSportsHeadlines .haiti-sports-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:1550px){#homeSportsHeadlines .haiti-sports-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1900px){#homeSportsHeadlines .haiti-sports-list{grid-template-columns:repeat(auto-fit,minmax(410px,1fr))}}
+@media(max-width:650px){#homeSportsHeadlines .haiti-sports-list{grid-template-columns:minmax(0,1fr)}}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-content-grid>.haiti-date{grid-column:1/-1}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-category-icon{font-size:clamp(22px,2.4vw,34px);line-height:1}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-description{font-size:13px;line-height:1.4;opacity:1}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-thumb{display:flex;align-items:center;justify-content:center;position:relative;width:clamp(80px,8vw,120px);height:clamp(72px,7vw,100px);flex:none;overflow:hidden;border-radius:9px;background:linear-gradient(145deg,rgba(170,188,194,.12),rgba(220,178,132,.10));text-align:center;font-size:12px;padding:4px}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-thumb img{display:block;width:100%;height:100%;object-fit:contain;filter:none!important;transform:none!important;image-rendering:auto}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-card,.haiti-feed-card) strong{font-size:14px;line-height:1.4;color:inherit;text-shadow:none!important}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-date,.haiti-source,.haiti-credit,.haiti-copy small){font-size:11px;line-height:1.35;color:inherit;opacity:1;text-shadow:none!important}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-status,.haiti-content-grid>.discover-note,[role=status]){grid-column:1/-1}
+#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-card,.haiti-feed-card,.haiti-thumb,.haiti-copy){filter:none!important;text-shadow:none!important;backdrop-filter:none!important}
+@media(max-width:460px){#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) :is(.haiti-card,.haiti-feed-card){padding:8px;gap:8px}#homeDiscovery :is(#homeSportsHeadlines,#homeHaitiSpotlight) .haiti-thumb{width:76px;height:76px}}
 </style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1178,6 +1203,23 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
           </div></section>
         </div>
       </div>
+      <section class="discovery-panel" id="homeSportsHeadlines" data-home-section="discover" aria-labelledby="homeSportsTitle">
+        <div class="discovery-panel-title"><span>Latest sports</span><span>LIVE PUBLISHER HEADLINES · ESPN</span></div>
+        <h3 id="homeSportsTitle">Around the world of sport</h3>
+        <div data-sports-headlines class="haiti-content-grid"></div>
+      </section>
+      <section class="discovery-panel" id="homeHaitiSpotlight" data-home-section="discover" aria-labelledby="homeHaitiTitle">
+        <div class="discovery-panel-title"><span>Beautiful Haiti · Ayiti</span><span>CULTURE · LANDSCAPES · COMMUNITY</span></div>
+        <h3 id="homeHaitiTitle">Discover the beauty of Haiti</h3>
+        <p class="discover-note">A celebration of Haiti’s heritage, natural landscapes and creative communities. These credited source features are not breaking headlines.</p>
+        <div data-haiti-spotlight class="news-feed haiti-content-grid"></div>
+        <section class="haiti-team-section" aria-labelledby="homeHaitiFootballTitle">
+          <div class="discovery-panel-title"><span>Haiti national soccer</span><span>OFFICIAL TEAM UPDATES</span></div>
+          <h3 id="homeHaitiFootballTitle">Les Grenadiers &amp; Les Grenadières</h3>
+          <p class="discover-note">Verified team results, published fixtures and official football sources, with actual dates and no predicted scores.</p>
+          <div data-haiti-football class="news-feed haiti-content-grid"></div>
+        </section>
+      </section>
       <section class="home-entertainment-grid" id="homeEntertainment" aria-label="Movies, dramas and Diamond spotlight">
           <section class="discovery-panel spotlight" id="modernMovieDiscovery" aria-labelledby="modernMovieTitle">
             <div class="discovery-panel-title"><span>Modern live-action movies</span><span>2026 · OFFICIAL WATCH LINKS</span></div>
