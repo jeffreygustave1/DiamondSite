@@ -105,3 +105,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/continuous-discovery-browser.mjs
+
+      - name: Verify balanced homepage movie layout and disclosure controls
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/home-layout-browser.mjs
