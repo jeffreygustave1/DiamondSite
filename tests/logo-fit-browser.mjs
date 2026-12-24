@@ -42,12 +42,12 @@ try{
  for(const width of [1440,390]){
  await page.setViewportSize({width,height:900});await inspect(page,'.browser-brand img',width+' browser tab diamond');await inspect(page,'#aiLaunch img',width+' Diamond launcher');await inspect(page,'img.gem',width+' homepage legacy diamond');
  const main=await page.locator('body>main').evaluate(el=>({overflow:getComputedStyle(el).overflowY,scrollbar:getComputedStyle(el).scrollbarWidth,content:el.scrollHeight,client:el.clientHeight}));assert.notEqual(main.overflow,'hidden');assert.equal(main.scrollbar,'none');assert(main.content>main.client);await page.locator('body>main').evaluate(el=>el.scrollTop=100);assert((await page.locator('body>main').evaluate(el=>el.scrollTop))>0);await page.locator('body>main').evaluate(el=>el.scrollTop=0);
- await page.locator('#aiLaunch').click();await inspect(page,'#aiPanel .ai-spark img',width+' assistant header diamond');await page.locator('#aiClose').click();
+ await page.locator('#aiLaunch').click();await inspect(page,'#aiPanel .ai-spark img',width+' assistant header diamond');await page.locator('#siteDiamondOptions .diamond-composer-launcher img').waitFor({state:'visible'});await inspect(page,'#siteDiamondOptions .diamond-composer-launcher img',width+' canonical composer diamond');await page.locator('#aiClose').click();
  await page.locator('#memberAvatar').click();await page.locator('#profilePopover [data-browser-action="apps"]').click();await inspect(page,'#appsPopover .app-logo',width+' website apps');await page.keyboard.press('Escape');
  }
  await page.goto(base+'/private',{waitUntil:'domcontentloaded'});await page.locator('#privateBrandGem').waitFor({state:'visible'});await inspect(page,'#privateBrandGem','390 private tab diamond');
  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollbarWidth),'none');
  console.log(JSON.stringify(report,null,2));
- await page.goto(base+'/jeffrey-gustave',{waitUntil:'load'});await page.waitForFunction(()=>getComputedStyle(document.documentElement).scrollbarWidth==='none',{},{timeout:15000});assert(report.length>=15);
+ await page.goto(base+'/jeffrey-gustave',{waitUntil:'load'});await page.waitForFunction(()=>getComputedStyle(document.documentElement).scrollbarWidth==='none',{},{timeout:15000});assert(report.length>=19);
  for(const r of report){assert(r.contained,r.label+' animated visible alpha exceeds its container');assert(r.fill>=.40,r.label+' animated visible alpha is too small')}
 }finally{await browser.close()}
