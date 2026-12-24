@@ -11,6 +11,10 @@ const forecastPanel=$("homeWeatherForecast"),hourList=$("homeWeatherHourly"),day
 const select=$("homeWeatherCity"),status=$("homeWeatherStatus"),locationEl=$("homeWeatherLocation"),temp=$("homeWeatherTemp"),desc=$("homeWeatherDesc"),icon=$("homeWeatherIcon"),source=$("homeWeatherSource"),details=$("homeWeatherChoices");
 for(const [name] of cities){const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option)}
 let active=null,controller=null,refreshAt=0,weather=null;
+const motionNote=$("homeWeatherMotionNote"),motionPreference=window.matchMedia("(prefers-reduced-motion: reduce)");
+function describeSky(){if(!motionNote)return;const reduced=motionPreference.matches||document.body.classList.contains("diamond-fewer-motion");motionNote.textContent=(weather?"Weather-reactive illustration":"Illustrative sky preview — choose a city for local conditions")+(reduced?" · Motion reduced":" · Animated sky");}
+motionPreference.addEventListener?.("change",describeSky);
+new MutationObserver(describeSky).observe(document.body,{attributes:true,attributeFilter:["class"]});
 const visibleHome=()=>document.body.classList.contains("browser-newtab-mode")&&!document.hidden;
 const rounded=n=>Math.round(Number(n)*10)/10;
 const weatherIcons={clear:"☀",cloud:"☁",rain:"☂",storm:"ϟ",snow:"❄",fog:"≋",neutral:"◇"};
@@ -36,10 +40,10 @@ function setWeather(result){weather=result;const c=["clear","cloud","rain","stor
  icon.textContent=c==="clear"&&result.isDaytime===false?"☾":weatherIcons[c];locationEl.textContent=result.location||active?.name||"Selected area";
  temp.textContent=Math.round(Number(result.temperatureC)*9/5+32)+"°F";temp.title=String(result.temperatureC)+"°C";desc.textContent=result.description||"Conditions available";
  const stamp=result.asOf?new Intl.DateTimeFormat(undefined,{hour:"numeric",minute:"2-digit"}).format(new Date(result.asOf)):"";
- status.textContent=(result.basis==="observation"?"Observed":"Hourly forecast")+(stamp?" · "+stamp+" device time":"");source.hidden=false;details.open=false;renderForecast(result);
+ status.textContent=(result.basis==="observation"?"Observed":"Hourly forecast")+(stamp?" · "+stamp+" device time":"");source.hidden=false;details.open=false;renderForecast(result);describeSky();
 }
-function errorWeather(message){weather=null;delete document.body.dataset.homeWeather;delete document.body.dataset.homeWeatherNight;icon.textContent="◇";temp.textContent="—";locationEl.textContent=active?.name||"Local weather";desc.textContent="Weather unavailable";status.textContent=message;source.hidden=true;clearForecast();}
-function clearWeather(){controller?.abort();controller=null;active=null;weather=null;refreshAt=0;select.value="";delete document.body.dataset.homeWeather;delete document.body.dataset.homeWeatherNight;icon.textContent="◇";temp.textContent="—";locationEl.textContent="Local weather";desc.textContent="Choose your area";status.textContent="Location is optional.";source.hidden=true;clearForecast()}
+function errorWeather(message){weather=null;delete document.body.dataset.homeWeather;delete document.body.dataset.homeWeatherNight;icon.textContent="◇";temp.textContent="—";locationEl.textContent=active?.name||"Local weather";desc.textContent="Weather unavailable";status.textContent=message;source.hidden=true;clearForecast();describeSky();}
+function clearWeather(){controller?.abort();controller=null;active=null;weather=null;refreshAt=0;select.value="";delete document.body.dataset.homeWeather;delete document.body.dataset.homeWeatherNight;icon.textContent="◇";temp.textContent="—";locationEl.textContent="Local weather";desc.textContent="Choose your area";status.textContent="Location is optional.";source.hidden=true;clearForecast();describeSky()}
 async function refresh(force=false){if(!active||!visibleHome()||(!force&&Date.now()<refreshAt))return;controller?.abort();const c=new AbortController();controller=c;const selection=active;status.textContent="Updating weather…";refreshAt=Date.now()+20*60*1000;
  try{const response=await fetch("/api/weather",{method:"POST",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",headers:{"Content-Type":"application/json"},body:JSON.stringify({lat:selection.lat,lon:selection.lon}),signal:c.signal});
  const data=await response.json();if(c.signal.aborted||selection!==active)return;if(!response.ok)throw Error(data.error||"Weather temporarily unavailable.");if(!Number.isFinite(data.temperatureC))throw Error("Weather data is incomplete.");setWeather(data)
@@ -52,5 +56,5 @@ $("homeWeatherUseLocation").addEventListener("click",()=>{if(!navigator.geolocat
 });
 $("homeWeatherClear").addEventListener("click",clearWeather);
 $("homeWeatherRefresh").addEventListener("click",()=>{if(active&&Date.now()+18*60*1000>=refreshAt)refresh(true);else if(active)status.textContent="Weather is up to date."});
-clockTick();setInterval(clockTick,1000);setInterval(()=>refresh(),60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){clockTick();refresh()}});
+describeSky();clockTick();setInterval(clockTick,1000);setInterval(()=>refresh(),60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){clockTick();refresh()}});
 })();
