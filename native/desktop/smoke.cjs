@@ -1,0 +1,64 @@
+"use strict";
+// Local-only synthetic fixture. No real accounts, external pages, protected media,
+// certificate bypass or proxy. Both security headers intentionally prohibit framing.
+const assert=require("node:assert/strict");
+const http=require("node:http");
+const https=require("node:https");
+const fs=require("node:fs");
+const path=require("node:path");
+const response=(_req,res)=>{
+ res.writeHead(200,{"Content-Type":"text/html","X-Frame-Options":"DENY","Content-Security-Policy":"frame-ancestors 'none'","Set-Cookie":"diamond-fixture=regular; Path=/"});
+ res.end("<!doctype html><title>Unframeable fixture</title><h1>Loaded as top-level page</h1>");
+};
+async function listen(server){
+ await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+ return server.address().port;
+}
+async function waitFor(fn,ms=10000){
+ const deadline=Date.now()+ms;
+ while(Date.now()<deadline){if(await fn())return;await new Promise(r=>setTimeout(r,50));}
+ throw new Error("Smoke stage timed out");
+}
+async function runSmoke(api){
+ const server=http.createServer(response);
+ const tls=https.createServer({key:fs.readFileSync(path.join(__dirname,"fixtures","localhost-test.key")),cert:fs.readFileSync(path.join(__dirname,"fixtures","localhost-test.crt"))},response);
+ try{
+   const port=await listen(server), tlsPort=await listen(tls);
+   const url="http://127.0.0.1:"+port+"/";
+   const badTls="https://127.0.0.1:"+tlsPort+"/";
+   const tab=api.tabs.get(api.active());
+   assert.equal(await api.navigate(tab,url),true);
+   const wc=tab.view.webContents;
+   assert.equal(wc.getURL(),url);
+   assert.equal(wc.getTitle(),"Unframeable fixture");
+   // Deliberately execute only this test fixture, never arbitrary websites.
+   assert.deepEqual(await wc.executeJavaScript("({topLevel:window.top===window,noNode:typeof require==='undefined',noBridge:typeof window.diamondToolbar==='undefined',heading:document.querySelector('h1').textContent})"),{topLevel:true,noNode:true,noBridge:true,heading:"Loaded as top-level page"});
+   const toolbar=api.toolbar().webContents;
+   await waitFor(()=>toolbar.executeJavaScript("document.readyState==='complete'"));
+   assert.equal(await toolbar.executeJavaScript("Boolean(window.diamondToolbar && document.querySelector('#address'))"),true);
+   assert.equal(await api.navigate(tab,url+"?page=2"),true);
+   assert.equal(wc.navigationHistory.canGoBack(),true);
+   wc.navigationHistory.goBack();
+   await waitFor(()=>wc.getURL()===url);
+   const privateTab=api.newTab({isPrivate:true});
+   assert.notEqual(privateTab.partition,tab.partition);
+   assert.equal(privateTab.partition.startsWith("persist:"),false);
+   assert.deepEqual(await privateTab.ses.cookies.get({url}),[]);
+   assert.equal(await api.navigate(privateTab,url),true);
+   await privateTab.ses.cookies.set({url,name:"private-only",value:"test"});
+   assert.deepEqual(await tab.ses.cookies.get({url,name:"private-only"}),[]);
+   api.select(tab.id);
+   await api.closeTab(privateTab.id);
+   assert.equal(api.tabs.has(privateTab.id),false);
+   const nextPrivate=api.newTab({isPrivate:true});
+   assert.deepEqual(await nextPrivate.ses.cookies.get({url}),[]);
+   await api.closeTab(nextPrivate.id);
+   // A self-signed certificate must not be accepted even in smoke mode.
+   assert.equal(await api.navigate(tab,badTls),false);
+   assert.equal(await api.navigate(tab,"file:///not-accessible"),false);
+   console.log("Unframeable top-level navigation, trusted toolbar, back navigation, isolated private cookies, blocked local file and rejected bad TLS verified");
+ } finally {
+   await Promise.all([new Promise(resolve=>server.close(resolve)),new Promise(resolve=>tls.close(resolve))]);
+ }
+}
+module.exports={runSmoke};
