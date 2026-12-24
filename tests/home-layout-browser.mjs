@@ -6,15 +6,15 @@ try{
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage();
  await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
  await page.goto(base,{waitUntil:'domcontentloaded'});
- await page.locator('#homeEntertainment').waitFor({state:'visible'});
+ await page.locator('#homeEntertainment').waitFor({state:'visible'});assert(await page.locator('#aiMovieSpotlight').isHidden());assert(await page.locator('#dramaSpotlight').isHidden());await page.locator('#optionalOriginalsArchive>summary').click();
  for(const width of [1440,1150,390]){
   await page.setViewportSize({width,height:900});
-  const g=await page.evaluate(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}};const main=document.querySelector('body>main'),grid=document.querySelector('#homeDiscovery>.discovery-grid'),news=grid.firstElementChild,topics=grid.lastElementChild;const box=el=>{const r=el.getBoundingClientRect();return{x:r.x,w:r.width}};return {grid:rect('homeEntertainment'),discovery:rect('homeDiscovery'),classic:rect('movieSpotlight'),ai:rect('aiMovieSpotlight'),drama:rect('dramaSpotlight'),modern:rect('modernMovieDiscovery'),realistic:rect('realisticAIspotlight'),promo:rect('diamondPromoSpotlight'),news:box(news),topics:box(topics),mainWidth:main.clientWidth,mainScrollWidth:main.scrollWidth}});
+  const g=await page.evaluate(()=>{const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}};const main=document.querySelector('body>main'),grid=document.querySelector('#homeDiscovery>.discovery-grid'),news=grid.firstElementChild,topics=grid.lastElementChild;const box=el=>{const r=el.getBoundingClientRect();return{x:r.x,w:r.width}};return {grid:rect('homeEntertainment'),archive:box(document.querySelector('#optionalOriginalsArchive .archive-originals-grid')),discovery:rect('homeDiscovery'),classic:rect('movieSpotlight'),ai:rect('aiMovieSpotlight'),drama:rect('dramaSpotlight'),modern:rect('modernMovieDiscovery'),realistic:rect('realisticAIspotlight'),promo:rect('diamondPromoSpotlight'),news:box(news),topics:box(topics),mainWidth:main.clientWidth,mainScrollWidth:main.scrollWidth}});
   const full=card=>Math.abs(card.x-g.grid.x)<3&&Math.abs(card.w-g.grid.w)<3;
   assert(full(g.classic)&&full(g.modern)&&full(g.realistic)&&full(g.promo),'Archive, modern/realistic, and DiamondChat must occupy full content width '+JSON.stringify(g));
   assert(Math.abs(g.grid.w-g.discovery.w)<3);assert(Math.abs(g.news.w-g.topics.w)<3&&Math.abs(g.news.x-g.topics.x)<3,'News and quick search should not leave an empty column');
-  if(width>760){assert(Math.abs(g.ai.y-g.drama.y)<3,'AI and drama same row');assert(Math.abs(g.ai.x-g.grid.x)<3);assert(Math.abs(g.drama.x+g.drama.w-(g.grid.x+g.grid.w))<3);assert(g.ai.w>=g.grid.w*.45&&g.drama.w>=g.grid.w*.45)}
-  else{assert(full(g.ai)&&full(g.drama));assert(g.drama.y>=g.ai.y+g.ai.h-2);assert(g.promo.y>=g.drama.y+g.drama.h-2)}
+  if(width>760){assert(Math.abs(g.ai.y-g.drama.y)<3,'AI and drama same row');assert(Math.abs(g.ai.x-g.archive.x)<3);assert(Math.abs(g.drama.x+g.drama.w-(g.archive.x+g.archive.w))<3);assert(g.ai.w>=g.archive.w*.45&&g.drama.w>=g.archive.w*.45)}
+  else{assert(Math.abs(g.ai.x-g.archive.x)<3&&Math.abs(g.ai.w-g.archive.w)<3&&Math.abs(g.drama.x-g.archive.x)<3&&Math.abs(g.drama.w-g.archive.w)<3);assert(g.drama.y>=g.ai.y+g.ai.h-2);assert(g.promo.y>=g.drama.y+g.drama.h-2)}
   assert(g.mainScrollWidth<=g.mainWidth+3,'No horizontal overflow '+width+' '+JSON.stringify(g));
   console.log('Layout',width,JSON.stringify(g));
  }
