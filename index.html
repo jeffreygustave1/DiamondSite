@@ -863,6 +863,16 @@
     #homeDiscovery .spotlight-links a:first-child {text-decoration:none;padding:11px 14px;border:1px solid #deb78288;border-radius:12px;background:#ffd8a414}
     #homeDiscovery .spotlight-links a:is(:hover,:focus-visible) {color:white;background:#ffd8a425}
     @media(max-height:940px){#homeDiscovery .discovery-side {position:static}}
+
+    #episodeRetry[hidden] {display:none!important}
+    #episodeRetry {display:block;margin:10px auto;padding:9px 14px}
+    @media(max-width:760px){
+      #homeDiscovery .discovery-side {display:contents}
+      #homeDiscovery .spotlight:has(#episode) {grid-row:2}
+      #homeDiscovery .discovery-side>.discovery-panel:first-child {grid-row:1}
+    }
+    #episode {display:block;width:min(100%,360px,37vh);aspect-ratio:9/16;height:auto;margin:14px auto 0;border:0;border-radius:14px;background:#080808}
+    #homeDiscovery .discovery-side:has(#episode) {position:static}
 </style>
 
 
@@ -911,9 +921,13 @@
           <section class="discovery-panel spotlight" aria-labelledby="dramaTitle">
             <div class="discovery-panel-title"><span>AI microdramas</span><span>TIKTOK</span></div>
             <h3 id="dramaTitle">Fruit Love Island</h3>
-            <p class="discover-note">A strawberry walks into a dating show. Who gets picked, and who gets dumped? Meet the AI-generated cast in short episodes by @ai.cinema021.</p>
+            <p class="discover-note">Episode 1 · @ai.cinema021 · 1:09</p>
+            <iframe id="episode" title="Fruit Love Island, episode 1 by @ai.cinema021 on TikTok"
+              data-src="https://www.tiktok.com/player/v1/7617098849072598303?embed_from=oembed&amp;autoplay=1&amp;muted=1&amp;controls=1&amp;loop=1&amp;rel=0"
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+            <button type="button" id="episodeRetry" hidden>Reload episode</button>
             <div class="spotlight-links">
-              <a href="https://www.tiktok.com/@ai.cinema021" target="_blank" rel="noopener noreferrer">Visit creator on TikTok ↗</a>
+              <a href="https://www.tiktok.com/@ai.cinema021/video/7617098849072598303" target="_blank" rel="noopener noreferrer">Watch on TikTok ↗</a>
               <a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">More AI dramas ↗</a>
             </div>
           </section>
@@ -1442,6 +1456,49 @@
   window.addEventListener('diamond:identity-clicked',event=>{if(status)status.textContent='DIAMOND ID: @'+event.detail.diamondId});
   const saved=window.DiamondIdentity?.getIdentity();if(saved){if(status)status.textContent='Connected as @'+saved.diamondId;const mainStatus=document.getElementById('diamondSiteIdentityStatus');if(mainStatus)mainStatus.textContent='Connected as @'+saved.diamondId;}
   refresh();
+})();
+</script>
+<script>
+(() => {
+  const frame = document.getElementById('episode');
+  const origin = 'https://www.tiktok.com';
+  const retry = document.getElementById('episodeRetry');
+  let visible = false, started = false, resume = false, timer;
+  function send(type) {
+    frame.contentWindow.postMessage({'x-tiktok-player':true, type}, origin);
+  }
+  function load() {
+    started = true;
+    retry.hidden = true;
+    frame.src = frame.dataset.src;
+    clearTimeout(timer);
+    timer = setTimeout(() => { retry.hidden = false }, 30000);
+  }
+  function sync() {
+    if (!visible || document.hidden) {
+      if (started) send('pause');
+    } else if (!started) load();
+    else if (resume) send('play');
+  }
+  window.addEventListener('message', event => {
+    if (event.origin !== origin || event.source !== frame.contentWindow || !event.data?.['x-tiktok-player']) return;
+    const {type,value} = event.data;
+    if (type === 'onStateChange' && value === 1) {
+      clearTimeout(timer);
+      retry.hidden = true;
+      resume = true;
+      if (!visible || document.hidden) send('pause');
+    } else if (type === 'onStateChange' && value === 2 && visible && !document.hidden) {
+      resume = false;
+      clearTimeout(timer);
+    } else if (type === 'onPlayerError') retry.hidden = false;
+  });
+  retry.onclick = load;
+  document.addEventListener('visibilitychange', sync);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= .25;
+    sync();
+  }, {threshold:[0,.25]}).observe(frame);
 })();
 </script>
 </body>
