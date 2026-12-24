@@ -111,3 +111,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/home-layout-browser.mjs
+
+      - name: Test canonical shared Diamond composer and guest voice permissions
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/canonical-composer-browser.mjs
