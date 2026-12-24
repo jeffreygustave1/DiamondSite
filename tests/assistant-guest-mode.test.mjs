@@ -18,14 +18,12 @@ test("guest screen instructions still return a safe response with actual Auto mo
   assert.equal(r.status,200);const d=await r.json();assert.equal(d.mode,"auto");assert.equal(d.modeRestricted,true);assert.match(d.answer,/Screen sharing is off/);
 });
 
-test("embedded public mode selector starts with Auto and cannot select advanced modes",async()=>{
+test("embedded canonical composer is mounted as guest and Site transport remains Auto",async()=>{
  const html=await readFile(new URL("../index.html",import.meta.url),"utf8");
- for(const mode of ["fast","think","intelligent","creative","precise"]){
-   assert.ok(html.includes('data-ai-mode="'+mode+'" role="menuitemradio" aria-checked="false" aria-disabled="true" disabled'),mode);
- }
- assert.match(html,/let aiMode="auto"/);
- assert.match(html,/function setAiMode\(mode\)\{mode="auto"/);
- assert.match(html,/This guest assistant uses Auto/);
+ assert.match(html,/DiamondComposer\.mount/);
+ assert.match(html,/isMember:\(\)=>false/);
+ assert.match(html,/mode:'auto',message/);
+ assert.doesNotMatch(html,/data-ai-mode=|function setAiMode/);
 });
 
 test("guest history is page-local; forged persistent memory and anonymous cookie never load or save D1 memory",async()=>{
