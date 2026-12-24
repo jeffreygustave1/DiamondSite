@@ -1039,8 +1039,15 @@ body #browserShell #profilePopover #appsPopover{position:static!important;inset:
 body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/assets/diamond-browser-tools.css?v=20261224.2">
-<script src="/assets/diamond-browser-tools.js?v=20261224.3" defer></script>
+<script src="/assets/diamond-browser-tools.js?v=20261224.4" defer></script>
 <link rel="stylesheet" href="/assets/daily-discover-v1.css">
+<style id="diamondTabOrderStyles">[data-tab-order-id]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+[data-tab-order-id]:active{cursor:grabbing}
+.tab-order-dragging [data-tab-order-id]{cursor:grabbing}
+[data-tab-order-id].tab-order-source{opacity:.60;outline:1px dashed currentColor;outline-offset:-2px}
+[data-tab-order-id].tab-order-before{box-shadow:inset 3px 0 #d8bb96!important}
+[data-tab-order-id].tab-order-after{box-shadow:inset -3px 0 #d8bb96!important}
+</style>
 </head>
 <body class="browser-newtab-mode">
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1618,7 +1625,64 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       browserNotice('Split screen is open. Each pane has its own address bar.');
     }
     function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol))return null;const host=u.hostname.toLowerCase();let videoId='';if(host==='youtu.be')videoId=u.pathname.split('/').filter(Boolean)[0]||'';else if(/(^|\.)youtube\.com$/.test(host)){if(u.pathname==='/watch')videoId=u.searchParams.get('v')||'';else if(u.pathname.startsWith('/shorts/'))videoId=u.pathname.split('/')[2]||'';else if(u.pathname.startsWith('/live/'))videoId=u.pathname.split('/')[2]||''}if(/^[A-Za-z0-9_-]{11}$/.test(videoId))return 'https://www.youtube-nocookie.com/embed/'+videoId+'?rel=0';return u.href}catch{return null}}
-    function renderBrowserTabs(){browserTabsEl.querySelectorAll('[data-browser-tab]').forEach(node=>node.remove());browserTabs.forEach(tab=>{const button=document.createElement('button');button.type='button';button.className='browser-tab'+(tab.id===activeBrowserTab?' active':'');button.setAttribute('role','tab');button.setAttribute('aria-selected',String(tab.id===activeBrowserTab));button.dataset.browserTab=String(tab.id);const label=document.createElement('span');label.className='tab-label';label.textContent=tab.title||'New tab';button.append(label);if(browserTabs.length>1){const close=document.createElement('span');close.className='tab-close';close.textContent='×';close.setAttribute('role','button');close.setAttribute('aria-label','Close '+(tab.title||'tab'));close.addEventListener('click',event=>{event.stopPropagation();closeBrowserTab(tab.id)});button.append(close)}button.addEventListener('click',()=>switchBrowserTab(tab.id));browserTabsEl.insertBefore(button,document.getElementById('browserNewTab'))});}
+    function renderBrowserTabs(){browserTabsEl.querySelectorAll('[data-browser-tab]').forEach(node=>node.remove());browserTabs.forEach(tab=>{const button=document.createElement('button');button.type='button';button.className='browser-tab'+(tab.id===activeBrowserTab?' active':'');button.setAttribute('role','tab');button.setAttribute('aria-selected',String(tab.id===activeBrowserTab));button.dataset.browserTab=String(tab.id);button.dataset.tabOrderId=String(tab.id);button.title="Drag to reorder tabs (touch: hold then drag)";button.setAttribute("aria-description","Reorder with Alt+Shift+Left or Right");const label=document.createElement('span');label.className='tab-label';label.textContent=tab.title||'New tab';button.append(label);if(browserTabs.length>1){const close=document.createElement('span');close.className='tab-close';close.textContent='×';close.setAttribute('role','button');close.setAttribute('aria-label','Close '+(tab.title||'tab'));close.addEventListener('click',event=>{event.stopPropagation();closeBrowserTab(tab.id)});button.append(close)}button.addEventListener('click',()=>switchBrowserTab(tab.id));browserTabsEl.insertBefore(button,document.getElementById('browserNewTab'))});}
+
+// Drag tabs without changing the selected tab. A quick touch swipe scrolls the
+// strip; a deliberate hold starts reorder. Keyboard Alt+Shift+Left/Right is equivalent.
+function installDiamondTabOrder(strip,reorder){
+  const selector="[data-tab-order-id]";let gesture=null,hold=0,frame=0,suppressUntil=0;
+  const tabs=()=>Array.from(strip.querySelectorAll(selector));
+  function clear(){clearTimeout(hold);hold=0;cancelAnimationFrame(frame);frame=0;strip.classList.remove("tab-order-dragging");for(const el of tabs())el.classList.remove("tab-order-source","tab-order-before","tab-order-after");gesture=null}
+  function target(x){
+    const g=gesture;if(!g)return 0;
+    const others=tabs().filter(el=>el.dataset.tabOrderId!==g.id);
+    for(const el of tabs())el.classList.remove("tab-order-before","tab-order-after");
+    let index=others.findIndex(el=>{const r=el.getBoundingClientRect();return x<r.left+r.width/2});
+    if(index<0)index=others.length;
+    if(others[index])others[index].classList.add("tab-order-before");else if(others.length)others[others.length-1].classList.add("tab-order-after");
+    g.currentIndex=index;return index;
+  }
+  function scrollEdge(){
+    const g=gesture;if(!g||g.mode!=="drag")return;
+    const box=strip.getBoundingClientRect();let dx=0;
+    if(g.x>box.right-28)dx=9;else if(g.x<box.left+28)dx=-9;
+    if(dx){const old=strip.scrollLeft;strip.scrollLeft+=dx;if(strip.scrollLeft!==old)target(g.x)}
+    frame=requestAnimationFrame(scrollEdge);
+  }
+  function begin(){const g=gesture;if(!g||g.mode!=="pending"||!g.el.isConnected||tabs().length<2)return;
+    g.mode="drag";g.el.classList.add("tab-order-source");strip.classList.add("tab-order-dragging");try{g.el.setPointerCapture(g.pointer)}catch{}target(g.x);frame=requestAnimationFrame(scrollEdge)
+  }
+  strip.addEventListener("pointerdown",e=>{
+    const el=e.target.closest?.(selector);if(!el||!strip.contains(el)||e.target.closest?.(".tab-close,[aria-label^='Close private tab']")||e.button!==0||e.isPrimary===false)return;
+    clear();gesture={el,id:el.dataset.tabOrderId,pointer:e.pointerId,touch:e.pointerType==="touch"||e.pointerType==="pen",x:e.clientX,startX:e.clientX,startY:e.clientY,startScroll:strip.scrollLeft,mode:"pending"};
+    if(gesture.touch)hold=setTimeout(begin,330);
+  });
+  window.addEventListener("pointermove",e=>{
+    const g=gesture;if(!g||e.pointerId!==g.pointer)return;if(!g.el.isConnected){clear();return}
+    g.x=e.clientX;const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    if(g.mode==="pending"&&Math.hypot(dx,dy)>(g.touch?11:6)){
+      if(g.touch){clearTimeout(hold);g.mode="scroll"}else begin();
+    }
+    if(g.mode==="scroll"){strip.scrollLeft=g.startScroll-dx;if(e.cancelable)e.preventDefault()}
+    if(g.mode==="drag"){target(g.x);if(e.cancelable)e.preventDefault()}
+  },{passive:false});
+  window.addEventListener("pointerup",e=>{
+    const g=gesture;if(!g||e.pointerId!==g.pointer)return;
+    const dragged=g.mode==="drag",moved=dragged||g.mode==="scroll";
+    const index=dragged?target(e.clientX):null,id=g.id;clear();
+    if(moved){suppressUntil=performance.now()+400;if(e.cancelable)e.preventDefault()}
+    if(dragged&&index!==null)reorder(id,index);
+  });
+  window.addEventListener("pointercancel",e=>{if(gesture?.pointer===e.pointerId)clear()});
+  strip.addEventListener("click",e=>{if(performance.now()<suppressUntil&&e.target.closest?.(selector)){e.preventDefault();e.stopImmediatePropagation();suppressUntil=0}},true);
+  strip.addEventListener("contextmenu",e=>{if(gesture?.touch&&e.target.closest?.(selector))e.preventDefault()});
+  strip.addEventListener("keydown",e=>{
+    const el=e.target.closest?.(selector);if(!el||!e.altKey||!e.shiftKey||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    const ordered=tabs(),index=ordered.indexOf(el),next=Math.max(0,Math.min(ordered.length-1,index+(e.key==="ArrowLeft"?-1:1)));
+    if(next===index)return;e.preventDefault();const id=el.dataset.tabOrderId;reorder(id,next);tabs().find(t=>t.dataset.tabOrderId===id)?.focus({preventScroll:true});
+  });
+}
+    installDiamondTabOrder(browserTabsEl,(id,index)=>{const from=browserTabs.findIndex(t=>String(t.id)===id);if(from<0||from===index)return;const [tab]=browserTabs.splice(from,1);browserTabs.splice(index,0,tab);persistBrowserSession();renderBrowserTabs()});
     function updateBrowserControls(){const tab=activeTab();document.getElementById('browserBack').disabled=tab.index<=0;document.getElementById('browserForward').disabled=tab.index<0||tab.index>=tab.history.length-1;document.getElementById('browserReload').disabled=false;document.getElementById('profileHistoryBack').disabled=tab.index<=0;document.getElementById('profileHistoryForward').disabled=tab.index<0||tab.index>=tab.history.length-1}
     function showBrowserTab(tab,scroll=true){browserViewRequestId++;revealMobileBrowserChrome();invalidateBrowserSearch();browserOriginal.hidden=true;browserNote.classList.remove('show','restricted');if(browserSplitLayout){browserSplitLayout.remove();browserSplitLayout=null;browserFrame.hidden=false;browserNote.hidden=false}hideBrowserFrames();const entry=tab.history[tab.index]||null;const view=entry?.type||tab.viewType||(tab.url?'website':'newtab');currentBrowserUrl=tab.url||'';if(view==='search'&&entry){document.body.classList.remove('browser-mode','browser-newtab-mode');document.body.classList.add('browser-search-mode');browserShell.classList.add('visible');browserAddress.value=entry.query||'';browserTitle.textContent='Search: '+(entry.query||'');hideBrowserFrames();document.querySelector('main').classList.add('search-active');input.value=entry.query||'';kind=entry.kind||'web';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));results.innerHTML=entry.resultsHTML||'';statusEl.textContent=entry.statusText||'';hideBrowserFrames();renderBrowserTabs();updateBrowserControls();if(/searching|gathering|thinking|loading/i.test(entry.statusText||'')&&entry.query){runSearch(entry.query)}return}const hasPage=view==='website'&&Boolean(entry?.url||tab.url);document.body.classList.remove('browser-search-mode');document.body.classList.toggle('browser-mode',hasPage);document.body.classList.toggle('browser-newtab-mode',!hasPage);if(!hasPage){document.querySelector('main').classList.remove('search-active');input.value='';results.innerHTML='';statusEl.textContent='Search results are gathered from public sources. Your searches are not saved by this site.'}browserAddress.value=hasPage?(entry?.originalUrl||browserOriginalUrl(entry?.url||tab.url)):'';browserTitle.textContent=hasPage?(entry?.title||tab.title):'New tab';browserShell.classList.add('visible');if(hasPage){tab.url=entry?.url||tab.url;showBrowserDestination(tab,entry)}else{tab.url='';hideBrowserFrames();browserNote.classList.remove('show')}tab.viewType=hasPage?'website':'newtab';renderBrowserTabs();updateBrowserControls();if(scroll&&hasPage)window.scrollTo({top:0,behavior:'smooth'})}
     function switchBrowserTab(id){const tab=browserTabs.find(item=>item.id===id);if(!tab)return;activeBrowserTab=id;persistBrowserSession();showBrowserTab(tab)}
