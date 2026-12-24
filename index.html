@@ -1054,7 +1054,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 [data-tab-order-id].tab-order-before{box-shadow:inset 3px 0 #d8bb96!important}
 [data-tab-order-id].tab-order-after{box-shadow:inset -3px 0 #d8bb96!important}
 </style>
-<script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
+<script src="https://diamondchat.pages.dev/diamond-message-renderer.js" defer></script><script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row,#aiMessages .ai-assistant-row{margin:0;max-width:92%;display:flex;flex-direction:column;gap:4px;min-width:0}#aiMessages .ai-user-row{align-self:flex-end;align-items:flex-end}#aiMessages .ai-assistant-row{align-self:flex-start;align-items:flex-start}#aiMessages :is(.ai-user-row,.ai-assistant-row)>.ai-msg{max-width:100%}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
 <link rel="stylesheet" href="/assets/home-atmosphere.css?v=8"><script defer src="/assets/home-atmosphere.js?v=5"></script><script defer src="https://diamondchat.pages.dev/diamond-browser-intents.js"></script><script defer src="/assets/diamond-voice-search.js?v=2"></script><link rel="stylesheet" href="/assets/continuous-discovery-v3.css"><script defer src="/assets/continuous-discovery-v3.js"></script><script defer src="/assets/haiti-spotlight-v2.js"></script><script defer src="/assets/original-3d-preview-v1.js"></script><style id="diamondHomeBalancedLayout">
 /* The previous news/sidebar arrangement made cinema shelves a tall right-hand
@@ -1584,6 +1584,9 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
      let browserTabStream=null,browserTabVideo=null,siteShareRequest=0,siteContentRestricted=false,siteLivePageActive=false,siteCaptureKind='';
      const siteLiveContextIndicator=document.getElementById('siteLiveContextIndicator'),siteSelectedCaptureNotice=document.getElementById('siteSelectedCaptureNotice');
      const siteCaptureHandleId=globalThis.crypto?.randomUUID?.()||'diamondsite-'+Date.now()+'-'+Math.random();
+     let siteCaptureHandleConfigured=false;
+     function configureSiteCaptureHandle(){try{if(typeof navigator.mediaDevices?.setCaptureHandleConfig==='function'){navigator.mediaDevices.setCaptureHandleConfig({handle:siteCaptureHandleId,exposeOrigin:true,permittedOrigins:[location.origin]});siteCaptureHandleConfigured=true}}catch{}return siteCaptureHandleConfigured}
+     configureSiteCaptureHandle(); // Same-origin opaque handle only; no chooser, capture, storage or network request.
      function syncSiteScreenState(){siteComposer?.setScreenState({active:Boolean(browserTabStream?.active||siteLivePageActive),live:siteLivePageActive});if(siteLiveContextIndicator){siteLiveContextIndicator.hidden=!siteLivePageActive;siteLiveContextIndicator.textContent='Live page context on · text only · sent when you ask'}if(siteSelectedCaptureNotice){siteSelectedCaptureNotice.hidden=!siteCaptureKind;siteSelectedCaptureNotice.textContent=siteCaptureKind==='isolated-tab'?'Selected page pixels on · Diamond chat excluded · no audio · sent when you ask':siteCaptureKind?'Selected '+(siteCaptureKind==='monitor'?'entire screen':siteCaptureKind==='window'?'window':'other browser tab')+' on · no audio · one image when you ask. Check what is visible; private data on that surface may be included.':''}}
      function stopBrowserTabShare(){siteShareRequest++;siteContentRestricted=false;siteCaptureKind='';document.body.classList.remove('diamond-frame-capture-hide-chat');if(browserTabStream){const old=browserTabStream;browserTabStream=null;old.getTracks().forEach(track=>track.stop())}if(browserTabVideo){browserTabVideo.pause();browserTabVideo.srcObject=null;browserTabVideo=null}}
      function stopAllScreenSharing(){siteLivePageActive=false;stopBrowserTabShare();syncSiteScreenState()}
@@ -1596,7 +1599,7 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
          // Capture Handle identifies this exact tab where supported. The native
          // picker still opens first directly from the explicit user gesture,
          // with browser tab, window and entire-screen choices where offered.
-         try{if(typeof navigator.mediaDevices.setCaptureHandleConfig==='function'){navigator.mediaDevices.setCaptureHandleConfig({handle:siteCaptureHandleId,exposeOrigin:true,permittedOrigins:[location.origin]});handleConfigured=true}}catch{}
+         handleConfigured=configureSiteCaptureHandle();
          try{if(typeof window.CaptureController==='function'){controller=new CaptureController();controller.setFocusBehavior?.('no-focus-change')}}catch{controller=null}
          const options={video:{frameRate:{ideal:8,max:12}},audio:false,monitorTypeSurfaces:'include',selfBrowserSurface:'include',surfaceSwitching:'exclude',...(controller?{controller}:{})};
          stream=await navigator.mediaDevices.getDisplayMedia(options);
@@ -1618,7 +1621,7 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
            if(restricted)captureKind='isolated-tab';
            else if(identitySupported&&!self&&handle?.origin!==location.origin)captureKind='external-tab';
            else throw Error('Could not safely isolate this website from the Diamond panel. Choose a different identified browser tab, window or entire screen, or attach a screenshot with Diamond closed.');
-           if(captureKind==='external-tab')track.addEventListener('capturehandlechange',()=>{let next=null;try{next=track.getCaptureHandle()}catch{}if(next?.origin===location.origin||next?.handle===siteCaptureHandleId){stopAllScreenSharing();aiStatus.textContent='Sharing stopped because the selected tab changed to DiamondSite.'}});
+           if(captureKind==='external-tab')track.addEventListener('capturehandlechange',()=>{let next=null;try{next=track.getCaptureHandle()}catch{stopAllScreenSharing();aiStatus.textContent='Sharing stopped because the selected tab identity could not be verified.';return}if(next?.origin===location.origin||next?.handle===siteCaptureHandleId){stopAllScreenSharing();aiStatus.textContent='Sharing stopped because the selected tab changed to DiamondSite.'}});
          }
          if(run!==siteShareRequest||!aiPanel.classList.contains('open')){stream.getTracks().forEach(item=>item.stop());return}
          siteContentRestricted=restricted;siteCaptureKind=captureKind;browserTabStream=stream;
@@ -1634,6 +1637,7 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
      async function captureBrowserTab(){
        if(!siteCaptureKind||document.hidden||!browserTabStream||!browserTabVideo||browserTabStream.getVideoTracks().every(track=>track.readyState!=='live'))return undefined;
        const run=siteShareRequest,video=browserTabVideo,redact=siteCaptureKind==='window'||siteCaptureKind==='monitor';
+       if(siteCaptureKind==='external-tab'){try{const handle=browserTabStream.getVideoTracks()[0]?.getCaptureHandle?.();if(handle?.origin===location.origin||handle?.handle===siteCaptureHandleId){stopAllScreenSharing();throw Error('The selected tab is now DiamondSite. Restart to isolate its page content.')}}catch(error){stopAllScreenSharing();aiStatus.textContent=error.message||'The selected tab identity could not be verified.';return undefined}}
        try{
          // The selected surface may contain other private content. The user
          // chose it in the native picker, was warned, and sends only on request.
