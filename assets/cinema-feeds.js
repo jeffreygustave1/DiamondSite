@@ -140,7 +140,7 @@ function mount(kind,rootId,videoId){
  }
  let items=[],item=null,part=0,offset=0,completed=saved.completed,positions=saved.progress;
  let visible=false,loaded=false,loading=false,seeking=false,wantPlay=true,exhausted=saved.exhausted,attempt=0,revision=0,lastSaved=0;
- let refreshing=false,controller;
+ let refreshing=false,controller,assetAbort=null,objectURL=null,waitingAsset=false;
  const canShow=()=>!document.hidden&&(activeViewer?activeViewer===controller:visible&&root.getClientRects().length>0);
  const wholeTime=()=>item?item.parts.slice(0,part).reduce((sum,p)=>sum+p.duration,0)+(loaded&&!loading?clip(num(video.currentTime),0,item.parts[part].duration):offset):0;
  const state=()=>{if(item)positions[item.id]=wholeTime();storage.set(key,JSON.stringify({active:item?.id||saved.active,progress:positions,completed:[...completed],exhausted}))};
@@ -183,19 +183,54 @@ function mount(kind,rootId,videoId){
  }
  browse?.addEventListener('toggle',()=>{if(browse.open)renderList()});
  function tryPlay(force=false){
-  if(!loaded||exhausted||!wantPlay||(!force&&!canShow()))return;
+  if(!loaded||waitingAsset||exhausted||!wantPlay||(!force&&!canShow()))return;
   const active=revision;
   try{
    const p=video.play();
    if(p?.catch)p.catch(()=>{if(active===revision&&!exhausted&&canShow()&&!loading)statusText('Tap the video’s Play button to continue.')});
   }catch{if(canShow())statusText('Tap Play to continue.')}
  }
+ function releaseAsset(){
+  if(assetAbort){assetAbort.abort();assetAbort=null}
+  if(objectURL){try{URL.revokeObjectURL(objectURL)}catch{}objectURL=null}
+  waitingAsset=false;
+ }
  function assign(){
   if(!item)return;
-  loaded=true;loading=true;seeking=false;retry.hidden=true;revision++;
+  loaded=true;loading=true;seeking=false;retry.hidden=true;const token=++revision;
+  const original=item.parts[part].srcs[attempt];
+  video.setAttribute('data-cinema-source-url',original);
   video.muted=true;video.defaultMuted=true;video.loop=false;video.preload='metadata';
-  video.src=item.parts[part].srcs[attempt];video.load();
   if(!exhausted)statusText(item.parts.length>1?'Loading '+item.parts[part].title+'…':'Loading full movie…');
+  const attach=src=>{
+   if(token!==revision)return;
+   waitingAsset=false;video.src=src;video.load();
+  };
+  if(kind==='ai'&&typeof Blob==='function'&&typeof URL.createObjectURL==='function'){
+   // Pages' static MP4 responses may return 200 even when a Range is requested.
+   // Our original silent chapters are small. A locally fetched Blob gives the
+   // native player a fully seekable file, so whole-film seek and resume work
+   // without Workers requests, extra servers, or false completion of a chapter.
+   if(!video.paused)video.pause();
+   video.removeAttribute('src');video.load();releaseAsset();
+   waitingAsset=true;video.preload='auto';
+   assetAbort=typeof AbortController==='function'?new AbortController():null;
+   const options={cache:'force-cache',credentials:'same-origin'};
+   if(assetAbort)options.signal=assetAbort.signal;
+   fetch(original,options).then(res=>{
+    if(!res.ok)throw Error('chapter unavailable');
+    const bytes=Number(res.headers?.get?.('content-length')||0);
+    if(bytes>12*1024*1024)throw Error('chapter too large for in-memory seek');
+    return res.blob();
+   }).then(blob=>{
+    if(token!==revision)return;
+    if(!blob.size||blob.size>12*1024*1024||!/^video\/mp4(?:$|;)/i.test(blob.type))throw Error('invalid chapter media');
+    assetAbort=null;objectURL=URL.createObjectURL(blob);attach(objectURL);
+   }).catch(()=>{
+    if(token!==revision)return;
+    assetAbort=null;attach(original);
+   });
+  }else attach(original);
  }
  function sync(){
   if(!item)return;
@@ -210,7 +245,7 @@ function mount(kind,rootId,videoId){
   if(!item||nextPart<0||nextPart>=item.parts.length)return;
   loading=true;seeking=false;revision++;if(!video.paused)video.pause();
   part=nextPart;offset=clip(num(local),0,Math.max(0,item.parts[part].duration-.1));attempt=0;
-  loaded=false;video.removeAttribute('src');video.load();loading=false;wantPlay=!exhausted;
+  loaded=false;video.removeAttribute('src');video.load();releaseAsset();loading=false;wantPlay=!exhausted;
   render();state();
   if(canShow()||gesture){assign();if(gesture)tryPlay(true)}
  }
@@ -304,7 +339,7 @@ function mount(kind,rootId,videoId){
   finishTitle();
  });
  video.addEventListener('error',()=>{
-  if(!loaded||!item)return;
+  if(!loaded||!item||waitingAsset)return;
   if(attempt+1<item.parts[part].srcs.length){offset=Number.isFinite(video.currentTime)&&video.currentTime>0?video.currentTime:offset;attempt++;assign();return}
   loading=false;retry.hidden=false;statusText(kind==='real'
     ?'This stream couldn’t load, or this browser cannot play WebM. Retry, choose another title, or open the full film at Wikimedia.'

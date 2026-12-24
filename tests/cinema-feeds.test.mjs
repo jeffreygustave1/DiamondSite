@@ -59,7 +59,7 @@ test('whole-film timeline finds exact chapter and swipe direction is intentional
  const saved=readState('{"active":"last-light","progress":{"last-light":220},"completed":["other"]}');
  assert.equal(saved.progress['last-light'],220);assert.ok(saved.completed.has('other'));
 });
-function fakeRuntime(config,saved={}){
+function fakeRuntime(config,saved={},blobMode=false){
  const observers=new Map,store=new Map(Object.entries(saved)),docEvents=new Map;
  class Fake{
   constructor(){this.hidden=false;this.disabled=false;this.children=[];this.events=new Map;this.value='';this.textContent='';this.open=false;this.attributes={};this.classList={add:()=>{},remove:()=>{}};}
@@ -93,7 +93,10 @@ function fakeRuntime(config,saved={}){
  const document={hidden:false,body:new Fake,getElementById:id=>nodes[id],createElement:()=>new Fake,createDocumentFragment:()=>new Fake,addEventListener:(n,f)=>docEvents.set(n,f)};
  class Observer{constructor(fn){this.fn=fn}observe(x){observers.set(x,this.fn)}}
  const window={IntersectionObserver:Observer,addEventListener:()=>{}};
- vm.runInNewContext(js,{window,document,IntersectionObserver:Observer,URL,Date,fetch:async()=>({ok:true,json:async()=>config}),localStorage:{getItem:k=>store.get(k)||null,setItem:(k,s)=>store.set(k,s)}});
+ vm.runInNewContext(js,{window,document,IntersectionObserver:Observer,URL,Date,
+  Blob:blobMode?Blob:undefined,AbortController:blobMode?AbortController:undefined,
+  fetch:async url=>String(url).includes('cinema-catalog.json')?({ok:true,json:async()=>config}):({ok:true,headers:{get:()=>'32'},blob:async()=>new Blob(['silent video fixture'],{type:'video/mp4'})}),
+  localStorage:{getItem:k=>store.get(k)||null,setItem:(k,s)=>store.set(k,s)}});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  const view=(id,vis)=>observers.get(nodes[id])([{isIntersecting:vis,intersectionRatio:vis?1:0}]);
  return {nodes,store,view,settle,viewer:v};
@@ -138,4 +141,13 @@ test('real movie completion advances to next unseen title and preserves complete
  const video=mock.nodes.moviePlayer;mock.view('moviePlayer',true);video.duration=real[0].parts[0].duration;video.fire('loadedmetadata');video.currentTime=video.duration;video.ended=true;video.fire('ended');
  assert.equal(mock.nodes.movieSpotlight.controls['[data-feed-title]'].textContent,real[1].title);
  const state=JSON.parse(mock.store.get('diamondsite-cinema-real-v2'));assert.ok(state.completed.includes(real[0].id));assert.equal(state.active,real[1].id);
+});
+
+test('small original AI chapters use fully seekable object URLs and keep their source identity',async()=>{
+ const mock=fakeRuntime(raw,{},true);await mock.settle();const video=mock.nodes.aiMoviePlayer;
+ mock.view('aiMoviePlayer',true);await mock.settle();
+ assert.match(video.src,/^blob:/);const old=video.src;
+ assert.match(video.attributes['data-cinema-source-url'],/last-light\/chapter-01\.mp4/);
+ video.fire('loadedmetadata');video.currentTime=105;video.ended=true;video.fire('ended');await mock.settle();
+ assert.match(video.src,/^blob:/);assert.notEqual(video.src,old);assert.match(video.attributes['data-cinema-source-url'],/last-light\/chapter-02\.mp4/);
 });

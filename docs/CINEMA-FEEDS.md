@@ -27,3 +27,5 @@ The following source pages document United States public-domain silent editions.
 - [Forbidden Fruit (1921)](https://commons.wikimedia.org/wiki/File:Forbidden_Fruit_%281921%29.webm) — 86m 30s.
 
 Do not add scraped or reuploaded films without verifying the source rights and video's actual soundtrack status. A finite verified catalog cannot honestly promise an infinite supply of distinct movies.
+
+Local AI film chapters are fetched into bounded, revocable client-side Blob URLs for reliable native seeking even if Pages static assets do not honor HTTP Range. The original catalog URL remains available in the player's data attribute. The direct URL is a sequential playback fallback when Blob fetch/creation is unavailable.

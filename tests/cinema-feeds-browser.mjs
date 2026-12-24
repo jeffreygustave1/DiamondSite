@@ -10,7 +10,7 @@ try{
  // deterministic and avoid downloading third-party media from every CI run.
  await page.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url());
-  if(req.resourceType()==='media'&&url.hostname!==new URL(BASE).hostname)return route.abort();
+  if(req.resourceType()==='media'&&url.protocol!=='blob:'&&url.hostname!==new URL(BASE).hostname)return route.abort();
   return route.continue();
  });
  await page.goto(BASE+'/?cinema-smoke=1',{waitUntil:'domcontentloaded',timeout:45000});
@@ -20,8 +20,8 @@ try{
  const decode=await ai.evaluate(v=>v.canPlayType('video/mp4; codecs="avc1.42E01E"'));
  if(decode){
   await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.readyState>=2&&v.currentTime>0&&!v.paused},null,{timeout:30000});
-  const initial=await ai.evaluate(v=>({time:v.currentTime,duration:v.duration,src:v.currentSrc}));
-  assert.equal(initial.duration,105);assert.match(initial.src,/chapter-01\.mp4/);
+  const initial=await ai.evaluate(v=>({time:v.currentTime,duration:v.duration,src:v.getAttribute('data-cinema-source-url'),seekable:v.seekable.length?v.seekable.end(v.seekable.length-1):0}));
+  assert.equal(initial.duration,105);assert.match(initial.src,/chapter-01\.mp4/);assert.ok(initial.seekable>=104,'local chapter must be fully seekable');
  }else console.log('Bundled Chromium has no H.264 decoder; UI and media metadata regressions still run.');
  await page.locator('#aiMovieSpotlight [data-cinema-open]').click();
  assert.equal(await page.locator('#cinemaViewer').isVisible(),true);
@@ -30,18 +30,18 @@ try{
  assert.equal(await slider.getAttribute('max'),'2520');
  if(decode){
   await slider.evaluate(e=>{e.value='106';e.dispatchEvent(new Event('change',{bubbles:true}))});
-  await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.currentSrc.includes('chapter-02.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:20000});
+  await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.getAttribute('data-cinema-source-url')?.includes('chapter-02.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:20000});
   assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Last Light');
   // Seek natively near the end of chapter 2; observe the genuine ended event
   // automatically load chapter 3 without changing the movie's title.
   await ai.evaluate(v=>{v.currentTime=v.duration-1});
-  try{await page.waitForFunction(()=>document.querySelector('#aiMoviePlayer').currentSrc.includes('chapter-03.mp4'),null,{timeout:20000});}
-  catch(e){console.log('Chapter advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,error:v.error?.message})));throw e}
+  try{await page.waitForFunction(()=>document.querySelector('#aiMoviePlayer').getAttribute('data-cinema-source-url')?.includes('chapter-03.mp4'),null,{timeout:20000});}
+  catch(e){console.log('Chapter advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,source:v.getAttribute('data-cinema-source-url'),seekable:v.seekable.length?v.seekable.end(v.seekable.length-1):0,error:v.error?.message})));throw e}
   assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Last Light');
   // The last chapter's genuine end must advance to the next complete AI film.
   await slider.evaluate(e=>{e.value='2516';e.dispatchEvent(new Event('change',{bubbles:true}))});
-  try{await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.currentSrc.includes('/midnight-ledger/chapter-01.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:25000});}
-  catch(e){console.log('Title advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,error:v.error?.message})));throw e}
+  try{await page.waitForFunction(()=>{const v=document.querySelector('#aiMoviePlayer');return v.getAttribute('data-cinema-source-url')?.includes('/midnight-ledger/chapter-01.mp4')&&v.readyState>=2&&!v.paused},null,{timeout:25000});}
+  catch(e){console.log('Title advance diagnostic',await ai.evaluate(v=>({currentTime:v.currentTime,duration:v.duration,paused:v.paused,ended:v.ended,seeking:v.seeking,ready:v.readyState,src:v.currentSrc,source:v.getAttribute('data-cinema-source-url'),seekable:v.seekable.length?v.seekable.end(v.seekable.length-1):0,error:v.error?.message})));throw e}
   assert.equal(await page.locator('#cinemaViewer [data-viewer-title]').textContent(),'The Midnight Ledger');
   assert.equal(await slider.getAttribute('max'),'1260');
  }
