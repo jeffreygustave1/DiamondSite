@@ -7,14 +7,25 @@ on:
       - native-cross-platform-browser-readiness
     paths:
       - "ios/**"
+      - "native/**"
       - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "ios/**"
+      - "native/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
 jobs:
+  browser-contract:
+    runs-on: ubuntu-latest
+    if: github.ref_name == 'native-cross-platform-browser-readiness'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node native/browser-contract.test.mjs
   build:
     runs-on: macos-15
     steps:
