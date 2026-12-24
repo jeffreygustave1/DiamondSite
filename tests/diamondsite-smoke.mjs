@@ -51,6 +51,16 @@ try {
     const count = data.results.length;
     const sources = Array.isArray(data.sources) ? data.sources : [];
     if (item.expectResults) assert(count > 0, `${item.kind} returned zero results`);
+    let webWikiCount=0,webPublisherCount=0;
+    if(item.kind==='web'){
+      const isWiki = result => /(^|\.)wikipedia\.org$/i.test(new URL(result.url).hostname);
+      webWikiCount=data.results.filter(isWiki).length;
+      const direct=data.results.filter(result=>!isWiki(result));
+      webPublisherCount=new Set(direct.map(result=>new URL(result.url).hostname.replace(/^www\./i,''))).size;
+      assert(webWikiCount<=2,'Ordinary Web searches must not be dominated by Wikipedia language/mobile domains');
+      if(direct.length)assert(!isWiki(data.results[0]),'Direct website results must precede Wikipedia for ordinary queries');
+      assert.equal(new Set(data.results.map(result=>result.url)).size,data.results.length,'Web search returned duplicate URLs');
+    }
     if (item.kind === 'news') {
       const dated = data.results.filter(result => result.publishedAt);
       const timestamps = dated.map(result => Date.parse(result.publishedAt));
@@ -97,6 +107,7 @@ try {
         notice: data.notice
       } : {}),
       sources,
+      ...(item.kind === 'web' ? {wikiResults:webWikiCount,directPublisherHosts:webPublisherCount} : {}),
       ...(item.kind === 'news' ? { datedResults: data.results.filter(result => result.publishedAt).length } : {}),
       errors: Array.isArray(data.errors) ? data.errors : []
     });
