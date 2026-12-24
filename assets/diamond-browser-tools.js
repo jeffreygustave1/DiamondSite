@@ -57,12 +57,21 @@ function openEntry(e){
  if(e.type==="search"&&e.query){input.value=String(e.query);kind=["web","news","images","videos","maps","shopping","ai"].includes(e.kind)?e.kind:"web";document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.kind===kind)));runSearch(input.value);return}
  const url=safe(e.url);if(url)openInDiamondBrowser(url,e.title||new URL(url).hostname);
 }
+function addCurrentFavorite(){
+ const e=current();if(!e)return false;const old=list(KEYS.favorites);if(old.some(x=>keyOf(x)===keyOf(e)))return false;write(KEYS.favorites,[...old,{...e,time:Date.now()}].slice(0,300));return true;
+}
+function moveFavorite(key,index){const data=list(KEYS.favorites),from=data.findIndex(e=>keyOf(e)===key);if(from<0)return;const [entry]=data.splice(from,1);data.splice(Math.max(0,Math.min(index,data.length)),0,entry);write(KEYS.favorites,data);syncFavoritesBar()}
 function favoriteView(){return show("Favorites",()=>{
- const currentPage=current(),data=list(KEYS.favorites);help("Bookmarks are stored on this device only; you can reopen or remove them anytime.");
- actionRow("Add current page or search",()=>{const e=current();if(!e)return;const old=list(KEYS.favorites);if(old.some(x=>keyOf(x)===keyOf(e))){message("Already in your favorites.");return}write(KEYS.favorites,[{...e,time:Date.now()},...old].slice(0,300));favoriteView();message("Saved to favorites.")},{disabled:!currentPage});
- if(available("bookmark-copy"))actionRow("Copy bookmark links",async()=>{const text=data.map(e=>e.url||("Search: "+e.query)).join("\n");if(!text){message("No bookmarks to copy.");return}try{await navigator.clipboard.writeText(text);message("Bookmark links copied.")}catch{const field=make("textarea");field.value=text;field.readOnly=true;add(field);field.select();message("Select Copy using your device menu.")}});
+ const currentPage=current(),data=list(KEYS.favorites);help("Bookmarks are saved on this device. Pinned live tabs stay in this browser session and survive a regular reload.");
+ actionRow("Add current page or search",()=>{const added=addCurrentFavorite();favoriteView();message(added?"Saved to favorites.":"Already in your favorites.")},{disabled:!currentPage});
+ const active=typeof activeTab==="function"?activeTab():null;
+ if(active)actionRow(active.pinned?"Unpin active tab":"Pin active tab",()=>{setBrowserTabPinned(active.id,!active.pinned);favoriteView()});
+ const pinned=typeof browserTabs!=="undefined"?browserTabs.filter(t=>t.pinned):[];
+ if(pinned.length){add(make("h3","Pinned tabs","browser-tools-settings-heading"));pinned.forEach((t,index)=>{const a=row(t.title||"New tab",t.group||"Active browser session");a.append(btn("Open",()=>{closeDialog();switchBrowserTab(t.id)}),btn("Unpin",()=>{setBrowserTabPinned(t.id,false);favoriteView()}),btn("Move left",()=>{reorderBrowserTabSubset(String(t.id),index-1,true);favoriteView()},{disabled:index===0}),btn("Move right",()=>{reorderBrowserTabSubset(String(t.id),index+1,true);favoriteView()},{disabled:index===pinned.length-1}))})}
+ add(make("h3","Saved bookmarks","browser-tools-settings-heading"));
+ if(available("bookmark-copy"))actionRow("Copy bookmark links",async()=>{const text=data.map(e=>e.url||("Search: "+e.query)).join("\\n");if(!text){message("No bookmarks to copy.");return}try{await navigator.clipboard.writeText(text);message("Bookmark links copied.")}catch{const field=make("textarea");field.value=text;field.readOnly=true;add(field);field.select();message("Select Copy using your device menu.")}});
  if(!data.length)help("No saved favorites yet.");
- data.forEach((e,index)=>{const a=row(e.title||e.url,e.type==="search"?e.query:e.url);a.append(btn("Open",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.favorites,list(KEYS.favorites).filter((_,i)=>i!==index));favoriteView()}))});
+ data.forEach((e,index)=>{const a=row(e.title||e.url,e.type==="search"?e.query:e.url);a.append(btn("Open",()=>openEntry(e)),btn("Remove",()=>{write(KEYS.favorites,list(KEYS.favorites).filter((_,i)=>i!==index));favoriteView()}),btn("Move left",()=>{moveFavorite(keyOf(e),index-1);favoriteView()},{disabled:index===0}),btn("Move right",()=>{moveFavorite(keyOf(e),index+1);favoriteView()},{disabled:index===data.length-1}))});
 })}
 function historyView(){return show("Browsing history",()=>{
  const days=getPrefs().history,cutoff=days==="7"?Date.now()-7*86400000:days==="30"?Date.now()-30*86400000:0;const data=list(KEYS.history).filter(item=>!cutoff||item.time>=cutoff);help("Regular DiamondSite browsing only, recorded locally on this device. InPrivate browsing and AI conversations are not recorded here.");
@@ -159,7 +168,7 @@ function castView(){return show("Cast media",()=>{
  else help("No supported active player/cast chooser is available. Use your device browser's Cast or Screen Mirroring controls.");
 })}
 function applyTheme(value,save=true){theme=["dark","white","auto"].includes(value)?value:"dark";const light=theme==="white"||(theme==="auto"&&matchMedia("(prefers-color-scheme:light)").matches);document.documentElement.dataset.theme=light?"light":"dark";document.documentElement.dataset.themePreference=theme;document.documentElement.style.colorScheme=light?"light":"dark";if(save)write(KEYS.theme,theme)}
-const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"never",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,hideDiscover:false,motion:false,zoom:100};
+const DEFAULT_PREFS={accent:"champagne",brightness:"dim",layout:"normal",font:"normal",startup:"restore",favoritesBar:"always",history:"30",hideNews:false,hideTopics:false,hideCinema:false,hideDrama:false,hideDiscover:false,motion:false,zoom:100};
 function getPrefs(){const saved=read(KEYS.prefs,{});return {...DEFAULT_PREFS,...(saved&&typeof saved==="object"?saved:{})}}
 function applyPrefs(prefs=getPrefs()){
  const root=document.documentElement;
@@ -170,12 +179,30 @@ function applyPrefs(prefs=getPrefs()){
  syncFavoritesBar();
 }
 function savePref(key,value){const prefs=getPrefs();prefs[key]=value;write(KEYS.prefs,prefs);applyPrefs(prefs);return prefs}
+function shouldShowFavoritesBar(){const prefs=getPrefs(),tab=typeof activeTab==="function"?activeTab():null;return prefs.favoritesBar!=="never"&&(prefs.favoritesBar!=="home"||tab?.viewType==="newtab"||!tab?.viewType)}
 function syncFavoritesBar(){
- const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar");if(!bar){bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites bar");shell.querySelector(".browser-toolbar")?.after(bar)}
- const prefs=getPrefs(),t=typeof activeTab==="function"?activeTab():null;
- bar.hidden=prefs.favoritesBar==="never"||(prefs.favoritesBar==="home"&&t?.viewType!=="newtab");bar.replaceChildren();if(bar.hidden)return;
- for(const e of list(KEYS.favorites).slice(0,20)){const b=btn(e.title||e.url||"Favorite",()=>openEntry(e));b.title=e.url||e.query||"";bar.append(b)}
- if(!bar.childElementCount)bar.append(btn("Add favorites",favoriteView));
+ const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar");
+ if(!bar){
+  bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites and pinned tabs");shell.querySelector(".browser-toolbar")?.after(bar);
+  const controls=make("div",undefined,"favorite-bar-controls");controls.id="favoriteBarControls";
+  const manager=btn("☆",favoriteView);manager.setAttribute("aria-label","Manage favorites and pinned tabs");manager.title="Manage favorites and pinned tabs";controls.append(manager);
+  const addBtn=btn("＋",()=>{if(addCurrentFavorite()){browserNotice("Saved to favorites.")}else favoriteView()});addBtn.id="favoriteBarAdd";addBtn.setAttribute("aria-label","Add current page to favorites");addBtn.title="Add current page to favorites";controls.append(addBtn);bar.append(controls);
+  const pinned=make("div",undefined,"favorite-bar-strip");pinned.id="pinnedTabsBar";pinned.setAttribute("role","tablist");pinned.setAttribute("aria-label","Pinned tabs");bar.append(pinned);
+  const bookmarks=make("div",undefined,"favorite-bar-strip");bookmarks.id="savedBookmarksBar";bookmarks.setAttribute("aria-label","Saved bookmarks");bar.append(bookmarks);
+  if(typeof installDiamondTabOrder==="function"){installDiamondTabOrder(pinned,(id,index)=>reorderBrowserTabSubset(id,index,true));installDiamondTabOrder(bookmarks,moveFavorite)}
+  if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if(shouldShowFavoritesBar()&&!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px")}).observe(shell);
+ }
+ const visible=shouldShowFavoritesBar(),changed=bar.hidden===visible;bar.hidden=!visible;document.body.classList.toggle("diamond-favorites-bar-visible",visible);
+ if(changed&&typeof renderBrowserTabs==="function")renderBrowserTabs();
+ if(!visible)return;
+ const active=typeof activeTab==="function"?activeTab():null,canAdd=Boolean(current());$("favoriteBarAdd").disabled=!canAdd;
+ const pinStrip=$("pinnedTabsBar"),books=$("savedBookmarksBar");pinStrip.replaceChildren();books.replaceChildren();
+ const pins=typeof browserTabs!=="undefined"?browserTabs.filter(t=>t.pinned):[];
+ pinStrip.hidden=!pins.length;
+ for(const t of pins){const b=btn("⌖ "+(t.title||"New tab"),()=>switchBrowserTab(t.id));b.dataset.tabOrderId=String(t.id);b.dataset.pinnedTab=String(t.id);b.setAttribute("role","tab");b.setAttribute("aria-selected",String(active?.id===t.id));b.setAttribute("aria-label","Pinned tab: "+(t.title||"New tab"));b.title="Pinned · "+(t.title||"New tab")+" (drag to reorder)";pinStrip.append(b)}
+ for(const e of list(KEYS.favorites).slice(0,300)){const b=btn(e.title||e.url||"Favorite",()=>openEntry(e));b.dataset.tabOrderId=keyOf(e);b.dataset.favoriteKey=keyOf(e);b.title=e.url||e.query||"";books.append(b)}
+ if(!books.childElementCount)books.append(btn("Add favorites",favoriteView));
+ if(!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px");
 }
 function selectSetting(label,key,options){
  const wrap=make("label",undefined,"browser-tools-setting"),name=make("span",label),select=make("select");select.setAttribute("aria-label",label);
@@ -209,6 +236,6 @@ function appearanceView(){return show("Customize DiamondSite",()=>{
  help("Device browser settings, native password vault, native extensions and translation permissions remain in your device browser.");
 })}
 const handlers={favorites:favoriteView,history:historyView,downloads:downloadView,extensions:extensionView,passwords:passwordView,"clear-data":()=>clearView(),inprivate:()=>{location.assign("/private");return true},"new-window":()=>newWindowView(false),print:printView,find:findView,share:shareView,safe:safeView,screenshot:captureView,cast:castView,customize:appearanceView,appearance:appearanceView};
-window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open),syncFavoritesBar};
+window.DiamondBrowserTools={recordCurrent,handle(action){if(!available(action)){extensionView();message("Enable this DIAMOND tool first.");return true}if(handlers[action])return handlers[action]();return false},isOpen:()=>Boolean(dialog?.open),syncFavoritesBar,shouldShowFavoritesBar};
 applyTheme(read(KEYS.theme,"dark"),false);matchMedia("(prefers-color-scheme:light)").addEventListener?.("change",()=>{if(theme==="auto")applyTheme("auto",false)});applyPrefs();syncTools();
 })();
