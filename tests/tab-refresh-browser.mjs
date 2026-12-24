@@ -21,7 +21,7 @@ try{
  await select(a).click();await page.getByText('alpha fixture result 2',{exact:true}).waitFor();assert.equal(counts.get('alpha fixture'),2);
  await refresh(a);await page.getByText('alpha fixture result 3',{exact:true}).waitFor();
  await page.locator('#browserAddress').fill('https://example.com/');await page.locator('#browserAddress').press('Enter');
- await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();await select(a).locator('.tab-icon-fallback').waitFor();
+ await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();await select(a).locator('.tab-icon-fallback').waitFor();await select(b).click();const hiddenReload=page.waitForEvent('framenavigated',{predicate:f=>f.url()==='https://example.com/'});await refresh(a);await hiddenReload;assert.equal(await active(),b);await select(a).click();await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();
  await page.locator('#browserAddress').fill('https://diamond-lounge.pages.dev/');await page.locator('#browserAddress').press('Enter');
  const f=page.frameLocator('.browser-frame:not([hidden])');await f.locator('#next').click();await f.locator('#next').waitFor();
  await page.waitForFunction(()=>[...document.querySelectorAll('.browser-tab-icon img')].some(i=>i.src.includes('diamond-lounge.pages.dev/diamond-tab.gif')&&i.naturalWidth>0));
