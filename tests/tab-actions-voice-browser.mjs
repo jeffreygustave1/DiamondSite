@@ -14,7 +14,7 @@ assert((await page.locator('#browserTabs [data-browser-tab]').first().boundingBo
 await page.locator('#homeVoiceSearch').click();assert.equal(await page.evaluate(()=>window.__voiceStarts),1);assert.equal(await page.locator('#homeVoiceSearch').getAttribute('aria-pressed'),'true');
 await page.evaluate(()=>window.__voice.onresult({results:[Object.assign([{transcript:'synthetic spoken search'}],{isFinal:true})]}));assert.equal(await page.locator('#query').inputValue(),'synthetic spoken search');assert.equal(searches.length,0);
 await page.locator('#homeVoiceSearch').click();assert.equal(await page.evaluate(()=>window.__voiceStops),1);assert.match(await page.locator('#homeVoiceStatus').textContent(),/Review your query/);
-await page.locator('#query').press('Enter');await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));assert(searches.includes('synthetic spoken search'));
+await page.locator('#query').press('Enter');await page.locator('#results .result').first().waitFor();assert(searches.includes('synthetic spoken search'));
 await page.locator('#memberAvatar').click();await page.locator('#profilePopover [data-browser-action="add-favorite"]').click();
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('diamondsite-favorites'))[0].query),'synthetic spoken search');
 await page.locator('#memberAvatar').click();await page.locator('#profilePopover [data-browser-action="favorites"]').click();
