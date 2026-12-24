@@ -255,6 +255,28 @@ try {
   // narrow in-site rails around an embedded page; cross-origin iframe gestures
   // themselves cannot bubble up to DiamondSite.
   await page.setViewportSize({width:375,height:812});
+  await page.evaluate(()=>document.activeElement?.blur());
+  await page.waitForTimeout(270);
+  // Actual search-result scrolling, not just a synthetic swipe, must hide the
+  // entire mobile top shell and reveal it on a short scroll in the other direction.
+  const y = await page.evaluate(()=>{const el=document.scrollingElement;el.scrollTop=Math.min(220,el.scrollHeight-el.clientHeight);return el.scrollTop});
+  assert(y>26,'Search results must provide scrolling content for chrome test');
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().bottom<=1);
+  await page.waitForTimeout(260);
+  await page.evaluate(()=>{document.scrollingElement.scrollTop-=20});
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().top>=-1);
+  await swipe('#results',0,-95);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden'));
+  await swipe('#results',0,18);
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden'));
+  // Keyboard/focus access must make the offscreen address field available.
+  await swipe('#results',0,-95);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden'));
+  await page.locator('#browserAddress').focus();
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden'));
+  await page.evaluate(()=>{document.activeElement?.blur();document.scrollingElement.scrollTop=0});
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().top>=-1);
+  report.checks.push({name:'mobile search chrome hides on reading scroll, reveals on small reverse swipe and focus',status:'passed'});
   await swipe('#browserAddress',110);
   assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
   await swipe('#results',20,130);
@@ -263,6 +285,17 @@ try {
   await page.waitForFunction(() => document.body.classList.contains('browser-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'https://example.com/');
   assert(await page.locator('.browser-swipe-edge-right').isVisible());
+  const initialFrameHeight = (await page.locator('.browser-frame-wrap').boundingBox()).height;
+  await swipe('.browser-swipe-edge-left',0,-95);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('.browser-toolbar').getBoundingClientRect().height<=1);
+  const expandedFrameHeight = (await page.locator('.browser-frame-wrap').boundingBox()).height;
+  assert(expandedFrameHeight>initialFrameHeight+35,'Embedded website should take the freed browser chrome space');
+  await swipe('.browser-swipe-edge-left',0,20);
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('.browser-toolbar').getBoundingClientRect().height>=30);
+  await swipe('.browser-swipe-edge-left',0,-95);
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden'));
+  report.checks.push({name:'mobile website edge swipe collapses browser chrome, expands page and reveals controls',status:'passed'});
+  // The horizontal forward gesture should still navigate and reveal hidden chrome.
   await swipe('.browser-swipe-edge-right',-110);
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
@@ -288,7 +321,25 @@ try {
   await swipe('.browser-swipe-edge-left',110);
   await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
   report.checks.push({ name: 'mobile search-result click and bidirectional swipe preserve the same search and page', status:'passed' });
+
+  // The home feed scrolls in its own main element, unlike search results.
+  await page.locator('#browserNewTab').click();
+  await page.waitForFunction(()=>document.body.classList.contains('browser-newtab-mode'));
+  await page.waitForTimeout(270);
+  const homeY=await page.locator('main').evaluate(el=>{el.scrollTop=Math.min(220,el.scrollHeight-el.clientHeight);return el.scrollTop});
+  assert(homeY>26,'Home feed should scroll');
+  await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().bottom<=1);
+  await page.waitForTimeout(260);
+  await page.locator('main').evaluate(el=>{el.scrollTop-=20});
+  await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('#browserShell').getBoundingClientRect().top>=-1);
+  await swipe('#episode',0,-95);
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('browser-chrome-hidden')),false,'Cinema video controls must not trigger browser auto-hide');
+  await page.locator('.browser-tab.active .tab-close').click();
+  await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
+  report.checks.push({name:'mobile home feed auto-hide respects cinema and separate main scroll container',status:'passed'});
   await page.setViewportSize({width:1440,height:1000});
+  await swipe('#results',0,-95);
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('browser-chrome-hidden')),false,'Desktop toolbar must remain unchanged');
 
   await page.locator('#browserNewTab').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
