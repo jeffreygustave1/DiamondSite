@@ -41,14 +41,14 @@ try {
   report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
   async function checkDockedAssistant(label,exercise=false){
     const box=await page.evaluate(()=>{
-      const address=document.querySelector('#browserAddress'),ai=document.querySelector('#aiLaunch'),profile=document.querySelector('#memberAvatar'),menu=document.querySelector('#browserMenuButton'),toolbar=document.querySelector('.browser-toolbar');
-      const a=address.getBoundingClientRect(),b=ai.getBoundingClientRect(),t=toolbar.getBoundingClientRect(),p=profile.getBoundingClientRect(),m=menu.getBoundingClientRect(),image=ai.querySelector('img').getBoundingClientRect();
-      return {single:document.querySelectorAll('#aiLaunch').length,adjacent:address.nextElementSibling===ai,position:getComputedStyle(ai).position,profilePosition:getComputedStyle(profile.parentElement).position,menuPosition:getComputedStyle(menu.parentElement).position,gap:b.left-a.right,centerDelta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),inside:b.left>=t.left-1&&b.right<=t.right+1&&b.top>=t.top-1&&b.bottom<=t.bottom+1,profileInRow:p.top>=t.top-1&&p.bottom<=t.bottom+1,menuInRow:m.top>=t.top-1&&m.bottom<=t.bottom+1,fit:image.width<=b.width&&image.height<=b.height,addressWidth:a.width};
+      const address=document.querySelector('#browserAddress'),ai=document.querySelector('#aiLaunch'),profile=document.querySelector('#memberAvatar'),toolbar=document.querySelector('.browser-toolbar');
+      const a=address.getBoundingClientRect(),b=ai.getBoundingClientRect(),t=toolbar.getBoundingClientRect(),p=profile.getBoundingClientRect(),image=ai.querySelector('img').getBoundingClientRect();
+      return {single:document.querySelectorAll('#aiLaunch').length,adjacent:address.nextElementSibling===ai,position:getComputedStyle(ai).position,profilePosition:getComputedStyle(profile.parentElement).position,gap:b.left-a.right,centerDelta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),inside:b.left>=t.left-1&&b.right<=t.right+1&&b.top>=t.top-1&&b.bottom<=t.bottom+1,profileInRow:p.top>=t.top-1&&p.bottom<=t.bottom+1,fit:image.width<=b.width&&image.height<=b.height,addressWidth:a.width};
     });
     assert.equal(box.single,1);
     assert(box.adjacent&&box.position!=='fixed'&&box.inside,label+' DIAMOND toggle must sit in address toolbar');
     assert(box.gap>=-1&&box.gap<=12&&box.centerDelta<=3,label+' DIAMOND toggle must directly adjoin and align with URL field: '+JSON.stringify(box));
-    assert(box.profilePosition!=='fixed'&&box.menuPosition!=='fixed'&&box.profileInRow&&box.menuInRow,label+' member/menu controls must not float at page bottom');
+    assert(box.profilePosition!=='fixed'&&box.profileInRow,label+' member/menu controls must not float at page bottom');
     assert(box.fit&&box.addressWidth>=60,label+' icon must fit and address must remain usable');
     if(exercise){
       const address=await page.locator('#browserAddress').inputValue();
@@ -65,6 +65,18 @@ try {
     report.checks.push({name:label+' address-adjacent DIAMOND and in-row browser controls',status:'passed'});
   }
   await checkDockedAssistant('desktop homepage');
+  assert.equal(await page.locator('#browserMenuButton').count(),0);
+  assert(!(await page.locator('#browserBack').isVisible())&&!(await page.locator('#browserForward').isVisible()));
+  assert(await page.locator('#browserReload').isVisible()&&await page.locator('#browserReload').isEnabled());
+  await page.locator('#memberAvatar').click();
+  assert(await page.locator('#profilePopover').isVisible());
+  assert.equal(await page.locator('#profilePopover [data-browser-action]').count(),24);
+  assert(await page.locator('#diamondIdMainButton').isVisible());
+  await page.locator('#profilePopover [data-browser-action="apps"]').click();
+  assert(await page.locator('#appsPopover').isVisible());
+  await page.keyboard.press('Escape');
+  assert(!(await page.locator('#profilePopover').isVisible()));
+  report.checks.push({name:'one DIAMOND ID menu contains all browser commands and homepage refresh only',status:'passed'});
   async function checkInFlowFooter(label) {
     await page.locator('#diamondSiteFooter').waitFor({state:'attached'});
     const before=await page.evaluate(()=>{
@@ -271,10 +283,12 @@ try {
 
   await page.locator('#browserBack').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-newtab-mode'));
-  assert(await page.locator('#browserBack').isVisible(), 'Fresh-tab history controls must be visible');
+  assert(!(await page.locator('#browserBack').isVisible())&&!(await page.locator('#browserForward').isVisible()), 'Fresh-tab homepage must hide both visual history arrows');
   assert(await page.locator('#browserBack').isDisabled(), 'Back must be disabled at the first history entry');
-  assert(await page.locator('#browserForward').isEnabled(), 'Forward must remain available after returning to the fresh tab');
-  await page.locator('#browserForward').click();
+  assert(await page.locator('#browserForward').isEnabled(), 'Forward internal history remains available after returning to the fresh tab');
+  await page.locator('#memberAvatar').click();
+  assert(await page.locator('#profileHistoryForward').isEnabled());
+  await page.locator('#profileHistoryForward').click();
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'diamondsite browser smoke query');
   await page.locator('#browserBack').click();
