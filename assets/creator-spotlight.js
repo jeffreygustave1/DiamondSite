@@ -59,4 +59,27 @@ fetch('/assets/ai-creators.json',{cache:'no-cache',credentials:'same-origin'}).t
  const updated=validate(raw);if(!updated.length)throw Error();const currentId=items[index]?.id;items=updated;
  const prior=items.findIndex(x=>x.id===currentId);select(prior<0?0:prior,false);
 }).catch(()=>{if(items.length){status.textContent='Showing reviewed creator spotlights. Each title opens on YouTube.';schedule()}else{status.textContent='Creator list is temporarily unavailable. The featured creator link still opens on YouTube.';prev.disabled=next.disabled=pause.disabled=true}});
+
+const taskStatus=root.querySelector('[data-creator-task-status]'),latest=root.querySelector('[data-creator-latest]');
+let lastCheck=0,checking=false;
+async function refreshUploads(){
+ if(!taskStatus||!latest||document.hidden||!visible||checking||Date.now()-lastCheck<900000)return;
+ checking=true;lastCheck=Date.now();taskStatus.textContent='Background catalog check: checking public creator uploads…';
+ try{
+  const r=await fetch('/api/creator-uploads',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error();const d=await r.json();if(!Array.isArray(d.items))throw Error();
+  const known=new Set(items.map(x=>x.id)), unseen=d.items.filter(x=>x?.review==='unreviewed'&&x?.playback==='external'&&/^[-_a-zA-Z0-9]{11}$/.test(x.id)&&typeof x.title==='string'&&!known.has(x.id));
+  const f=document.createDocumentFragment();
+  for(const x of unseen){const a=document.createElement('a');a.href=watchUrl(x.id);a.target='_blank';a.rel='noopener noreferrer';a.textContent=x.title+' ↗';a.className='cinema-catalog-item';f.appendChild(a)}
+  latest.replaceChildren(f);
+  taskStatus.textContent='Background catalog check: '+d.items.length+' creator uploads found, '+unseen.length+' outside our reviewed promotion list. These are external links awaiting source review; no new inline films approved.';
+ }catch{taskStatus.textContent='Background catalog check unavailable. Reviewed external links and the official playlist remain available.'}
+ finally{checking=false}
+}
+if(taskStatus&&latest){
+document.addEventListener('visibilitychange',refreshUploads);
+setInterval(refreshUploads,900000);
+if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{if(r.isIntersecting)refreshUploads()},{threshold:0}).observe(root);
+setTimeout(refreshUploads,1000);
+}
 })();

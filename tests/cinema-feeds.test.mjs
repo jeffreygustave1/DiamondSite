@@ -179,3 +179,12 @@ test('creator spotlight remains usable when catalog refresh fails; buttons chang
  controls.next.fire('click');assert.equal(controls.title.textContent,'The Wicked Stepmom');assert.match(controls.watch.href,/EOLpmYI2A7g$/);
  controls.browse.open=true;controls.browse.fire('toggle');assert.equal(controls.list.children[0].children.length,8);
 });
+
+test('public creator upload discovery deduplicates metadata and rejects other channels',async()=>{
+ const source=readFileSync(new URL('../functions/api/creator-uploads.js',import.meta.url),'utf8');
+ const {parseUploads}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const channel='UCrCM7u5xb9yHw94MzfqzjKg', row=(id,c,title)=>'<entry><yt:videoId>'+id+'</yt:videoId><yt:channelId>'+c+'</yt:channelId><title>'+title+'</title></entry>';
+ const results=parseUploads('<feed>'+row('vDMwHnG2foI',channel,'One &amp; two')+row('vDMwHnG2foI',channel,'duplicate')+row('w26z4j15CQU','wrong','wrong')+'</feed>');
+ assert.equal(results.length,1);assert.equal(results[0].title,'One & two');assert.equal(results[0].playback,'external');assert.equal(results[0].review,'unreviewed');
+ assert.throws(()=>parseUploads('<feed/>'));
+});
