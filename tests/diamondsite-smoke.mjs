@@ -65,6 +65,18 @@ try {
     report.checks.push({name:label+' address-adjacent DIAMOND and in-row browser controls',status:'passed'});
   }
   await checkDockedAssistant('desktop homepage');
+  async function checkCrystalTypography(label,selectors){
+    const result=await page.evaluate(selectors=>{
+      const values=selectors.map(selector=>{const el=document.querySelector(selector);const style=getComputedStyle(el);return {selector,clip:style.backgroundClip,gradient:style.backgroundImage,shadow:style.textShadow,text:el.textContent.trim()}});
+      const input=document.querySelector('#browserAddress'),inputStyle=getComputedStyle(input);
+      return {values,inputClip:inputStyle.backgroundClip,inputShadow:inputStyle.textShadow};
+    },selectors);
+    assert(result.values.every(value=>value.text&&value.clip==='text'&&value.gradient.includes('linear-gradient')),label+' headings/body must use actual crystal text gradients');
+    assert.notEqual(result.inputClip,'text','URL input must retain solid text');
+    assert.equal(result.inputShadow,'none','URL input should remain crisp');
+    report.checks.push({name:label+' crystal gradients and readable solid URL',status:'passed'});
+  }
+  await checkCrystalTypography('desktop home',['.intro h1','.intro p']);
   assert.equal(await page.locator('#browserMenuButton').count(),0);
   assert(!(await page.locator('#browserBack').isVisible())&&!(await page.locator('#browserForward').isVisible()));
   assert(await page.locator('#browserReload').isVisible()&&await page.locator('#browserReload').isEnabled());
@@ -98,8 +110,9 @@ try {
     await page.evaluate(()=>{document.querySelector('body>main').scrollTop=0;});
   }
   await checkInFlowFooter('desktop');
-  await page.setViewportSize({width:375,height:812});
+  await page.setViewportSize({width:390,height:844});
   await checkDockedAssistant('mobile homepage');
+  await checkCrystalTypography('390px mobile home',['.intro h1','.intro p']);
   await checkInFlowFooter('mobile');
   // Verify the footer support action uses the existing assistant without sending a message.
   await page.locator('#diamondFooterAsk').scrollIntoViewIfNeeded();
@@ -265,6 +278,7 @@ try {
     return !/searching|loading/i.test(status) && document.querySelector('#results')?.children.length > 0;
   }, { timeout: 60000 });
   assert.equal(await page.locator('#diamondSiteFooter').isVisible(),false,'Footer must not obstruct search results');
+  await checkCrystalTypography('desktop search results',['#results .result a','#results .snippet']);
   report.checks.push({ name: 'web search UI interaction', status: 'passed' });
 
   await page.locator('.tab[data-kind="news"]').click();
@@ -373,6 +387,7 @@ try {
   await page.evaluate(()=>document.activeElement?.blur());
   await page.waitForTimeout(270);
   await checkDockedAssistant('mobile search results');
+  await checkCrystalTypography('mobile search results',['#results .result a','#results .snippet']);
   // Actual search-result scrolling, not just a synthetic swipe, must hide the
   // entire mobile top shell and reveal it on a short scroll in the other direction.
   const y = await page.evaluate(()=>{const el=document.scrollingElement;el.scrollTop=Math.min(220,el.scrollHeight-el.clientHeight);return el.scrollTop});
