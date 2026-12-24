@@ -39,6 +39,32 @@ try {
     assert.equal(await page.locator(`.tab[data-kind="${kind}"]`).count(), 1, `Missing ${kind} tab`);
   }
   report.checks.push({ name: 'homepage and search tabs', status: 'passed' });
+  async function checkDockedAssistant(label,exercise=false){
+    const box=await page.evaluate(()=>{
+      const address=document.querySelector('#browserAddress'),ai=document.querySelector('#aiLaunch'),profile=document.querySelector('#memberAvatar'),menu=document.querySelector('#browserMenuButton'),toolbar=document.querySelector('.browser-toolbar');
+      const a=address.getBoundingClientRect(),b=ai.getBoundingClientRect(),t=toolbar.getBoundingClientRect(),p=profile.getBoundingClientRect(),m=menu.getBoundingClientRect(),image=ai.querySelector('img').getBoundingClientRect();
+      return {single:document.querySelectorAll('#aiLaunch').length,adjacent:address.nextElementSibling===ai,position:getComputedStyle(ai).position,profilePosition:getComputedStyle(profile.parentElement).position,menuPosition:getComputedStyle(menu.parentElement).position,gap:b.left-a.right,centerDelta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),inside:b.left>=t.left-1&&b.right<=t.right+1&&b.top>=t.top-1&&b.bottom<=t.bottom+1,profileInRow:p.top>=t.top-1&&p.bottom<=t.bottom+1,menuInRow:m.top>=t.top-1&&m.bottom<=t.bottom+1,fit:image.width<=b.width&&image.height<=b.height,addressWidth:a.width};
+    });
+    assert.equal(box.single,1);
+    assert(box.adjacent&&box.position!=='fixed'&&box.inside,label+' DIAMOND toggle must sit in address toolbar');
+    assert(box.gap>=-1&&box.gap<=12&&box.centerDelta<=3,label+' DIAMOND toggle must directly adjoin and align with URL field: '+JSON.stringify(box));
+    assert(box.profilePosition!=='fixed'&&box.menuPosition!=='fixed'&&box.profileInRow&&box.menuInRow,label+' member/menu controls must not float at page bottom');
+    assert(box.fit&&box.addressWidth>=60,label+' icon must fit and address must remain usable');
+    if(exercise){
+      const address=await page.locator('#browserAddress').inputValue();
+      await page.locator('#aiLaunch').click();
+      assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'false');
+      assert.equal(await page.locator('#aiLaunch').getAttribute('aria-expanded'),'true');
+      await page.waitForTimeout(240);
+      await page.locator('#aiClose').click();
+      assert.equal(await page.locator('#aiPanel').getAttribute('aria-hidden'),'true');
+      assert.equal(await page.locator('#aiLaunch').getAttribute('aria-expanded'),'false');
+      assert.equal(await page.locator('#browserAddress').inputValue(),address);
+      await page.waitForTimeout(240);
+    }
+    report.checks.push({name:label+' address-adjacent DIAMOND and in-row browser controls',status:'passed'});
+  }
+  await checkDockedAssistant('desktop homepage');
   async function checkInFlowFooter(label) {
     await page.locator('#diamondSiteFooter').waitFor({state:'attached'});
     const before=await page.evaluate(()=>{
@@ -61,6 +87,7 @@ try {
   }
   await checkInFlowFooter('desktop');
   await page.setViewportSize({width:375,height:812});
+  await checkDockedAssistant('mobile homepage');
   await checkInFlowFooter('mobile');
   // Verify the footer support action uses the existing assistant without sending a message.
   await page.locator('#diamondFooterAsk').scrollIntoViewIfNeeded();
@@ -259,6 +286,7 @@ try {
   await page.locator('#query').press('Enter');
   await page.waitForFunction(() => document.body.classList.contains('browser-search-mode'), { timeout: 60000 });
   await page.locator('#browserAddress').waitFor({ state: 'visible', timeout: 15000 });
+  await checkDockedAssistant('desktop search results');
 
   await page.locator('#browserAddress').fill('https://example.com');
   await page.locator('#browserAddress').press('Enter');
@@ -268,6 +296,7 @@ try {
   await page.locator('.browser-frame:not([hidden])').waitFor({state:'visible'});
   assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'), 'https://example.com/');
   assert.equal(await page.locator('#browserOpenOriginal').getAttribute('href'), 'https://example.com/');
+  await checkDockedAssistant('desktop website',true);
   report.checks.push({ name: 'browser address bar opens explicit websites in-site with the toolbar', status: 'passed' });
 
   // Publishers can prohibit embedding full pages. The shell remains navigable
@@ -302,6 +331,7 @@ try {
   await page.setViewportSize({width:375,height:812});
   await page.evaluate(()=>document.activeElement?.blur());
   await page.waitForTimeout(270);
+  await checkDockedAssistant('mobile search results');
   // Actual search-result scrolling, not just a synthetic swipe, must hide the
   // entire mobile top shell and reveal it on a short scroll in the other direction.
   const y = await page.evaluate(()=>{const el=document.scrollingElement;el.scrollTop=Math.min(220,el.scrollHeight-el.clientHeight);return el.scrollTop});
@@ -335,8 +365,11 @@ try {
   await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('.browser-toolbar').getBoundingClientRect().height<=1);
   const expandedFrameHeight = (await page.locator('.browser-frame-wrap').boundingBox()).height;
   assert(expandedFrameHeight>initialFrameHeight+35,'Embedded website should take the freed browser chrome space');
+  assert.equal(await page.locator('#aiLaunch').evaluate(el=>getComputedStyle(el).opacity),'0','Assistant follows hidden mobile browser chrome');
   await swipe('.browser-swipe-edge-left',0,20);
   await page.waitForFunction(()=>!document.body.classList.contains('browser-chrome-hidden')&&document.querySelector('.browser-toolbar').getBoundingClientRect().height>=30);
+  await page.waitForTimeout(220);
+  await checkDockedAssistant('mobile website after reverse swipe');
   await swipe('.browser-swipe-edge-left',0,-95);
   await page.waitForFunction(()=>document.body.classList.contains('browser-chrome-hidden'));
   report.checks.push({name:'mobile website edge swipe collapses browser chrome, expands page and reveals controls',status:'passed'});
@@ -357,6 +390,7 @@ try {
   assert.equal(new URL(page.url()).origin, new URL(base).origin);
   assert.equal(await page.locator('#browserAddress').inputValue(), resultURL);
   assert(await page.locator('.browser-toolbar').isVisible());
+  await checkDockedAssistant('mobile clicked search-result website',true);
   await swipe('.browser-swipe-edge-left',110);
   await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
   assert.equal(await page.locator('#browserAddress').inputValue(), 'NASA Artemis mission');
