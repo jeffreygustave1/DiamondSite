@@ -15,6 +15,17 @@ try{
  });
  await page.goto(BASE+'/?cinema-smoke=1',{waitUntil:'domcontentloaded',timeout:45000});
  await page.getByRole('heading',{name:'The Last Light',exact:true}).waitFor({timeout:45000});
+ // Canonical DIAMOND Core source verification: acceptable live or explicitly stale metadata.
+ const central=await page.request.get(BASE+'/api/creator-uploads',{timeout:20000});
+ const metadata=await central.json();
+ assert.ok([200,503].includes(central.status()));assert.equal(metadata.creator,'BingeBites Drama');
+ assert.equal(metadata.playlist,'https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg');
+ assert.ok(metadata.items.length>0,'Verified central metadata must remain available even when RSS is down');
+ assert.ok(metadata.engine&&metadata.source&&metadata.permissionScope,'Canonical service provenance required');
+ assert.equal(new Set(metadata.items.map(x=>x.id)).size,metadata.items.length);
+ for(const item of metadata.items){assert.equal(item.playback,'external');assert.equal(item.review,'unreviewed');assert.equal(item.url,'https://www.youtube.com/watch?v='+item.id)}
+ if(central.status()===503){assert.equal(metadata.stale,true);assert.ok(Number.isFinite(Date.parse(metadata.metadataVerifiedAt)));assert.equal(central.headers()['cache-control'],'no-store')}
+ console.log('Canonical creator discovery',JSON.stringify({http:central.status(),engine:metadata.engine,engineVersion:metadata.engineVersion,source:metadata.source,permissionScope:metadata.permissionScope,items:metadata.items.length,stale:metadata.stale,metadataVerifiedAt:metadata.metadataVerifiedAt}));
  const ai=page.locator('#aiMoviePlayer');
  await ai.scrollIntoViewIfNeeded();
  const decode=await ai.evaluate(v=>v.canPlayType('video/mp4; codecs="avc1.42E01E"'));
