@@ -45,6 +45,9 @@ jobs:
       - name: Test licensed Haiti culture, official football and ESPN headline metadata
         run: node --test tests/haiti-spotlight.test.mjs tests/sports-headlines.test.mjs
 
+      - name: Test authorized two-clip original 3D preview sequence
+        run: node --test tests/original-3d-preview.test.mjs
+
       - name: Test privacy-preserving weather API
         run: node --test tests/home-weather.test.mjs
 
