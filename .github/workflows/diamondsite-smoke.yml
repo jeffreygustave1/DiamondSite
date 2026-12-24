@@ -51,6 +51,9 @@ jobs:
       - name: Test privacy-preserving weather API
         run: node --test tests/home-weather.test.mjs
 
+      - name: Test privacy-preserving address lookup and deterministic AI adapter
+        run: node --test tests/address-map.test.mjs
+
       - name: Install Playwright
         run: |
           npm install --no-save playwright
@@ -168,3 +171,15 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/tab-refresh-browser.mjs
+
+      - name: Test Maps UI and explicit foreground location
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/map-experience-browser.mjs
+
+      - name: Test published public Census geocoder example and Core response
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/live-address-map.mjs
