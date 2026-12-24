@@ -39,7 +39,7 @@ try {
  const home=async()=>{await page.locator('#browserTabs [data-browser-tab="'+homeTab+'"]').click();await page.waitForFunction(()=>document.body.classList.contains('browser-newtab-mode'))};
  assert.equal(await cards.first().locator('.creator-source-play').count(),0);assert.equal(await cards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/Inline unavailable/);
  let before=await tabCount();await cards.first().locator('.creator-poster').click();assert.equal(await tabCount(),before);assert.equal(popupCount,0);
- await internalSource(cards.first().locator('.creator-watch-link'));await nativeClick(page.locator('#browserOpenOriginal'));await home();
+ await internalSource(cards.first().locator('.creator-watch-link'));assert(await page.locator('#browserFrameNote .browser-blocked-original').isVisible());await nativeClick(page.locator('#browserFrameNote .browser-blocked-original'));await home();
  assert.equal(await fruitCards.first().locator('.creator-source-play').count(),0);assert.equal(await fruitCards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');
  before=await tabCount();await fruitCards.first().locator('.creator-poster').click();assert.equal(await tabCount(),before);
  await internalSource(fruitCards.first().locator('.creator-watch-link'));await home();
