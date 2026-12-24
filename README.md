@@ -43,3 +43,7 @@ The development preview calls the dedicated `diamondsite-assistant-dev` Worker t
 ## Infrastructure portability
 
 See [docs/PORTABILITY.md](docs/PORTABILITY.md) for the current provider-dependency inventory, recovery status, and staged plan for self-hosting and disaster recovery. This is a planning document; independent backups and failover are not yet operational.
+
+## Shared assistant controls
+
+The common composer GIF, screen-sharing control labels, and styling load from `https://diamondchat.pages.dev/diamond-ai-controls.js`. Update that shared asset rather than forking these controls per product. Browser tab capture still requires the browser's own source picker; live observation needs no additional DIAMOND-specific confirmation after the member selects a tab.
