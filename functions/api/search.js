@@ -36,27 +36,127 @@ function isLikelyVideoResult(item) {
     /\b(video|watch|trailer|documentary|lecture|talk|episode|interview|webinar|livestream|full episode)\b/i.test(pathAndText);
 }
 
-function webResultRank(item, query) {
-  const title = cleanText(item?.title || "").toLowerCase();
-  const snippet = cleanText(item?.snippet || "").toLowerCase();
-  const text = title + " " + snippet;
-  const host = (() => { try { return new URL(item.url).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } })();
-  const terms = [...new Set(String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [])];
-  let score = 0;
-  for (const term of terms) {
-    if (title.includes(term)) score += 3;
-    if (snippet.includes(term)) score += 1;
+// Relevance comes before publisher authority. Keep Wikipedia available while
+// treating its language/mobile editions as one publisher, not diverse websites.
+const WEB_STOP_WORDS=new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","which","who","why","with","do","does","can","me","about"]);
+const WEB_MULTI_TENANT=new Set(["pages.dev","github.io","blogspot.com","wordpress.com","wixsite.com","notion.site","vercel.app","netlify.app","myshopify.com","tumblr.com","substack.com"]);
+const WEB_COUNTRY_SUFFIXES=new Set(["co.uk","org.uk","ac.uk","gov.uk","com.au","net.au","org.au","co.nz","co.jp","co.in","com.br","com.mx","co.za","com.sg"]);
+function webHost(item){try{return new URL(typeof item==="string"?item:item?.url).hostname.toLowerCase().replace(/\.$/,"")}catch{return ""}}
+function isWikipedia(item){return /(^|\.)wikipedia\.org$/.test(webHost(item))}
+function isWikipediaMirror(item){return !isWikipedia(item)&&/(?:[-–—|]\s*Wikipedia\b|\bWikipedia, the free encyclopedia\b)/i.test(cleanText(item?.title||""))}
+function wikiExcluded(query){return /(?:-\s*(?:site:)?|\b(?:NOT|without|exclude|excluding)\s+(?:site:)?)(?:[a-z]+\.)?wikipedia(?:\.org)?\b/i.test(String(query||""))}
+function wikiRequested(query){return !wikiExcluded(query)&&/\bwikipedia(?:\.org)?\b/i.test(String(query||""))}
+function webPublisher(item){
+  const host=webHost(item).replace(/^(?:www\.|m\.)+/,"");
+  if(!host)return "";
+  if(isWikipedia(item))return "wikipedia.org";
+  const labels=host.split(".");
+  if(labels.length<=2)return host;
+  const suffix=labels.slice(-2).join(".");
+  return WEB_MULTI_TENANT.has(suffix)||WEB_COUNTRY_SUFFIXES.has(suffix)?labels.slice(-3).join("."):suffix;
+}
+function webURLKey(item){
+  try{
+    const url=new URL(typeof item==="string"?item:item.url);
+    if(!["http:","https:"].includes(url.protocol)||url.username||url.password)return "";
+    let host=url.hostname.toLowerCase().replace(/^www\./,"");
+    if(/(^|\.)wikipedia\.org$/.test(host))host=host.replace(/\.m\.wikipedia\.org$/,".wikipedia.org").replace(/^m\.wikipedia\.org$/,"wikipedia.org");
+    url.hash="";
+    for(const key of [...url.searchParams.keys()])if(/^(?:utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|_hsenc|_hsmi)$/i.test(key))url.searchParams.delete(key);
+    url.searchParams.sort();
+    let path=url.pathname.replace(/\/+$/,"")||"/";
+    if(/(^|\.)wikipedia\.org$/.test(host)&&path.startsWith("/wiki/"))try{path=decodeURIComponent(path).replace(/ /g,"_")}catch{}
+    return host+(url.port?":"+url.port:"")+path+url.search;
+  }catch{return ""}
+}
+function webTerms(value){return [...new Set(String(value||"").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])]}
+function webQueryTerms(query){
+  const q=String(query||"").replace(/(?:^|\s)-?(?:site|inurl|intitle|filetype):[^\s]+/gi," ").replace(/\b(?:NOT|OR|AND)\b/g," ");
+  return webTerms(q).filter(term=>!WEB_STOP_WORDS.has(term)&&!((wikiRequested(query)||wikiExcluded(query))&&["wikipedia","org","wiki"].includes(term))).slice(0,12);
+}
+function webWordMatches(words,term){
+  if(words.has(term))return true;
+  if(term.length<4||/^\d+$/.test(term))return false;
+  if(words.has(term+"s")||(term.endsWith("s")&&words.has(term.slice(0,-1))))return true;
+  return term.endsWith("ies")&&words.has(term.slice(0,-3)+"y");
+}
+function webMatch(item,query){
+  const terms=webQueryTerms(query),title=cleanText(item?.title||"").normalize("NFKC").toLowerCase(),snippet=cleanText(item?.snippet||"").normalize("NFKC").toLowerCase();
+  let path="";try{path=decodeURIComponent(new URL(item.url).pathname)}catch{}
+  const titleWords=new Set(webTerms(title)),snippetWords=new Set(webTerms(snippet)),hostWords=new Set(webTerms(webHost(item))),pathWords=new Set(webTerms(path));
+  const titleHits=terms.filter(t=>webWordMatches(titleWords,t)).length,hostHits=terms.filter(t=>webWordMatches(hostWords,t)).length,snippetHits=terms.filter(t=>webWordMatches(snippetWords,t)).length,pathHits=terms.filter(t=>webWordMatches(pathWords,t)).length;
+  const matched=terms.filter(t=>[titleWords,hostWords,snippetWords,pathWords].some(words=>webWordMatches(words,t)));
+  const meaningful=terms.filter(t=>!(/^\d+$/.test(t)));
+  return {terms,title,snippet,titleHits,hostHits,snippetHits,pathHits,matched:matched.length,meaningfulMatched:meaningful.filter(t=>matched.includes(t)).length,meaningfulTotal:meaningful.length,coverage:terms.length?matched.length/terms.length:1,phrase:terms.length>=2&&title.includes(terms.join(" "))};
+}
+function webResultRank(item,query){
+  const m=webMatch(item,query),host=webHost(item),publisher=webPublisher(item);
+  const topic=m.coverage>=0.5&&(!m.meaningfulTotal||m.meaningfulMatched>0);
+  let score=m.titleHits*5+m.hostHits*3+m.snippetHits*2+m.pathHits*1.5+m.coverage*10;
+  if(m.phrase)score+=5;
+  if(m.terms.length>1&&m.coverage===1)score+=5;
+  if(m.titleHits||m.hostHits)score+=3;
+  // A government page mentioning a number cannot outrank actual phone sites.
+  if(topic){
+    if(m.terms.includes(publisher.split(".")[0])&&!isWikipedia(item))score+=7;
+    if(/(?:^|\.)gov$/.test(host)||/(?:^|\.)gov\.[a-z]{2}$/.test(host))score+=4;
+    else if(/(?:^|\.)edu$/.test(host)||/(?:^|\.)ac\.[a-z]{2}$/.test(host))score+=3;
+    if(/(?:^|\.)(?:who\.int|un\.org|europa\.eu|nationalacademies\.org)$/.test(host))score+=2;
+    if(/\b(?:official website|press release|official statement|technical documentation|research paper|dataset|annual report)\b/.test(m.title+" "+m.snippet))score+=2;
+  }else score-=8;
+  if(isWikipedia(item)){
+    score+=wikiRequested(query)?28:-12;
+    if(/^en(?:\.m)?\.wikipedia\.org$/.test(host))score+=3;
+    let articlePath="";try{articlePath=decodeURIComponent(new URL(item.url).pathname)}catch{}
+    if(/^\/wiki\/(?:Wikipedia|Talk|Help|Category|File|Template|Portal|User|Special):/i.test(articlePath))score-=16;
   }
-  if (terms.length > 1 && terms.every(term => title.includes(term))) score += 3;
-  if (/\.gov$/.test(host)) score += 5;
-  else if (/\.edu$/.test(host)) score += 4;
-  if (/who\.int|un\.org|europa\.eu|nasa\.gov|noaa\.gov|cdc\.gov|nih\.gov|nationalacademies\.org|congress\.gov|sec\.gov|federalreserve\.gov/.test(host)) score += 3;
-  if (/wikipedia\.org$/.test(host) && !/\bwikipedia\b/i.test(query)) score -= 9;
-  if (/britannica\.com$/.test(host) && !/\bencyclopedia\b/i.test(query)) score -= 3;
-  if (/dictionary\.com$|merriam-webster\.com$|cambridge\.org/.test(host) && !/\b(definition|meaning|dictionary)\b/i.test(query)) score -= 4;
-  if (/press release|official statement|technical documentation|research paper|dataset|annual report/.test(text)) score += 2;
-  if (/sponsored|affiliate|coupon|promo code/.test(text)) score -= 3;
+  else if(isWikipediaMirror(item))score-=18;
+  if(/(?:^|\.)britannica\.com$/.test(host)&&!/\bencyclopedia\b/i.test(query))score-=3;
+  if(/(?:^|\.)(?:dictionary\.com|merriam-webster\.com|cambridge\.org)$/.test(host)&&!/\b(definition|meaning|dictionary)\b/i.test(query))score-=4;
+  if(/\b(?:sponsored|affiliate|coupon|promo code)\b/.test(m.title+" "+m.snippet))score-=3;
+  if(item.source==="DiamondSite Index")score-=1;
+  const published=Date.parse(item.publishedAt||"");
+  if(Number.isFinite(published)&&published<=Date.now()&&/\b(?:latest|today|current|recent|this week|news|20\d{2})\b/i.test(query)){
+    const days=(Date.now()-published)/86400000;if(days<=30)score+=3;else if(days<=365)score+=1;
+  }
   return score;
+}
+function isDirectWebResult(item){
+  if(!webURLKey(item))return false;
+  try{
+    const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,"");
+    return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
+  }catch{return false}
+}
+function localWebMatch(item,query){
+  if(item.source!=="DiamondSite Index")return true;
+  const m=webMatch(item,query);
+  if(!m.terms.length||m.meaningfulTotal&&!m.meaningfulMatched)return false;
+  return m.coverage>=0.5&&(m.titleHits+m.hostHits+m.pathHits>0||m.coverage===1);
+}
+function orderWebPublishers(items,perPublisher=2){
+  const counts=new Map(),first=[],overflow=[];
+  for(const item of items){const key=webPublisher(item),count=counts.get(key)||0;(count<perPublisher?first:overflow).push(item);counts.set(key,count+1)}
+  return first.concat(overflow);
+}
+function rankWebResults(items,query){
+  const seen=new Map();
+  for(const item of items){
+    if(!isDirectWebResult(item)||!localWebMatch(item,query))continue;
+    if(wikiExcluded(query)&&(isWikipedia(item)||isWikipediaMirror(item)))continue;
+    const key=webURLKey(item),prior=seen.get(key);
+    if(!prior||webResultRank(item,query)>webResultRank(prior,query))seen.set(key,item);
+  }
+  const sorted=[...seen.values()].sort((a,b)=>webResultRank(b,query)-webResultRank(a,query));
+  const genuineWiki=sorted.filter(isWikipedia),mirrors=sorted.filter(isWikipediaMirror),direct=sorted.filter(item=>!isWikipedia(item)&&!isWikipediaMirror(item));
+  if(wikiRequested(query))return genuineWiki.concat(orderWebPublishers(direct),genuineWiki.length?[]:mirrors.slice(0,1)).slice(0,MAX_RESULTS);
+  // If enough topical results exist, omit clearly unrelated provider matches.
+  // Keep weakly lexical matches when the coverage is sparse; synonyms can be real.
+  const topical=direct.filter(item=>webMatch(item,query).coverage>=0.5);
+  const candidates=topical.length>=3?direct.filter(item=>webMatch(item,query).matched>0||!webQueryTerms(query).length):direct;
+  const ordered=orderWebPublishers(candidates),wikiLimit=ordered.length>=5?2:ordered.length?1:2;
+  const selectedWiki=genuineWiki.slice(0,wikiLimit),at=Math.min(6,ordered.length);
+  return ordered.slice(0,at).concat(selectedWiki,ordered.slice(at)).slice(0,MAX_RESULTS);
 }
 
 function diversifyByDomain(items, perDomain = 3) {
@@ -356,12 +456,14 @@ async function fetchGoogleNews(query,page=0){
     };
   }).filter(Boolean);
 }
-async function fetchWikipediaSearch(query){
-  const url=new URL("https://en.wikipedia.org/w/api.php");url.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:query,gsrlimit:String(MAX_RESULTS),prop:"extracts",exintro:"1",explaintext:"1",format:"json",origin:"*"}).toString();
-  const response=await fetch(url,{headers:{"User-Agent":"DiamondSite/1.0 (public web search)","Accept":"application/json"},signal:AbortSignal.timeout(7000)});
+async function fetchWikipediaSearch(query,limit=12,timeoutMs=3500){
+  const topic=String(query||"").replace(/(?:^|\s)(?:site:)?(?:[a-z]+\.)?wikipedia(?:\.org)?\b/gi," ").trim()||String(query||"");
+  const count=Math.min(12,Math.max(1,limit)),url=new URL("https://en.wikipedia.org/w/api.php");
+  url.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:topic,gsrlimit:String(count),prop:"info|extracts",inprop:"url",exintro:"1",explaintext:"1",exchars:"400",exlimit:String(count),format:"json",origin:"*"}).toString();
+  const response=await fetch(url,{headers:{"User-Agent":"DiamondSite/1.0 (+https://diamondsite.pages.dev; public reference search)","Accept":"application/json"},signal:AbortSignal.timeout(timeoutMs)});
   if(!response.ok)throw new Error("Wikipedia search returned "+response.status);
   const data=await response.json();
-  return Object.values(data.query?.pages||{}).map(page=>({title:cleanText(page.title),url:"https://en.wikipedia.org/?curid="+encodeURIComponent(page.pageid),displayUrl:"Wikipedia",snippet:cleanText(page.extract||""),source:"Wikipedia"})).filter(item=>item.title&&item.url);
+  return Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0)).map(page=>({title:cleanText(page.title),url:safeHttpUrl(page.fullurl)||"https://en.wikipedia.org/wiki/"+encodeURIComponent(String(page.title||"").replace(/ /g,"_")),displayUrl:"Wikipedia",snippet:cleanText(page.extract||"").slice(0,400),source:"Wikipedia"})).filter(item=>item.title&&item.url&&isWikipedia(item));
 }
 
 function parseDuckDuckGoLite(html, source) {
@@ -718,8 +820,10 @@ async function fetchLocalIndex(env, query, page=0) {
     ? allTerms.filter(term => !stopWords.has(term.toLowerCase()))
     : allTerms).slice(0, 10);
   if (!terms.length) return [];
-  const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" OR ");
+  const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
   const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
+  // Narrow the local FTS scan: never pad a phone search with unrelated pages that only match a version number.
+  const localLimit=24;
   try {
     const found = await env.DB.prepare(
       "SELECT p.title, p.url, p.hostname, p.fetched_at, " +
@@ -728,7 +832,7 @@ async function fetchLocalIndex(env, query, page=0) {
       "WHERE search_pages_fts MATCH ? " +
       "ORDER BY CASE WHEN lower(p.title) LIKE ? THEN 0 ELSE 1 END, " +
       "bm25(search_pages_fts, 8.0, 4.0, 1.0), p.fetched_at DESC LIMIT ? OFFSET ?"
-    ).bind(matchQuery, phrase, MAX_RESULTS, page * MAX_RESULTS).all();
+    ).bind(matchQuery, phrase, localLimit, page * localLimit).all();
     return (found.results || []).map(item => ({
       title: cleanText(item.title) || item.hostname,
       url: safeHttpUrl(item.url),
@@ -1046,29 +1150,35 @@ async function productSourceShopping(query, apiKey) {
 // Do not let one slow index hold useful Web results hostage. All providers start
 // immediately; a short grace budget preserves good coverage. If too few results
 // are available, wait for the remaining providers instead of returning a weak set.
-async function settleWebProviders(tasks, softBudgetMs=3200) {
-  const outcomes = tasks.map(() => ({status:"fulfilled",value:[]}));
-  let remaining = tasks.length, softExpired = false, done = false;
-  let timer;
-  return new Promise(resolve => {
-    const finish = () => {
-      if(done) return;
-      done=true;
-      clearTimeout(timer);
+async function settleWebProviders(tasks, query, softBudgetMs=3200, hardBudgetMs=8000) {
+  const outcomes=tasks.map(()=>({status:"fulfilled",value:[]}));
+  let remaining=tasks.length,softExpired=false,done=false,softTimer,hardTimer;
+  return new Promise(resolve=>{
+    const finish=()=>{
+      if(done)return;
+      done=true;clearTimeout(softTimer);clearTimeout(hardTimer);
       resolve(outcomes.slice());
     };
-    const maybeFinish = () => {
-      if(done) return;
-      const available = outcomes.filter(item=>item.status==="fulfilled" && item.value.length);
-      const unique = new Set(available.flatMap(item=>item.value.map(result=>result.url).filter(Boolean))).size;
-      if(!remaining || (available.length>=2 && unique>=24) || (softExpired && unique>=8)) finish();
+    const maybeFinish=()=>{
+      if(done)return;
+      const available=outcomes.filter(item=>item.status==="fulfilled"&&item.value.length);
+      const candidates=available.flatMap(item=>item.value).filter(isDirectWebResult);
+      const direct=candidates.filter(item=>!isWikipedia(item)&&!isWikipediaMirror(item)&&webMatch(item,query).coverage>=0.5);
+      const unique=new Set(direct.map(webURLKey)).size;
+      const publishers=new Set(direct.map(webPublisher)).size;
+      const wikiCount=new Set(candidates.filter(isWikipedia).map(webURLKey)).size;
+      const strongDirect=available.length>=2&&unique>=24&&publishers>=4;
+      const enoughDirect=softExpired&&unique>=8&&publishers>=3;
+      const enoughWiki=wikiRequested(query)&&softExpired&&wikiCount>=4;
+      if(!remaining||(wikiRequested(query)?enoughWiki:(strongDirect||enoughDirect)))finish();
     };
-    timer = setTimeout(() => { softExpired=true; maybeFinish(); }, softBudgetMs);
+    softTimer=setTimeout(()=>{softExpired=true;maybeFinish()},softBudgetMs);
+    hardTimer=setTimeout(finish,hardBudgetMs);
     tasks.forEach((task,index)=>Promise.resolve(task).then(
-      value => { outcomes[index]={status:"fulfilled",value:Array.isArray(value)?value:[]}; },
-      reason => { outcomes[index]={status:"rejected",reason}; }
-    ).finally(()=>{remaining--;maybeFinish();}));
-    if(!remaining) finish();
+      value=>{outcomes[index]={status:"fulfilled",value:Array.isArray(value)?value:[]}},
+      reason=>{outcomes[index]={status:"rejected",reason}}
+    ).finally(()=>{remaining--;maybeFinish()}));
+    if(!remaining)finish();
   });
 }
 
@@ -1373,17 +1483,18 @@ export async function onRequestGet({ request, env }) {
     kind==="web"?fetchMojeekSearch(providerQuery,page):Promise.resolve([]),
     kind==="news"?fetchGoogleNews(query,page):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
-    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
+    kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
+    kind==="web"&&page===0&&wikiRequested(query)?fetchWikipediaSearch(query):Promise.resolve([])
   ];
   const [settledProviders, indexed] = await Promise.all([
-    kind==="web" ? settleWebProviders(providerTasks) : Promise.allSettled(providerTasks),
+    kind==="web" ? settleWebProviders(providerTasks,query) : Promise.allSettled(providerTasks),
     indexedPromise
   ]);
   if (indexed.length) {
     sources.push("DiamondSite Index");
     appendUnique(indexed);
   }
-  const [duckResult,bingResult,braveResult,yahooResult,mojeekResult,googleNewsResult,youtubeResult,bhResult] = settledProviders;
+  const [duckResult,bingResult,braveResult,yahooResult,mojeekResult,googleNewsResult,youtubeResult,bhResult,wikiResult] = settledProviders;
   const providerResults=[
     duckResult.status==="fulfilled"?(kind==="videos"?duckResult.value.filter(isLikelyVideoResult):duckResult.value):[],
     bingResult.status==="fulfilled"?(kind==="videos"?bingResult.value.filter(isLikelyVideoResult):bingResult.value):[],
@@ -1392,7 +1503,8 @@ export async function onRequestGet({ request, env }) {
     mojeekResult.status==="fulfilled"?mojeekResult.value:[],
     googleNewsResult.status==="fulfilled"?googleNewsResult.value:[],
     youtubeResult.status==="fulfilled"?youtubeResult.value:[],
-    bhResult.status==="fulfilled"?bhResult.value:[]
+    bhResult.status==="fulfilled"?bhResult.value:[],
+    wikiResult.status==="fulfilled"?wikiResult.value:[]
   ];
   const providerNames=kind==="news"
     ? ["DuckDuckGo News","Bing News","Brave News","Yahoo News",null,"Google News",null,null]
@@ -1400,14 +1512,16 @@ export async function onRequestGet({ request, env }) {
       ? ["DuckDuckGo video discovery","Bing Video Search","Brave Videos",null,null,null,"YouTube",null]
       : kind==="shopping"
         ? [null,null,null,null,null,null,null,"B&H Photo"]
-        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search","Mojeek",null,null,null];
+        : ["DuckDuckGo","Bing","Brave Search","Yahoo Search","Mojeek",null,null,null,"Wikipedia"];
   providerResults.forEach((items, index) => { if (items.length && providerNames[index]) sources.push(providerNames[index]); });
 
   const externalSeen = new Set(results.map(item => item.url));
-  for (let i = 0; i < Math.max(...providerResults.map(items => items.length)) && results.length < MAX_RESULTS; i++) {
+  // Collect bounded candidates from every available provider before ranking Web links.
+  const candidateLimit=kind==="web"?MAX_RESULTS*4:MAX_RESULTS;
+  for (let i = 0; i < Math.max(...providerResults.map(items => items.length)) && results.length < candidateLimit; i++) {
     for (const items of providerResults) {
       const item = items[i];
-      if (item?.url && !externalSeen.has(item.url) && results.length < MAX_RESULTS) {
+      if (item?.url && (kind==="web"||!externalSeen.has(item.url)) && results.length < candidateLimit) {
         externalSeen.add(item.url);
         results.push(item);
       }
@@ -1437,10 +1551,19 @@ export async function onRequestGet({ request, env }) {
 
   // Rank broad Web results toward query relevance and primary sources.
   // Encyclopedias remain available, but should not dominate ordinary searches.
-  if (kind === "web") results.sort((a, b) => webResultRank(b, query) - webResultRank(a, query));
-  // Keep a few strong pages from each publisher near the top instead of
-  // allowing one indexed domain to crowd out discovery.
-  results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
+  if (kind === "web") {
+    results=rankWebResults(results,query);
+    // A limited reference fallback is better than invented websites when
+    // every free index returns no usable links. Never pad ordinary results with Wiki.
+    if(!results.length&&!wikiExcluded(query)&&!wikiRequested(query)&&page===0){
+      const fallback=await fetchWikipediaSearch(query,2,2500).catch(()=>[]);
+      results=rankWebResults(fallback,query);
+    }
+    // Report sources actually represented by the returned links.
+    sources.splice(0,sources.length,...new Set(results.map(item=>item.source).filter(Boolean)));
+  }else{
+    results = diversifyByDomain(results, 3).slice(0, MAX_RESULTS);
+  }
   // News providers expose mixed absolute and relative publication dates.
   // Normalize only explicit provider dates and put the newest verified items first.
   if (kind === "news") {
@@ -1453,8 +1576,9 @@ export async function onRequestGet({ request, env }) {
       a._freshnessOrder - b._freshnessOrder
     ).map(({ _freshnessOrder, ...item }) => item);
   }
+  const onlyWiki=kind==="web"&&results.length>0&&results.every(isWikipedia)&&!wikiRequested(query);
   const notice = results.length
-    ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : "")
+    ? results.length + (kind === "shopping" ? " product listings · " : " results · ") + sources.join(" + ") + (kind === "shopping" ? " · Prices and availability can change; confirm on the merchant page." : kind === "videos" ? " · Video-related pages and sources from public search; playback is provided by the publisher." : onlyWiki ? " · Other free web sources returned no usable direct website links; these are reference results only." : "")
     : kind === "shopping" ? "No matching product listings were found at the available free merchant sources. Try a broader product name." : "No results available right now. DiamondSite's index may not cover this topic yet.";
   return Response.json({ results, sources, notice, page, hasMore: results.length >= MAX_RESULTS }, { headers: { "Cache-Control": "public, max-age=60" } });
 }
