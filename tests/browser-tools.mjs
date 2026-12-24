@@ -7,6 +7,9 @@ try{
 const page=await context.newPage();
 await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
 await page.route('**/api/search?**',route=>route.fulfill({json:{results:[{title:'Synthetic testing page',url:'https://example.com/',snippet:'Synthetic browser tools test',source:'Test'}],sources:['Test']}}));
+const jpg=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=80;c.height=50;const x=c.getContext('2d');x.fillStyle='#d98aa8';x.fillRect(0,0,80,50);return c.toDataURL('image/jpeg').split(',')[1]}),'base64');
+await page.route('https://example.com/background-fixture.jpg',route=>route.fulfill({contentType:'image/jpeg',body:jpg}));
+await page.route('**/api/discovery',route=>route.fulfill({json:{results:[{title:'Public fixture background headline',url:'https://example.com/story',thumbnail:'https://example.com/background-fixture.jpg',source:'Fixture publisher',publishedAt:'2026-12-24T12:00:00Z',snippet:'Synthetic authorized news fixture'}],sources:['Fixture publisher']}}));
 await page.goto(base,{waitUntil:'domcontentloaded'});
 await page.waitForFunction(()=>Boolean(window.DiamondBrowserTools));
 const dialog=page.locator('#diamondBrowserTools');
@@ -25,11 +28,16 @@ await page.waitForFunction(()=>document.documentElement.dataset.theme==='light')
 await page.emulateMedia({colorScheme:'dark'});
 await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');assert.equal(await storage('diamondsite-theme-v1'),'auto');await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');assert.equal(await page.locator('html').getAttribute('data-theme-preference'),'auto');await page.waitForFunction(()=>Boolean(window.DiamondBrowserTools));await open('appearance','Customize DiamondSite');
 await button('Dark').click();
-await dialog.getByLabel('Glass text brightness').selectOption('dim');
+assert.equal(await page.locator('html').getAttribute('data-background'),'live');assert.equal(await page.locator('html').getAttribute('data-live-background'),'weather');
+await button('Black').click();assert.equal(await page.locator('html').getAttribute('data-background'),'black');assert.equal(await page.locator('#homeWeatherBackdrop').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(9, 9, 9)');assert.equal(await page.locator('.weather-cloud').first().evaluate(el=>getComputedStyle(el).display),'none');
+await button('Pink').click();const pink=await page.locator('#homeWeatherBackdrop').evaluate(el=>getComputedStyle(el).backgroundImage);assert.match(pink,/rgb\(134, 84, 110\)/);await button('Green').click();const green=await page.locator('#homeWeatherBackdrop').evaluate(el=>getComputedStyle(el).backgroundImage);assert.notEqual(green,pink);
+await button('Live').click();await button('News').click();await page.waitForFunction(()=>document.querySelector('#homeBackgroundCredit')?.textContent.includes('Fixture publisher'));assert.equal(await page.locator('#homeCustomBackgroundImage').getAttribute('src'),'https://example.com/background-fixture.jpg');await button('Animated abstract').click();assert.equal(await page.locator('#homeWeatherBackdrop').evaluate(el=>getComputedStyle(el).animationName),'diamond-abstract-bg');await dialog.getByLabel('Reduce motion').check();assert.equal(await page.locator('#homeWeatherBackdrop').evaluate(el=>getComputedStyle(el).animationName),'none');await dialog.getByLabel('Reduce motion').uncheck();
+await dialog.getByLabel('Choose your own background picture').setInputFiles({name:'synthetic-background.jpg',mimeType:'image/jpeg',buffer:jpg});await page.waitForFunction(()=>document.documentElement.dataset.background==='custom');assert.match(await page.locator('#homeCustomBackgroundImage').getAttribute('src'),/^data:image\/jpeg;base64,/);assert.match(await storage('diamondsite-custom-background-v1'),/^data:image\/jpeg;base64,/);await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.documentElement.dataset.background==='custom');assert.match(await page.locator('#homeCustomBackgroundImage').getAttribute('src'),/^data:image\/jpeg;base64,/);await open('appearance','Customize DiamondSite');await button('Remove my picture').click();assert.equal(await storage('diamondsite-custom-background-v1'),null);assert.equal(await page.locator('html').getAttribute('data-background'),'live');await button('Weather').click();
+await dialog.getByLabel('Glass text brightness').selectOption('bright');const bright=await page.locator('html').evaluate(el=>getComputedStyle(el).getPropertyValue('--crystal-ink'));await dialog.getByLabel('Glass text brightness').selectOption('dim');assert.notEqual(await page.locator('html').evaluate(el=>getComputedStyle(el).getPropertyValue('--crystal-ink')),bright);
 await dialog.getByLabel('Accent color').selectOption('rose');
 await dialog.getByLabel('Content font size').selectOption('large');
 assert.equal(await page.locator('html').getAttribute('data-accent'),'rose');
-assert.equal(await page.locator('html').getAttribute('data-font'),'large');
+assert.equal(await page.locator('html').getAttribute('data-font'),'large');assert.equal(await page.locator('.intro p').evaluate(el=>getComputedStyle(el).fontSize),'17px');assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).getPropertyValue('--diamond-accent').trim()),'#bc91a0');
 assert.equal(await page.locator('#diamondFavoritesBar').count(),0);
 await dialog.getByLabel('Hide homepage news').check();
 assert.equal(await page.locator('html').getAttribute('data-hide-news'),'true');
