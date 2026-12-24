@@ -7,7 +7,7 @@ export function originals(raw){
  return t.parts.flatMap(p=>{const src=p?.srcs?.[0];if(!allowed.has(src)||used.has(src)||!Number.isFinite(p.duration)||p.duration<=0)return [];used.add(src);return [{title:t.title,src,duration:p.duration}]});
  });
 }
-if(typeof document!=='undefined'){
+if(typeof document!=='undefined'&&document.querySelector('#feed')&&document.querySelector('#clip')){
  const feed=document.querySelector('#feed'),status=document.querySelector('#status'),position=document.querySelector('#position'),prev=document.querySelector('#previous'),next=document.querySelector('#next');let cards=[],active=-1,observer,manualPause=new Set();
  function go(i){if(i>=0&&i<cards.length)cards[i].scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});}
  function sync(i){if(active===i)return;active=i;cards.forEach((c,n)=>{const v=c.querySelector('video');if(!v)return;if(n!==i)v.pause();else if(!document.hidden&&!manualPause.has(i))v.play().catch(()=>{});});position.textContent=i===cards.length-1?'End of feed':(i+1)+' / '+(cards.length-1);prev.disabled=i<=0;next.disabled=i>=cards.length-1;}
@@ -20,4 +20,20 @@ if(typeof document!=='undefined'){
  const end=document.createElement('article');end.className='end';const h=document.createElement('h1');h.textContent='You’re caught up.';const p=document.createElement('p');p.textContent='More original clips appear after review. Nothing repeats automatically.';end.append(h,p);feed.append(end);cards.push(end);
  const ratios=new Map();observer=new IntersectionObserver(es=>{es.forEach(e=>ratios.set(e.target,e.intersectionRatio));let best=-1,m=.55;cards.forEach((c,i)=>{if((ratios.get(c)||0)>m){m=ratios.get(c);best=i;}});if(best>=0)sync(best);},{root:feed,threshold:[0,.55,.8,1]});cards.forEach(c=>observer.observe(c));sync(0);
  }).catch(()=>{status.textContent='No approved originals are available right now. Please try again later.';prev.disabled=next.disabled=true;});
+}
+
+// Shared compact recommendations; no automatic replay, no offscreen or hoverless autoplay.
+export async function mountRecommendedShorts(root){
+ if(!root||root.dataset.diamondShortsMounted)return;root.dataset.diamondShortsMounted='true';
+ const reduced=matchMedia('(prefers-reduced-motion:reduce)'),hover=matchMedia('(hover:hover) and (pointer:fine)');let playing=null,visibility;
+ const pause=()=>{if(playing){playing.pause();playing=null;}};
+ const status=document.createElement('p');status.setAttribute('role','status');status.textContent='Loading original shorts…';root.append(status);
+ try{const res=await fetch('/assets/cinema-catalog.json',{credentials:'omit',cache:'no-store'});if(!res.ok)throw Error();const items=originals(await res.json());if(!items.length)throw Error();status.remove();
+ const row=document.createElement('div');row.className='diamond-shorts-row';root.append(row);
+ visibility=new IntersectionObserver(entries=>entries.forEach(e=>{if(!e.isIntersecting&&playing===e.target){pause();}}),{threshold:.15});
+ for(const item of items){const card=document.createElement('article');card.className='diamond-short-card';const v=document.createElement('video');v.src=item.src;v.muted=true;v.defaultMuted=true;v.playsInline=true;v.preload='metadata';v.loop=false;v.setAttribute('aria-label',item.title+' silent original preview');visibility.observe(v);
+ const caption=document.createElement('p');caption.textContent=item.title+' · '+item.duration+'s';const play=document.createElement('button');play.type='button';play.textContent='Play';play.setAttribute('aria-label','Play '+item.title);const start=()=>{if(document.hidden||v.ended)return;if(playing!==v){pause();playing=v;}v.play().catch(()=>{if(playing===v)playing=null;});};v.addEventListener('play',()=>play.textContent='Pause');v.addEventListener('pause',()=>play.textContent=v.ended?'Replay':'Play');v.addEventListener('ended',()=>{if(playing===v)playing=null;play.textContent='Replay';});play.onclick=()=>{if(!v.paused){pause();return;}if(v.ended)v.currentTime=0;start();};card.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&hover.matches&&!reduced.matches)start();});card.addEventListener('pointerleave',()=>{if(playing===v)pause();});card.append(v,caption,play);row.append(card);}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+ }catch{status.textContent='No approved original shorts available right now.'}
+ return {stop:pause,disconnect:()=>{pause();visibility?.disconnect();}};
 }
