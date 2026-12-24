@@ -1060,6 +1060,17 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
             <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
             <button class="topic-chip" type="button" data-query="AI microdramas and AI short films on TikTok">AI drama &amp; short films</button>
           </div></section>
+          <section class="discovery-panel spotlight" id="modernMovieDiscovery" aria-labelledby="modernMovieTitle">
+            <div class="discovery-panel-title"><span>Modern live-action movies</span><span>2026 · OFFICIAL WATCH LINKS</span></div>
+            <h3 id="modernMovieTitle">New-generation cinema</h3>
+            <p class="discover-note">Recent full live-action films with real actors, available at their official streaming provider. These links open the provider separately; no modern inline film edition has been verified for our music-free catalog.</p>
+            <div class="cinema-catalog-list">
+              <a class="cinema-catalog-item" href="https://tubitv.com/movies/100050541/kissing-is-the-easy-part" target="_blank" rel="noopener noreferrer">Kissing Is the Easy Part · 2026 · 1h 41m · Romance · Watch on Tubi ↗</a>
+              <a class="cinema-catalog-item" href="https://tubitv.com/movies/100049581/how-to-lose-a-popularity-contest" target="_blank" rel="noopener noreferrer">How to Lose a Popularity Contest · 2026 · 1h 43m · Romance / Comedy · Watch on Tubi ↗</a>
+              <a class="cinema-catalog-item" href="https://tubitv.com/explore/teen-movies" target="_blank" rel="noopener noreferrer">Explore more young-adult and teen movies at Tubi ↗</a>
+            </div>
+            <p class="discover-note">Provider availability may change. Future inline modern releases need authorized movie files; no 2027 releases are presented as currently available.</p>
+          </section>
           <section class="discovery-panel spotlight creator-spotlight" id="realisticAIspotlight" aria-labelledby="creatorSpotlightTitle">
             <div class="discovery-panel-title"><span>Realistic AI drama</span><span>YOUTUBE CREATOR SPOTLIGHT</span></div>
             <a class="creator-poster" data-creator-poster href="https://www.youtube.com/watch?v=vDMwHnG2foI" target="_blank" rel="noopener noreferrer" aria-label="Open featured AI drama on YouTube">
@@ -1083,7 +1094,7 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
             <details class="cinema-catalog" data-creator-browse><summary>Explore creator movies</summary><div data-creator-list class="cinema-catalog-list"></div></details>
             <div class="spotlight-links"><a href="https://www.youtube.com/@BingeBitesDrama-m6f" target="_blank" rel="noopener noreferrer">BingeBites Drama on YouTube ↗</a></div>
             <div id="realisticInlineSpotlight" data-cinema-feed="photoreal" hidden>
-              <h3 data-feed-title>Photorealistic AI movie</h3><p class="discover-note" data-feed-meta></p><p class="discover-note" data-feed-summary></p>
+              <h3 data-feed-title>Photorealistic AI movie</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div><p class="discover-note" data-feed-meta></p><p class="discover-note" data-feed-summary></p>
               <div class="cinema-video-home" data-cinema-video-home><video id="realisticMoviePlayer" class="cinema-video" controls muted playsinline preload="none" aria-label="Full photorealistic AI movie"></video></div>
               <div class="cinema-timeline"><input type="range" min="0" max="1" step="1" value="0" data-cinema-progress aria-label="Seek entire realistic AI movie" disabled><span data-cinema-time>0:00 / 0:00</span></div>
               <p class="discover-note cinema-status" data-cinema-status aria-live="polite"></p>
@@ -1096,8 +1107,8 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
             </div>
           </section>
           <section class="discovery-panel spotlight" id="movieSpotlight" data-cinema-feed="real" aria-labelledby="movieTitle">
-            <div class="discovery-panel-title"><span>Full real movies</span><span>CLASSIC CINEMA</span></div>
-            <h3 id="movieTitle" data-feed-title>Feature presentation</h3>
+            <div class="discovery-panel-title"><span>Classic movie archive</span><span>OPTIONAL · SILENT CINEMA</span></div>
+            <details id="classicArchive"><summary id="classicArchiveToggle">Open classic archive · play full films</summary><h3 id="movieTitle" data-feed-title>Feature presentation</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div>
             <p class="discover-note" id="movieMeta" data-feed-meta>Complete live-action public-domain movies · Silent</p>
             
             <div class="cinema-video-home" data-cinema-video-home>
@@ -1117,10 +1128,11 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
             </div>
             <details class="cinema-catalog" data-cinema-browse><summary>Browse live-action movies</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
             <div class="spotlight-links"><a data-cinema-source href="https://commons.wikimedia.org/wiki/File:Lady_of_the_Pavements_(1929).webm" target="_blank" rel="noopener noreferrer">Open full film at Wikimedia · Source &amp; rights ↗</a></div>
+          </details>
           </section>
           <section class="discovery-panel spotlight" id="aiMovieSpotlight" data-cinema-feed="ai" aria-labelledby="aiMovieTitle">
             <div class="discovery-panel-title"><span>Animated AI originals</span><span>DIAMOND ORIGINALS</span></div>
-            <h3 id="aiMovieTitle" data-feed-title>The Last Light</h3>
+            <h3 id="aiMovieTitle" data-feed-title>The Last Light</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div>
             <p class="discover-note" id="aiMovieMeta" data-feed-meta>Original complete AI-animated movies · Silent</p>
             <p class="discover-note cinema-summary" data-feed-summary></p>
             <div class="cinema-video-home" data-cinema-video-home>
@@ -1143,7 +1155,7 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
           </section>
           <section class="discovery-panel spotlight" id="dramaSpotlight" aria-labelledby="dramaTitle">
             <div class="discovery-panel-title"><span>Animated AI microdramas</span><span>DIAMOND ORIGINALS</span></div>
-            <h3 id="dramaTitle">The Glass House</h3>
+            <h3 id="dramaTitle">The Glass House</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div>
             <p class="discover-note" id="dramaMeta">Original animated drama · Episodes in story order · Silent</p>
             <video id="episode" class="cinema-video" controls muted playsinline preload="none"
               poster="/assets/home-cinema/glass-house-poster.jpg" aria-label="The Glass House original animated drama"></video>
@@ -1796,11 +1808,11 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
     <input type="range" min="0" max="1" step="1" value="0" data-viewer-progress aria-label="Seek whole movie">
     <div class="cinema-viewer-caption"><span data-viewer-status aria-live="polite"></span><span data-viewer-time>0:00 / 0:00</span></div>
     <p class="cinema-swipe-hint" data-cinema-gesture>Swipe up for next movie · Swipe down for previous movie</p>
-    <div class="cinema-viewer-actions"><button type="button" data-viewer-prev aria-label="Previous movie in full-size viewer">‹ Previous movie</button><button type="button" data-viewer-next aria-label="Next movie in full-size viewer">Next movie ›</button></div>
+    <div class="cinema-viewer-actions"><button type="button" data-viewer-prev aria-label="Previous movie in full-size viewer">‹ Previous movie</button><button type="button" data-viewer-next aria-label="Next movie in full-size viewer">Next movie ›</button><button type="button" data-viewer-live>Return to live</button></div>
   </div>
 </section>
-<script src="/assets/home-cinema.js?v=20261224.3" defer></script>
-<script src="/assets/cinema-feeds.js?v=20261224.4" defer></script>
+<script src="/assets/home-cinema.js?v=20261224.4" defer></script>
+<script src="/assets/cinema-feeds.js?v=20261224.5" defer></script>
 <script src="/assets/creator-spotlight.js?v=20261224.4" defer></script>
 </body>
 </html>

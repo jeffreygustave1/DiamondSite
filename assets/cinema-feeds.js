@@ -6,6 +6,9 @@ const CATALOG='/assets/cinema-catalog.json';
 const clip=(x,a,b)=>Math.max(a,Math.min(b,x));
 const num=x=>Number.isFinite(x)?x:0;
 const total=title=>title.parts.reduce((n,p)=>n+p.duration,0);
+function livePosition(items,epoch,now=Date.now()){
+ let elapsed=Math.max(0,(now-epoch)/1000);for(const title of items){const duration=total(title);if(elapsed<duration)return {id:title.id,time:elapsed,ended:false};elapsed-=duration}return {id:items.at(-1)?.id||null,time:items.length?total(items.at(-1)):0,ended:true};
+}
 function clock(sec){
  sec=Math.max(0,Math.floor(num(sec)));
  const h=Math.floor(sec/3600),m=Math.floor(sec/60)%60,s=sec%60;
@@ -64,7 +67,7 @@ function swipeDirection(dx,dy){
  if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.abs(dy)<60||Math.abs(dy)<Math.abs(dx)*1.35)return 0;
  return dy<0?1:-1;
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock,livePosition};return}
 let catalogPromise=null;
 function catalog(refresh=false){
  if(!catalogPromise||refresh)catalogPromise=fetch(CATALOG,{cache:'no-cache',credentials:'same-origin'})
@@ -80,7 +83,7 @@ const viewer=viewerRoot?{
  meta:viewerRoot.querySelector('[data-viewer-meta]'),status:viewerRoot.querySelector('[data-viewer-status]'),
  progress:viewerRoot.querySelector('[data-viewer-progress]'),time:viewerRoot.querySelector('[data-viewer-time]'),
  prev:viewerRoot.querySelector('[data-viewer-prev]'),next:viewerRoot.querySelector('[data-viewer-next]'),
- close:viewerRoot.querySelector('[data-viewer-close]')
+ close:viewerRoot.querySelector('[data-viewer-close]'),live:viewerRoot.querySelector('[data-viewer-live]')
 }:null;
 function closeViewer(){
  if(!activeViewer||!viewer)return;
@@ -95,7 +98,7 @@ function openViewer(c,button){
  c.render();notifyViewerChange();c.activate();viewer.close.focus();
 }
 if(viewer){
- viewer.close.addEventListener('click',closeViewer);
+ viewer.close.addEventListener('click',closeViewer);viewer.live?.addEventListener('click',()=>activeViewer?.returnLive());
  viewer.prev.addEventListener('click',()=>activeViewer?.step(-1,true));
  viewer.next.addEventListener('click',()=>activeViewer?.step(1,true));
  viewer.progress.addEventListener('change',()=>activeViewer?.seek(Number(viewer.progress.value),true));
@@ -136,6 +139,10 @@ function mount(kind,rootId,videoId){
  progress=root.querySelector('[data-cinema-progress]'),time=root.querySelector('[data-cinema-time]');
  const key='diamondsite-cinema-'+kind+'-v2', storage={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
  const saved=readState(storage.get(key));
+ const liveButton=root.querySelector('[data-cinema-live]'),liveBadge=root.querySelector('[data-cinema-live-status]');let liveMode=Boolean(liveButton),liveEpoch=Number(storage.get(key+'-live-epoch'));
+ if(!Number.isFinite(liveEpoch)||liveEpoch<=0||liveEpoch>Date.now()){liveEpoch=Date.now();storage.set(key+'-live-epoch',String(liveEpoch))}
+ function showLive(){if(activeViewer===controller&&viewer?.live)viewer.live.textContent=liveMode?'Live schedule':'Return to live';if(liveBadge)liveBadge.textContent=liveMode?(exhausted?'Schedule ended':'Virtual live · advances on this browser'):'On demand';if(liveButton)liveButton.textContent=liveMode?'Live schedule':'Return to live';}
+ function manual(){if(liveMode){liveMode=false;showLive()}}
  if(kind==='real'&&!saved.active){
   try{const old=JSON.parse(storage.get('diamondsite-cinema-film-v1')||'null');if(old?.id){saved.active=old.id;saved.progress[old.id]=Math.max(0,num(old.time));}}catch{}
  }
@@ -167,7 +174,7 @@ function mount(kind,rootId,videoId){
   const many=items.length>1;previous.disabled=!many;next.disabled=!many;open.disabled=false;
   replay.hidden=!exhausted;progress.disabled=false;
   if(source){source.href=item.source||'#';source.hidden=!item.source}
-  if(activeViewer===controller){viewer.title.textContent=item.title;viewer.meta.textContent=metadata();viewer.prev.disabled=!many;viewer.next.disabled=!many;viewer.status.textContent=status.textContent}
+  if(activeViewer===controller){viewer.title.textContent=item.title;viewer.meta.textContent=metadata()+(liveMode?' · Live schedule':' · On demand');viewer.prev.disabled=!many;viewer.next.disabled=!many;viewer.status.textContent=status.textContent;if(viewer.live){viewer.live.hidden=!liveButton;viewer.live.textContent=liveMode?'Live schedule':'Return to live'}}
   renderProgress();
   if(browse?.open)renderList();
  }
@@ -233,7 +240,16 @@ function mount(kind,rootId,videoId){
    });
   }else attach(original);
  }
+ function alignLive(force=false){
+  if(!liveMode||!items.length)return;
+  const slot=livePosition(items,liveEpoch);
+  if(slot.ended){if(!exhausted){exhausted=true;wantPlay=false;if(!video.paused)video.pause();render();state()}showLive();statusText('Live lineup finished. No additional authorized films; browse on demand while waiting for more.');return;}
+  if(!item||item.id!==slot.id||force||(!loading&&!seeking&&Math.abs(wholeTime()-slot.time)>15)){
+   const t=items.find(x=>x.id===slot.id);if(!t)return;item=t;exhausted=false;wantPlay=true;showLive();const p=partForTime(t,slot.time);switchPart(p.index,p.local);statusText('Live schedule · current title follows the clock.');
+  }
+ }
  function sync(){
+  if(liveMode&&canShow())alignLive();
   if(!item)return;
   if(!canShow()){
    if(loaded){if(!video.paused)video.pause();state()}
@@ -252,7 +268,7 @@ function mount(kind,rootId,videoId){
  }
  function selectTitle(id,gesture=false,fromAuto=false){
   const t=items.find(x=>x.id===id);if(!t)return;
-  if(item)state();
+  if(gesture)manual();if(item)state();
   // A user may choose a completed title again. Auto-next never selects a completed title.
   item=t;exhausted=false;wantPlay=true;
   let time=completed.has(id)?0:clip(num(positions[id]),0,Math.max(0,total(t)-.1));
@@ -266,7 +282,7 @@ function mount(kind,rootId,videoId){
   else if(item)statusText('Only one authorized title is available right now. More titles will appear when added.');
  }
  function seek(sec,gesture=false){
-  if(!item)return;
+  if(!item)return;if(gesture)manual();
   exhausted=false;wantPlay=true;
   const p=partForTime(item,sec);
   if(p.index===part&&loaded&&!loading&&Number.isFinite(video.duration)){
@@ -274,7 +290,7 @@ function mount(kind,rootId,videoId){
   }else switchPart(p.index,p.local,gesture);
  }
  function replayLineup(){
-  if(!item)return;
+  if(!item)return;manual();
   completed=new Set();positions={};exhausted=false;item=null;selectTitle(items[0].id,true);
  }
  async function finishTitle(){
@@ -296,12 +312,13 @@ function mount(kind,rootId,videoId){
    statusText('You’re caught up. No unseen authorized titles are available right now. Replay the lineup or revisit a movie.');
   }
  }
- controller={video,home,render,sync,step,seek,activate:()=>{
+ controller={video,home,render,sync,step,seek,returnLive:()=>{liveMode=true;showLive();alignLive(true);sync()},activate:()=>{
   // Moving one native video into the full-size viewer preserves its exact position.
-  if(exhausted){statusText('You’re caught up. Replay the lineup or choose another film.');return}
+  if(liveMode)alignLive();if(exhausted){statusText('You’re caught up. Replay the lineup or choose another film.');return}
   wantPlay=true;if(!loaded)assign();tryPlay(true)
  }};
  controllers.push(controller);
+ showLive();if(liveButton)liveButton.addEventListener('click',()=>{liveMode=true;showLive();alignLive(true);sync()});if(liveButton&&typeof setInterval==='function')setInterval(()=>{if(liveMode&&canShow())alignLive()},15000);
  open.disabled=true;previous.disabled=true;next.disabled=true;progress.disabled=true;
  open.addEventListener('click',()=>{if(item)openViewer(controller,open)});
  video.addEventListener('dblclick',()=>{if(activeViewer!==controller&&item)openViewer(controller,open)});
@@ -328,15 +345,17 @@ function mount(kind,rootId,videoId){
   statusText(item.parts.length>1?'Now playing · '+item.parts[part].title+' · Chapter '+(part+1)+' of '+item.parts.length:'Now playing · Full-length film.');
  });
  video.addEventListener('pause',()=>{
-  if(canShow()&&!loading&&!seeking&&!video.seeking&&!video.ended&&!exhausted){wantPlay=false;statusText('Paused. Your position is saved on this device.')}
+  if(canShow()&&loaded&&!loading&&!seeking&&!video.seeking&&!video.ended&&!exhausted){wantPlay=false;manual();statusText('Paused on demand. Return to live to catch up with the schedule.')}
   state();renderProgress();
  });
  video.addEventListener('timeupdate',()=>{renderProgress();if(Date.now()-lastSaved>=2000){lastSaved=Date.now();state()}});
+ video.addEventListener('seeking',()=>{if(liveMode&&!loading&&!seeking&&canShow())manual()});
  video.addEventListener('seeked',()=>{seeking=false;state();renderProgress();if(wantPlay&&canShow())tryPlay()});
  video.addEventListener('canplay',()=>{if(!loading&&wantPlay&&canShow())tryPlay()});
  video.addEventListener('ended',()=>{
   if(!item||!loaded||loading||exhausted)return;
   if(part+1<item.parts.length){switchPart(part+1,0);return}
+  if(liveMode){alignLive(true);return}
   finishTitle();
  });
  video.addEventListener('error',()=>{
@@ -359,6 +378,7 @@ function mount(kind,rootId,videoId){
    items=validCatalog(await catalog(refresh),kind);
    if(!items.length){if(kind==='photoreal'){root.hidden=true;return}throw Error('no approved titles')}
    if(kind==='photoreal'){root.hidden=false;const notice=document.querySelector('[data-photoreal-note]');if(notice)notice.textContent='Continuous inline playback below uses the reviewed music-free movie catalog. Separate YouTube creator promotions open on YouTube.'}
+   if(liveMode){const slot=livePosition(items,liveEpoch);if(slot.ended){item=items.at(-1);part=item.parts.length-1;offset=item.parts[part].duration;exhausted=true;wantPlay=false;render();showLive();statusText('Live lineup finished. No additional authorized films; browse on demand.');return}alignLive(true);sync();return}
    let selected=items.find(x=>x.id===saved.active);
    if(!selected)selected=items[kind==='real'?Math.floor(Date.now()/86400000)%items.length:0];
    if(exhausted){

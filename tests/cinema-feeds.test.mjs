@@ -59,7 +59,8 @@ test('whole-film timeline finds exact chapter and swipe direction is intentional
  const saved=readState('{"active":"last-light","progress":{"last-light":220},"completed":["other"]}');
  assert.equal(saved.progress['last-light'],220);assert.ok(saved.completed.has('other'));
 });
-function fakeRuntime(config,saved={},blobMode=false){
+function fakeRuntime(config,saved={},blobMode=false,live=false,now=Date.now()){
+ const MockDate=class extends Date{static now(){return now}};
  const observers=new Map,store=new Map(Object.entries(saved)),docEvents=new Map;
  class Fake{
   constructor(){this.hidden=false;this.disabled=false;this.children=[];this.events=new Map;this.value='';this.textContent='';this.open=false;this.attributes={};this.classList={add:()=>{},remove:()=>{}};}
@@ -88,12 +89,13 @@ function fakeRuntime(config,saved={},blobMode=false){
   return controls;
  }
  const base=['[data-cinema-video-home]','[data-feed-title]','[data-feed-meta]','[data-feed-summary]','[data-cinema-status]','[data-cinema-prev]','[data-cinema-next]','[data-cinema-retry]','[data-cinema-replay]','[data-cinema-open]','[data-cinema-source]','[data-cinema-browse]','[data-cinema-list]','[data-cinema-progress]','[data-cinema-time]'];
+ if(live)base.push('[data-cinema-live]','[data-cinema-live-status]');
  root('movieSpotlight',base);root('aiMovieSpotlight',base);nodes.moviePlayer=new Video;nodes.aiMoviePlayer=new Video;
  const v=root('cinemaViewer',['[data-cinema-stage]','[data-viewer-title]','[data-viewer-meta]','[data-viewer-status]','[data-viewer-progress]','[data-viewer-time]','[data-viewer-prev]','[data-viewer-next]','[data-viewer-close]']);nodes.cinemaViewer.hidden=true;
  const document={hidden:false,body:new Fake,getElementById:id=>nodes[id],createElement:()=>new Fake,createDocumentFragment:()=>new Fake,addEventListener:(n,f)=>docEvents.set(n,f)};
  class Observer{constructor(fn){this.fn=fn}observe(x){observers.set(x,this.fn)}}
  const window={IntersectionObserver:Observer,addEventListener:()=>{}};
- vm.runInNewContext(js,{window,document,IntersectionObserver:Observer,URL,Date,
+ vm.runInNewContext(js,{window,document,IntersectionObserver:Observer,URL,Date:MockDate,
   Blob:blobMode?Blob:undefined,AbortController:blobMode?AbortController:undefined,
   fetch:async url=>String(url).includes('cinema-catalog.json')?({ok:true,json:async()=>config}):({ok:true,headers:{get:()=>'32'},blob:async()=>new Blob(['silent video fixture'],{type:'video/mp4'})}),
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,s)=>store.set(k,s)}});
@@ -196,4 +198,19 @@ test('creator adapter transparently returns stale central metadata as HTTP 503',
  const payload={creator:'BingeBites Drama',playlist:'https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg',unavailable:true,stale:true,metadataVerifiedAt:'2026-12-24T16:29:15.058Z',engine:'diamond-core',items:[{id:'vDMwHnG2foI',title:'Official upload',url:'https://www.youtube.com/watch?v=vDMwHnG2foI',playback:'external',review:'unreviewed'},{id:'w26z4j15CQU',title:'bad',url:'https://example.com',playback:'external',review:'unreviewed'}]};
  const response=await onRequestGet({env:{ASSISTANT:{fetch:async()=>Response.json(payload,{status:503})}}});
  assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store');const data=await response.json();assert.equal(data.stale,true);assert.equal(data.metadataVerifiedAt,payload.metadataVerifiedAt);assert.equal(data.items.length,1);assert.equal(data.engine,payload.engine);
+});
+
+test('wall-clock schedule skips whole films while closed, returns to current title after on-demand navigation, and never loops',async()=>{
+ const real=validCatalog(raw,'real'),now=Date.now(),epoch=now-3*3600*1000;
+ const slot=api.livePosition(real,epoch,now);assert.ok(real.findIndex(x=>x.id===slot.id)>=1);assert.ok(slot.time>0);
+ const saved={'diamondsite-cinema-real-v2-live-epoch':String(epoch),'diamondsite-cinema-real-v2':JSON.stringify({active:real[0].id,progress:{[real[0].id]:10},completed:[]})};
+ const mock=fakeRuntime(raw,saved,false,true,now);await mock.settle();
+ const controls=mock.nodes.movieSpotlight.controls,video=mock.nodes.moviePlayer;
+ assert.equal(controls['[data-feed-title]'].textContent,real.find(x=>x.id===slot.id).title);
+ mock.view('moviePlayer',true);video.duration=real.find(x=>x.id===slot.id).parts[0].duration;video.fire('loadedmetadata');
+ assert.ok(Math.abs(video.currentTime-slot.time)<1);
+ controls['[data-cinema-prev]'].fire('click');assert.match(controls['[data-cinema-live-status]'].textContent,/On demand/);
+ controls['[data-cinema-live]'].fire('click');assert.equal(controls['[data-feed-title]'].textContent,real.find(x=>x.id===slot.id).title);
+ const ended=api.livePosition(validCatalog(raw,'ai'),epoch,now);assert.equal(ended.ended,true);
+ const drama=require('../assets/home-cinema.js');assert.equal(drama.dramaLivePosition(drama.drama,now-60000,now).index,2);assert.equal(drama.dramaLivePosition(drama.drama,epoch,now).ended,true);
 });

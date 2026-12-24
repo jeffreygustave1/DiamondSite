@@ -59,6 +59,7 @@ try{
  await page.getByRole('button',{name:'Close full-size movie'}).click();
  assert.equal(await page.locator('#cinemaViewer').isVisible(),false);
  assert.equal(await ai.evaluate(v=>v.parentElement.hasAttribute('data-cinema-video-home')),true);
+ await page.locator('#classicArchiveToggle').click();
  await page.locator('#movieSpotlight [data-cinema-open]').click();
  const original=await page.locator('#cinemaViewer [data-viewer-title]').textContent();
  const fit=await page.locator('#moviePlayer').evaluate(v=>{const a=v.getBoundingClientRect(),b=v.parentElement.getBoundingClientRect();return {a:{w:a.width,h:a.height},b:{w:b.width,h:b.height}}});

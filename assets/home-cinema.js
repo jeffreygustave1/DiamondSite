@@ -27,6 +27,9 @@
     film('city-girl','City Girl',1930,'1h 28m','5/53/City_Girl_%281930%29.webm')
   ];
   const dayNumber=now=>Math.floor(now/86400000);
+  function dramaLivePosition(items,epoch,now=Date.now()){
+    let sec=Math.max(0,(now-epoch)/1000);for(let i=0;i<items.length;i++){const d=Number(items[i].duration.split(':')[0])*60+Number(items[i].duration.split(':')[1]);if(sec<d)return {index:i,time:sec,ended:false};sec-=d}return {index:Math.max(0,items.length-1),time:0,ended:true};
+  }
   function nextIndex(index,count,direction,wrap){
     if(!Number.isInteger(index)||!Number.isInteger(count)||count<1||![-1,1].includes(direction))return null;
     const next=index+direction;
@@ -40,7 +43,7 @@
     if(i<0)return {index:defaultIndex,time:0,complete:false};
     return {index:i,time:Number.isFinite(parsed.time)?Math.max(0,parsed.time):0,complete:parsed.complete===true};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={drama,films,nextIndex,restore,dayNumber};return}
+  if(typeof module!=='undefined'&&module.exports){module.exports={drama,films,nextIndex,restore,dayNumber,dramaLivePosition};return}
   function mount(config) {
     const root=document.getElementById(config.root), video=document.getElementById(config.video);
     if(!root||!video)return;
@@ -52,6 +55,10 @@
     const read=()=>{try{return localStorage.getItem(config.key)}catch{return null}};
     const initial=restore(items,read(),config.defaultIndex);
     let index=initial.index,resumeTime=initial.time,complete=!wrap&&initial.complete;
+    const liveButton=root.querySelector('[data-cinema-live]'),liveBadge=root.querySelector('[data-cinema-live-status]');let liveMode=Boolean(liveButton),epoch=0;
+    if(liveMode){try{epoch=Number(localStorage.getItem(config.key+'-live-epoch'))}catch{}if(!epoch||epoch>Date.now()){epoch=Date.now();try{localStorage.setItem(config.key+'-live-epoch',String(epoch))}catch{}}const slot=dramaLivePosition(items,epoch);index=slot.index;resumeTime=slot.time;complete=slot.ended;}
+    function showLive(){if(liveBadge)liveBadge.textContent=liveMode?(complete?'Schedule ended':'Virtual live · advances on this browser'):'On demand';if(liveButton)liveButton.textContent=liveMode?'Live schedule':'Return to live'}
+    function manual(){if(liveMode){liveMode=false;showLive()}}
     let visible=false,loaded=false,loading=false,wantPlay=!complete,attempt=0,revision=0,lastSaved=0;
     const canShow=()=>visible&&!document.hidden&&!document.body?.classList?.contains?.('cinema-viewer-open')&&root.getClientRects().length>0;
     const setStatus=message=>{status.textContent=message};
@@ -69,7 +76,7 @@
       next.disabled=nextIndex(index,items.length,1,wrap)===null;
       replay.hidden=!complete;
       if(source)source.href=item.source;
-      if(complete)setStatus('You’re caught up. Replay or select an earlier episode whenever you like.');
+      if(complete)setStatus(liveMode?'Live episodes finished. No more authorized episodes; revisit an earlier episode on demand.':'You’re caught up. Replay or select an earlier episode whenever you like.');
       else setStatus(config.idleStatus);
     };
     function tryPlay(force=false){
@@ -86,17 +93,19 @@
       video.preload='metadata';video.src=item.srcs[attempt];video.load();
       if(!complete)setStatus('Loading '+(wrap?'full movie':'episode')+'…');
     }
+    function alignLive(force=false){if(!liveMode)return;const slot=dramaLivePosition(items,epoch);if(slot.ended){complete=true;wantPlay=false;if(!video.paused)video.pause();showLive();updateUI();return}if(force||slot.index!==index||(!loading&&Math.abs((loaded?video.currentTime:resumeTime)-slot.time)>5)){select(slot.index,false,slot.time)}}
     function sync(){
+      if(canShow()&&liveMode)alignLive();
       if(!canShow()){if(loaded){if(!video.paused)video.pause();persist()}return}
       if(!loaded)assign();
       else if(!loading)tryPlay();
     }
-    function select(target,gesture=false){
+    function select(target,gesture=false,start=0){
       if(target===null||target<0||target>=items.length)return;
-      loading=true;revision++;if(!video.paused)video.pause();
-      index=target;resumeTime=0;complete=false;wantPlay=true;attempt=0;
+      if(gesture)manual();loading=true;revision++;if(!video.paused)video.pause();
+      index=target;resumeTime=start;complete=false;wantPlay=true;attempt=0;
       loaded=false;video.removeAttribute('src');video.load();loading=false;
-      updateUI();persist(0);
+      updateUI();persist(start);
       if(canShow()||gesture){assign();if(gesture)tryPlay(true)}
     }
     function step(direction,gesture=false){
@@ -108,6 +117,7 @@
       opt.textContent=wrap?item.title+' ('+item.year+')':'Episode '+(i+1)+' · '+item.title;
       picker.appendChild(opt);
     });
+    showLive();if(liveButton){liveButton.addEventListener('click',()=>{liveMode=true;showLive();alignLive(true);sync()});if(typeof setInterval==='function')setInterval(()=>{if(canShow())alignLive()},5000)}
     previous.addEventListener('click',()=>step(-1,true));
     next.addEventListener('click',()=>step(1,true));
     picker.addEventListener('change',()=>select(items.findIndex(x=>x.id===picker.value),true));
@@ -131,7 +141,7 @@
     });
     video.addEventListener('pause',()=>{
       // A visibility pause should resume when the card returns; a manual pause should not.
-      if(canShow()&&!loading&&!video.ended&&!complete){wantPlay=false;setStatus('Paused. Your progress is saved on this device.')}
+      if(canShow()&&loaded&&!loading&&!video.ended&&!complete){manual();wantPlay=false;setStatus('Paused. Your progress is saved on this device.')}
       persist();
     });
     video.addEventListener('timeupdate',()=>{
@@ -140,6 +150,7 @@
     video.addEventListener('seeked',()=>persist());
     video.addEventListener('ended',()=>{
       if(loading||!loaded)return;
+      if(liveMode){alignLive(true);return}
       const target=nextIndex(index,items.length,1,wrap);
       if(target!==null){select(target);return}
       complete=true;wantPlay=false;persist(video.currentTime);updateUI();
@@ -167,7 +178,7 @@
     key:'diamondsite-cinema-drama-v1',items:drama,defaultIndex:0,wrap:false,
     formatTitle:item=>'The Glass House · '+item.title,
     formatMeta:(item,i)=>'DIAMOND Originals · Episode '+(i+1)+' of '+drama.length+' · '+item.duration+' · Silent animation',
-    idleStatus:'Episodes play in story order. Your place is saved on this device.',
+    idleStatus:'Episodes play in story order. Live mode follows the device’s elapsed schedule.',
     readyStatus:'Next episode starts when this one ends.',
     playingStatus:'Now playing · Next episode follows automatically.'});
   if(!document.getElementById('movieSpotlight')?.hasAttribute?.('data-cinema-feed'))mount({root:'movieSpotlight',video:'moviePlayer',title:'movieTitle',meta:'movieMeta',
