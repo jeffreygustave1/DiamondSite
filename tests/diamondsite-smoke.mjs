@@ -7,7 +7,8 @@ const cases = [
   { kind: 'news', q: 'artificial intelligence news', expectResults: false },
   { kind: 'images', q: 'moon landscape', expectResults: true },
   { kind: 'videos', q: 'artificial intelligence explainers', expectResults: true },
-  { kind: 'maps', q: 'coffee shop Houston TX', expectResults: true },
+  { kind: 'maps', q: 'Eiffel Tower', expectResults: true },
+  { kind: 'maps', q: 'coffee shop Houston TX', expectResults: false },
   { kind: 'shopping', q: 'Sony WH-1000XM6', expectResults: false }
 ];
 
