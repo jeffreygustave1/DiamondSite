@@ -1,10 +1,10 @@
-const CACHE_NAME = "diamondsite-shell-v2";
+const CACHE_NAME = "diamondsite-shell-v3";
 const SHELL_FILES = ["/", "/manifest.webmanifest", "/icons/diamond.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(SHELL_FILES))
+      .then(cache => cache.addAll(SHELL_FILES.map(path=>new Request(path,{cache:"reload"}))))
       .then(() => self.skipWaiting())
   );
 });
@@ -12,7 +12,7 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith("diamondsite-shell-") && key !== CACHE_NAME).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -28,7 +28,7 @@ self.addEventListener("fetch", event => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request,{cache:"no-store"})
         .then(response => {
           if (response.ok && url.pathname === "/") {
             const copy = response.clone();
