@@ -17,3 +17,13 @@ test("guest screen instructions still return a safe response with actual Auto mo
   const r=await onRequestPost({request,env:{ASSISTANT:{fetch:async()=>{throw Error("No model call should be needed")}}}});
   assert.equal(r.status,200);const d=await r.json();assert.equal(d.mode,"auto");assert.equal(d.modeRestricted,true);assert.match(d.answer,/Screen sharing is off/);
 });
+
+test("embedded public mode selector starts with Auto and cannot select advanced modes",async()=>{
+ const html=await readFile(new URL("../index.html",import.meta.url),"utf8");
+ for(const mode of ["fast","think","intelligent","creative","precise"]){
+   assert.ok(html.includes('data-ai-mode="'+mode+'" role="menuitemradio" aria-checked="false" aria-disabled="true" disabled'),mode);
+ }
+ assert.match(html,/let aiMode="auto"/);
+ assert.match(html,/function setAiMode\(mode\)\{mode="auto"/);
+ assert.match(html,/This guest assistant uses Auto/);
+});

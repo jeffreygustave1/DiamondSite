@@ -23,7 +23,7 @@ jobs:
           node-version: 22
 
       - name: Test shared DIAMOND controls
-        run: node --test tests/shared-ai-controls.test.mjs
+        run: node --test tests/shared-ai-controls.test.mjs tests/assistant-guest-mode.test.mjs
 
       - name: Test Web ranking and Wikipedia source intent
         run: node --test tests/web-ranking.test.mjs
