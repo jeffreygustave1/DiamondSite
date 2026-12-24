@@ -1402,7 +1402,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       closeBrowserTabContext();
     });
     document.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){if(!profilePopover.hidden){closeProfileMenu();memberAvatar.focus({preventScroll:true})}closeBrowserTabContext(true);return}
+      if(event.key==='Escape'){if(!profilePopover.hidden){closeProfileMenu();memberAvatar.focus({preventScroll:true})}if(!browserTabContext.hidden)closeBrowserTabContext(true);return}
       if(!(event.ctrlKey||event.metaKey)||event.altKey)return;
       const key=String(event.key).toLowerCase();
       if(key==='t'&&event.shiftKey){reopenClosedBrowserTab(0);event.preventDefault();return}
