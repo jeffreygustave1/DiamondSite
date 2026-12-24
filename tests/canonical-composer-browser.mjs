@@ -18,7 +18,7 @@ try{
  const shared=await page.request.get('https://diamondchat.pages.dev/diamond-composer.js');assert(shared.ok());assert.match(shared.headers()['cache-control']||'',/no-store|no-cache|max-age=0/);
  assert.equal(await page.locator('script[src="https://diamondchat.pages.dev/diamond-composer.js"]').count(),1);assert.equal(await page.locator('#aiModePicker,#composeScreenShare,#screenShareMenu').count(),0);
  await page.locator('#aiLaunch').click();
- const root=page.locator('#siteDiamondOptions'),launcher=root.getByRole('button',{name:'Open Diamond options',exact:true}),menu=root.locator('.diamond-composer-menu'),prompt=page.locator('#aiPrompt');
+ const root=page.locator('#siteDiamondOptions'),launcher=root.locator('#siteDiamond-launcher'),menu=root.locator('.diamond-composer-menu'),prompt=page.locator('#aiPrompt');
  assert(await launcher.isVisible());assert.equal(await root.locator('.diamond-composer-launcher img[data-diamond-controls=true]').count(),1);
  assert.match(await root.locator('.diamond-composer-launcher img').getAttribute('src'),/diamondchat\.pages\.dev\/api\/brand-logo/);
  assert.equal(await page.locator('#aiForm').getByRole('button',{name:'Send',exact:true}).count(),0);
