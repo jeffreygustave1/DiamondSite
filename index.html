@@ -1071,9 +1071,9 @@ body.browser-newtab-mode #homeDiscovery .news-image.no-image{background:radial-g
 #homeDiscovery .news-image-fallback{position:static;font-size:9px;font-weight:650;color:inherit;text-align:center;padding:0 3px}#homeDiscovery .news-image-fallback[hidden]{display:none!important}
 #homeDiscovery #homeEntertainment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin:16px 0 0;width:100%;min-width:0}
 #homeEntertainment>.discovery-panel{grid-row:auto!important;min-width:0;width:100%;align-self:stretch}
-#homeEntertainment>:is(#modernMovieDiscovery,#realisticAIspotlight,#movieSpotlight,#optionalOriginalsArchive,#diamondPromoSpotlight){grid-column:1/-1}
+#homeEntertainment>:is(#modernMovieDiscovery,#realisticAIspotlight,#fruitAIspotlight,#pineDramaPromo,#movieSpotlight,#optionalOriginalsArchive,#diamondPromoSpotlight){grid-column:1/-1}
 #optionalOriginalsArchive .archive-originals-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px}#optionalOriginalsArchive .archive-originals-grid>.discovery-panel{width:100%;min-width:0;grid-row:auto!important}#optionalOriginalsArchive:not([open]) .archive-originals-grid{display:none}html[data-hide-cinema=true][data-hide-drama=true] #optionalOriginalsArchive{display:none!important}
-#homeEntertainment #realisticAIspotlight .creator-poster{max-width:850px;margin-inline:auto}
+#homeEntertainment #realisticAIspotlight .creator-poster{max-width:none;margin-inline:0}
 #homeEntertainment #movieSpotlight .cinema-video-home,#homeEntertainment :is(#modernInlineSpotlight,#realisticInlineSpotlight) .cinema-video-home{max-width:900px;margin-inline:auto}
 #homeEntertainment #diamondPromoSpotlight .discover-note{max-width:760px}
 #homeEntertainment .cinema-catalog-list{max-width:100%}
@@ -1096,6 +1096,20 @@ body :is(main,#aiPanel,#browserShell,header,footer) :is(p,strong,b,small,label,s
 body.browser-newtab-mode main,body.browser-newtab-mode #homeDiscovery{filter:none!important;opacity:1!important}
 body>main{isolation:isolate;transform-style:flat}
 body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){filter:none!important;transform:none!important;image-rendering:auto}
+</style><style id="diamondCreatorShelf">
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.2vw,18px);width:100%;min-width:0;align-items:stretch;margin:12px 0 18px}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;border-radius:14px;border:1px solid rgba(190,139,96,.38);background:linear-gradient(145deg,rgba(255,255,255,.06),rgba(255,255,255,.012));padding:12px;gap:7px}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf .creator-poster{width:100%;height:auto;aspect-ratio:16/9;margin:0;overflow:hidden;max-width:none}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf .creator-poster img{object-fit:contain;object-position:center;filter:none!important;transform:none!important}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf-title{font-size:clamp(14px,1.15vw,19px);line-height:1.35;margin:4px 0 0;overflow-wrap:anywhere}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf-meta{font-size:13px;line-height:1.4;opacity:1;margin:0;overflow-wrap:anywhere}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf .creator-watch-link{margin-top:auto;padding:8px 4px;font-size:13px;align-self:flex-start}
+@media(max-width:760px){#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf-card{padding:8px}}
+@media(max-width:480px){#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf{grid-template-columns:minmax(0,1fr)}}
+#homeEntertainment #pineDramaPromo .pinedrama-card{display:flex;align-items:center;gap:16px;min-width:0}
+#homeEntertainment #pineDramaPromo .pinedrama-icon{width:72px;height:72px;background:transparent;border:1px solid currentColor;border-radius:16px;display:grid;place-items:center;flex:none;font-size:20px;font-weight:650;overflow:hidden}
+#homeEntertainment #pineDramaPromo .pinedrama-icon img{display:block;width:100%;height:100%;object-fit:contain}
+#homeEntertainment #pineDramaPromo .pinedrama-copy{flex:1;min-width:0}
 </style></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"><span class="weather-sun"></span><span class="weather-moon"></span><span class="weather-cloud cloud-one"></span><span class="weather-cloud cloud-two"></span><span class="weather-cloud cloud-three"></span></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1172,15 +1186,11 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
           </section>
           <section class="discovery-panel spotlight creator-spotlight" id="realisticAIspotlight" aria-labelledby="creatorSpotlightTitle">
             <div class="discovery-panel-title"><span>Realistic AI drama</span><span>YOUTUBE CREATOR SPOTLIGHT</span></div>
-            <a class="creator-poster" data-creator-poster href="https://www.youtube.com/watch?v=vDMwHnG2foI" target="_blank" rel="noopener noreferrer" aria-label="Open featured AI drama on YouTube">
-              <img data-creator-image src="https://i.ytimg.com/vi/vDMwHnG2foI/hqdefault.jpg" alt="My Island, My Rules — official YouTube thumbnail" loading="lazy" referrerpolicy="no-referrer">
-              <span class="creator-watch-badge"><span aria-hidden="true">▶</span> YouTube</span>
-            </a>
-            <h3 id="creatorSpotlightTitle" data-creator-title>My Island, My Rules</h3>
-            <p class="discover-note" data-creator-meta>BingeBites Drama · 1:04:14 · Survival · Adventure</p>
+            <h3 id="creatorSpotlightTitle">Featured realistic AI dramas</h3>
+            <div class="creator-shelf" data-creator-shelf aria-label="Three rotating creator films"></div>
+            <noscript><p class="discover-note">Enable JavaScript to browse the rotating creator films, or open the official playlist below.</p></noscript>
             <a class="creator-watch-link" href="https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg" target="_blank" rel="noopener noreferrer">Play continuous creator playlist on YouTube ↗</a>
             <p class="discover-note">The playlist opens YouTube’s own player and can advance through its uploads there. DiamondSite cannot control external playback.</p>
-            <a class="creator-watch-link" data-creator-watch href="https://www.youtube.com/watch?v=vDMwHnG2foI" target="_blank" rel="noopener noreferrer">Watch full drama on YouTube ↗</a>
             <p class="discover-note creator-disclosure" data-photoreal-note>Creator promotion: these realistic AI dramas open on YouTube. Continuous in-site video playback requires a verified music-free, authorized film edition; no such stream has been verified for these titles.</p>
             <p class="discover-note" data-creator-task-status aria-live="polite">Background catalog check starts when this panel is in view.</p><div data-creator-latest class="cinema-catalog-list"></div>
             <p class="discover-note">To enable continuous inline realistic movies, provide complete authorized video files with verified music-free audio or no soundtrack. Approved films will play in the full-size viewer and advance to the next authorized title.</p>
@@ -1204,6 +1214,17 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
               </div>
               <details class="cinema-catalog" data-cinema-browse><summary>Browse inline realistic AI movies</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
             </div>
+          </section>
+          <section class="discovery-panel spotlight creator-spotlight" id="fruitAIspotlight" aria-labelledby="fruitShelfTitle">
+            <div class="discovery-panel-title"><span>3D fruit-character AI drama</span><span>CREATOR DISCOVERY · EXTERNAL WATCH LINKS</span></div>
+            <h3 id="fruitShelfTitle">Discover 3D animated short dramas</h3>
+            <div class="creator-shelf" data-fruit-creator-shelf aria-label="Verified external 3D animated creator films"></div>
+            <p class="discover-note" data-fruit-creator-status aria-live="polite">Discovering reviewed creator links.</p>
+            <p class="discover-note">These official creator promotions open the original watch pages. They are not DiamondSite-owned films or inline streams.</p>
+          </section>
+          <section class="discovery-panel spotlight" id="pineDramaPromo" aria-labelledby="pineDramaTitle">
+            <div class="discovery-panel-title"><span>Featured app</span><span>EXTERNAL APP STORE · NOT A PAID SPONSORSHIP</span></div>
+            <div class="pinedrama-card"><div class="pinedrama-icon" aria-hidden="true">▣</div><div class="pinedrama-copy"><h3 id="pineDramaTitle">PineDrama - Short Dramas</h3><p class="discover-note">TikTok Ltd. · iPhone and iPad · Free with in-app purchases. Explore 1–3 minute episodes in the original app.</p><a class="creator-watch-link" href="https://apps.apple.com/us/app/pinedrama-short-dramas/id6754134922" target="_blank" rel="noopener noreferrer">View PineDrama on the App Store ↗</a></div></div>
           </section>
           <section class="discovery-panel spotlight" id="movieSpotlight" data-cinema-feed="real" aria-labelledby="movieTitle">
             <div class="discovery-panel-title"><span>Classic movie archive</span><span>OPTIONAL · SILENT CINEMA</span></div>
@@ -2100,7 +2121,7 @@ function installDiamondTabOrder(strip,reorder){
 </section>
 <script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
-<script src="/assets/creator-spotlight.js?v=20261224.4" defer></script>
+<script src="/assets/creator-spotlight-v2.js" defer></script><script src="/assets/fruit-creator-shelf-v1.js" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 </body>
 </html>
