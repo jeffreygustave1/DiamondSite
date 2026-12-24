@@ -1,0 +1,15 @@
+{
+  "name": "diamondsite-desktop-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native DiamondSite browser pilot",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test browser-policy.test.cjs",
+    "smoke": "electron . --smoke"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}
