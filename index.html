@@ -1039,7 +1039,7 @@ body #browserShell #profilePopover #appsPopover{position:static!important;inset:
 body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/assets/diamond-browser-tools.css?v=20261224.2">
-<script src="/assets/diamond-browser-tools.js?v=20261224.2" defer></script>
+<script src="/assets/diamond-browser-tools.js?v=20261224.3" defer></script>
 <link rel="stylesheet" href="/assets/daily-discover-v1.css">
 </head>
 <body class="browser-newtab-mode">
@@ -1207,7 +1207,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       <div class="browser-tabs" id="browserTabs" role="tablist" aria-label="Browser tabs">
         <a class="browser-brand" href="/" aria-label="DiamondSite home"><img src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="DiamondSite"></a><button class="browser-tab" type="button" id="browserNewTab" aria-label="New tab" title="New tab">＋</button></div>
       <div class="browser-tab-context" id="browserTabContext" role="menu" aria-label="New tab options" hidden>
-        <button type="button" data-tab-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+        <button type="button" data-tab-action="inprivate">New InPrivate tab <kbd>Ctrl+Shift+N</kbd></button>
         <button type="button" data-tab-action="new-window">New window <kbd>Ctrl+N</kbd></button>
         <button type="button" data-tab-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
         <div class="browser-menu-separator"></div>
@@ -1229,7 +1229,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       <button type="button" data-browser-action="forward" id="profileHistoryForward">Go forward</button>
       <button type="button" data-browser-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
       <button type="button" data-browser-action="new-window">New window <kbd>Ctrl+N</kbd></button>
-      <button type="button" data-browser-action="inprivate">New InPrivate window <kbd>Ctrl+Shift+N</kbd></button>
+      <button type="button" data-browser-action="inprivate">New InPrivate tab <kbd>Ctrl+Shift+N</kbd></button>
       <div class="browser-menu-separator"></div>
       <button type="button" data-browser-action="zoom-in">Zoom in <kbd>Ctrl++</kbd></button>
       <button type="button" data-browser-action="zoom-out">Zoom out <kbd>Ctrl+-</kbd></button>
@@ -1321,7 +1321,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       if(action==='forward'){document.getElementById('browserForward').click();return}
       if(action==='new-tab'){createBrowserTab();return}
       if(action==='new-window'){browserNewWindow(false);return}
-      if(action==='inprivate'){window.open('/private.html','_blank','noopener,noreferrer');return}
+      if(action==='inprivate'){location.assign('/private');return}
       if(action==='tab-group'){let name=browserTabs.find(t=>t.group)?.group;if(!name)name=prompt('Name your tab group:','Work');if(name)createNamedTabGroup(name);return}
       if(action==='new-group'){const name=prompt('Name your new tab group:','New group');if(name)createNamedTabGroup(name);return}
       if(action==='zoom-in'||action==='zoom-out'||action==='zoom-reset'){let z=Number.parseFloat(document.documentElement.style.zoom)||100;z=action==='zoom-in'?Math.min(200,z+10):action==='zoom-out'?Math.max(50,z-10):100;document.documentElement.style.zoom=z+'%';sessionStorage.setItem('diamondsite-zoom',String(z));browserNotice('DiamondSite zoom: '+z+'%');return}
