@@ -3,13 +3,17 @@ const SITE = "DiamondSite";
 const INTEGRATION = "shared-engine";
 
 export async function onRequestGet({ env }) {
-  let sharedRelease = RELEASE;
+  let sharedRelease = "unavailable";
+  let modes = [];
+  let modePolicy = null;
   try {
     if (env?.ASSISTANT?.fetch) {
       const health = await env.ASSISTANT.fetch("https://diamond-core-internal/health");
       if (health.ok) {
         const data = await health.json();
         if (typeof data?.version === "string") sharedRelease = data.version;
+        if (Array.isArray(data?.modes)) modes = data.modes;
+        if (data?.modePolicy) modePolicy = data.modePolicy;
       }
     }
   } catch {}
@@ -19,6 +23,12 @@ export async function onRequestGet({ env }) {
     siteRelease: RELEASE,
     sharedDiamondChatRelease: sharedRelease,
     assistantIntegration: INTEGRATION,
+    engineVersion: sharedRelease,
+    routing: sharedRelease === "unavailable" ? "unavailable" : "direct-binding",
+    modes,
+    modePolicy,
+    sharedUiVersionURL: "https://diamondchat.pages.dev/api/version",
+    sharedUiControls: "https://diamondchat.pages.dev/diamond-ai-controls.js",
     canonicalDiamondChatLogo: "https://diamondchat.pages.dev/api/brand-logo",
     versionEndpoint: "/api/version"
   }, {

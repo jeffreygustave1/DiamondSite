@@ -69,7 +69,7 @@ export async function onRequestPost({ request, env }) {
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable." }, upstream.status);
     const answer = String(data?.answer || "").trim();
     if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
-    return json({ answer, mode, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
+    return json({ answer, mode: data.mode || mode, engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: /^remember(?: that| this)?[:\s]+/i.test(message) }, 200, {
       "set-cookie": "ds_session=" + sessionId + "; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax"
     });
   } catch {
