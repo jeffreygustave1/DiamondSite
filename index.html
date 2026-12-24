@@ -1595,7 +1595,7 @@ html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){b
         let host='external website';try{host=new URL(currentBrowserUrl).hostname}catch{}
         return 'Current page is '+host+'. DiamondSite cannot read the cross-origin website frame directly. No website content or pixels are available; ask the user to use selected tab pixel sharing or an explicit screenshot if needed.';
       }
-      const selector=document.body.classList.contains('browser-search-mode')?'#results .result a,#results .result-site strong,#results .snippet,#results .ai-search-answer h2,#results .ai-search-answer p':'.intro h1,.intro p,#homeDiscovery .news-copy strong,#homeDiscovery .news-copy p,#homeDiscovery .continuous-link strong,#homeDiscovery .creator-shelf-title,#homeDiscovery .creator-shelf-meta';
+      const selector=document.body.classList.contains('browser-search-mode')?'#results .result a,#results .result-site strong,#results .snippet,#results .ai-search-answer h2,#results .ai-search-answer p':'.intro h1,.intro p,#homeDiscovery .news-copy strong,#homeDiscovery .news-copy p,#homeDiscovery .continuous-link strong,#homeDiscovery .creator-shelf-title,#homeDiscovery .creator-shelf-meta,#homeDiscovery .haiti-title,#homeDiscovery .haiti-description';
       const excerpts=[];let size=0;
       for(const node of document.querySelectorAll(selector)){
         if(node.closest('input,textarea,select,[contenteditable],[hidden],[aria-hidden="true"],#aiPanel,#browserShell,#diamondBrowserTools,#profilePopover'))continue;
