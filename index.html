@@ -901,7 +901,16 @@
 
     #homeDiscovery .cinema-video {display:block;width:100%;height:auto;margin:14px auto 0;border:0;border-radius:14px;background:linear-gradient(135deg,#171b2b,#080808);object-fit:contain}
     #homeDiscovery #episode {width:min(100%,360px,38vh);aspect-ratio:9/16}
-    #homeDiscovery :is(#moviePlayer,#aiMoviePlayer) {aspect-ratio:16/9}
+    #homeDiscovery :is(#moviePlayer,#aiMoviePlayer,#realisticMoviePlayer) {aspect-ratio:16/9}
+    #homeDiscovery .creator-spotlight .creator-poster {position:relative;display:block;width:100%;aspect-ratio:16/9;border:1px solid #deb78266;border-radius:14px;overflow:hidden;background:#09090c;margin:8px 0 13px}
+    #homeDiscovery .creator-poster img {display:block;width:100%;height:100%;object-fit:contain}
+    #homeDiscovery .creator-watch-badge {position:absolute;bottom:9px;right:9px;display:flex;align-items:center;gap:6px;background:#111e;color:#fff;font-size:13px;font-weight:700;border-radius:8px;padding:6px 9px}
+    #homeDiscovery .creator-watch-badge span {color:#ff5b55}
+    #homeDiscovery .creator-watch-link {display:block;text-align:center;text-decoration:none;color:#fff1e9;background:#b8292c;border:1px solid #f3756d;border-radius:11px;font-size:14px;font-weight:750;padding:11px 12px;margin:12px 0 8px}
+    #homeDiscovery .creator-watch-link:is(:hover,:focus-visible) {background:#d33639;color:white}
+    #homeDiscovery .creator-disclosure {line-height:1.55;color:#d6c8b7;font-size:12px!important;margin:8px 0}
+    #homeDiscovery #realisticInlineSpotlight {margin-top:15px;padding-top:12px;border-top:1px solid #deb78266}
+    #homeDiscovery #realisticInlineSpotlight[hidden] {display:none!important}
     #homeDiscovery .cinema-timeline {display:flex;flex-direction:column;gap:2px;margin-top:6px;color:#f3d3a7;font-size:11px}
     #homeDiscovery .cinema-timeline input {width:100%;margin:0;accent-color:#d6a878;cursor:pointer}
     #homeDiscovery .cinema-timeline span {text-align:right;font-variant-numeric:tabular-nums}
@@ -948,7 +957,8 @@
     #homeDiscovery .cinema-picker select {flex:1;min-width:0;max-width:100%;background:#1e2029;color:#f5e7d6;border:1px solid #deb78288;border-radius:9px;padding:8px 6px;font:inherit}
     @media(max-width:760px){
       #homeDiscovery .discovery-side {display:contents}
-      #homeDiscovery #dramaSpotlight {grid-row:2}
+      #homeDiscovery #realisticAIspotlight {grid-row:2}
+      #homeDiscovery #dramaSpotlight {grid-row:5}
       #homeDiscovery #movieSpotlight {grid-row:3}
       #homeDiscovery #aiMovieSpotlight {grid-row:4}
       #homeDiscovery .discovery-side>.discovery-panel:first-child {grid-row:1}
@@ -999,21 +1009,36 @@
             <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
             <button class="topic-chip" type="button" data-query="AI microdramas and AI short films on TikTok">AI drama &amp; short films</button>
           </div></section>
-          <section class="discovery-panel spotlight" id="dramaSpotlight" aria-labelledby="dramaTitle">
-            <div class="discovery-panel-title"><span>AI microdramas</span><span>DIAMOND ORIGINALS</span></div>
-            <h3 id="dramaTitle">The Glass House</h3>
-            <p class="discover-note" id="dramaMeta">Original animated drama · Episodes in story order · Silent</p>
-            <video id="episode" class="cinema-video" controls muted playsinline preload="none"
-              poster="/assets/home-cinema/glass-house-poster.jpg" aria-label="The Glass House original animated drama"></video>
-            <p class="discover-note cinema-status" data-cinema-status aria-live="polite">Episodes play in story order.</p>
+          <section class="discovery-panel spotlight creator-spotlight" id="realisticAIspotlight" aria-labelledby="creatorSpotlightTitle">
+            <div class="discovery-panel-title"><span>Realistic AI drama</span><span>YOUTUBE CREATOR SPOTLIGHT</span></div>
+            <a class="creator-poster" data-creator-poster href="https://www.youtube.com/watch?v=vDMwHnG2foI" target="_blank" rel="noopener noreferrer" aria-label="Open featured AI drama on YouTube">
+              <img data-creator-image src="https://i.ytimg.com/vi/vDMwHnG2foI/hqdefault.jpg" alt="My Island, My Rules — official YouTube thumbnail" loading="lazy" referrerpolicy="no-referrer">
+              <span class="creator-watch-badge"><span aria-hidden="true">▶</span> YouTube</span>
+            </a>
+            <h3 id="creatorSpotlightTitle" data-creator-title>My Island, My Rules</h3>
+            <p class="discover-note" data-creator-meta>BingeBites Drama · 1:04:14 · Survival · Adventure</p>
+            <a class="creator-watch-link" data-creator-watch href="https://www.youtube.com/watch?v=vDMwHnG2foI" target="_blank" rel="noopener noreferrer">Watch full drama on YouTube ↗</a>
+            <p class="discover-note creator-disclosure" data-photoreal-note>Creator promotion: these realistic AI dramas open on YouTube. Continuous in-site video playback requires a verified music-free, authorized film edition; no such stream has been verified for these titles.</p>
+            <p class="discover-note" data-creator-status aria-live="polite">Rotating creator spotlights. Each title opens on YouTube.</p>
             <div class="cinema-actions">
-              <button type="button" data-cinema-prev aria-label="Previous episode">‹ Previous</button>
-              <button type="button" data-cinema-next aria-label="Next episode">Next ›</button>
-              <button type="button" data-cinema-retry hidden>Retry video</button>
-              <button type="button" data-cinema-replay hidden>Replay from episode 1</button>
+              <button type="button" data-creator-prev aria-label="Previous YouTube drama">‹ Previous</button>
+              <button type="button" data-creator-next aria-label="Next YouTube drama">Next ›</button>
+              <button type="button" data-creator-pause aria-pressed="false">Pause spotlight</button>
             </div>
-            <label class="cinema-picker">Choose episode <select data-cinema-select aria-label="Choose drama episode"></select></label>
-            <div class="spotlight-links"><a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">Discover more AI dramas ↗</a></div>
+            <details class="cinema-catalog" data-creator-browse><summary>Explore creator movies</summary><div data-creator-list class="cinema-catalog-list"></div></details>
+            <div class="spotlight-links"><a href="https://www.youtube.com/@BingeBitesDrama-m6f" target="_blank" rel="noopener noreferrer">BingeBites Drama on YouTube ↗</a></div>
+            <div id="realisticInlineSpotlight" data-cinema-feed="photoreal" hidden>
+              <h3 data-feed-title>Photorealistic AI movie</h3><p class="discover-note" data-feed-meta></p><p class="discover-note" data-feed-summary></p>
+              <div class="cinema-video-home" data-cinema-video-home><video id="realisticMoviePlayer" class="cinema-video" controls muted playsinline preload="none" aria-label="Full photorealistic AI movie"></video></div>
+              <div class="cinema-timeline"><input type="range" min="0" max="1" step="1" value="0" data-cinema-progress aria-label="Seek entire realistic AI movie" disabled><span data-cinema-time>0:00 / 0:00</span></div>
+              <p class="discover-note cinema-status" data-cinema-status aria-live="polite"></p>
+              <div class="cinema-actions cinema-feed-actions">
+                <button type="button" data-cinema-open class="cinema-open" aria-label="Watch realistic AI movie full size">⛶ Watch full size</button>
+                <button type="button" data-cinema-prev aria-label="Previous realistic AI movie">‹ Previous</button><button type="button" data-cinema-next aria-label="Next realistic AI movie">Next ›</button>
+                <button type="button" data-cinema-retry hidden>Retry video</button><button type="button" data-cinema-replay hidden>Replay lineup</button>
+              </div>
+              <details class="cinema-catalog" data-cinema-browse><summary>Browse inline realistic AI movies</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
+            </div>
           </section>
           <section class="discovery-panel spotlight" id="movieSpotlight" data-cinema-feed="real" aria-labelledby="movieTitle">
             <div class="discovery-panel-title"><span>Full real movies</span><span>CLASSIC CINEMA</span></div>
@@ -1039,7 +1064,7 @@
             <div class="spotlight-links"><a data-cinema-source href="https://commons.wikimedia.org/wiki/File:Lady_of_the_Pavements_(1929).webm" target="_blank" rel="noopener noreferrer">Open full film at Wikimedia · Source &amp; rights ↗</a></div>
           </section>
           <section class="discovery-panel spotlight" id="aiMovieSpotlight" data-cinema-feed="ai" aria-labelledby="aiMovieTitle">
-            <div class="discovery-panel-title"><span>Full AI movies</span><span>DIAMOND ORIGINALS</span></div>
+            <div class="discovery-panel-title"><span>Animated AI originals</span><span>DIAMOND ORIGINALS</span></div>
             <h3 id="aiMovieTitle" data-feed-title>The Last Light</h3>
             <p class="discover-note" id="aiMovieMeta" data-feed-meta>Original complete AI-animated movies · Silent</p>
             <p class="discover-note cinema-summary" data-feed-summary></p>
@@ -1058,8 +1083,24 @@
               <button type="button" data-cinema-retry hidden>Retry video</button>
               <button type="button" data-cinema-replay hidden>Replay lineup</button>
             </div>
-            <details class="cinema-catalog" data-cinema-browse><summary>Browse AI movies</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
+            <details class="cinema-catalog" data-cinema-browse><summary>Browse animated AI films</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
             
+          </section>
+          <section class="discovery-panel spotlight" id="dramaSpotlight" aria-labelledby="dramaTitle">
+            <div class="discovery-panel-title"><span>Animated AI microdramas</span><span>DIAMOND ORIGINALS</span></div>
+            <h3 id="dramaTitle">The Glass House</h3>
+            <p class="discover-note" id="dramaMeta">Original animated drama · Episodes in story order · Silent</p>
+            <video id="episode" class="cinema-video" controls muted playsinline preload="none"
+              poster="/assets/home-cinema/glass-house-poster.jpg" aria-label="The Glass House original animated drama"></video>
+            <p class="discover-note cinema-status" data-cinema-status aria-live="polite">Episodes play in story order.</p>
+            <div class="cinema-actions">
+              <button type="button" data-cinema-prev aria-label="Previous episode">‹ Previous</button>
+              <button type="button" data-cinema-next aria-label="Next episode">Next ›</button>
+              <button type="button" data-cinema-retry hidden>Retry video</button>
+              <button type="button" data-cinema-replay hidden>Replay from episode 1</button>
+            </div>
+            <label class="cinema-picker">Choose episode <select data-cinema-select aria-label="Choose drama episode"></select></label>
+            <div class="spotlight-links"><a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">Discover more AI dramas ↗</a></div>
           </section>
           <section class="discovery-panel spotlight" aria-labelledby="promoTitle">
             <div class="discovery-panel-title"><span>Brand spotlight</span><span>DIAMOND PROMO</span></div>
@@ -1668,6 +1709,7 @@
   </div>
 </section>
 <script src="/assets/home-cinema.js?v=20261224.3" defer></script>
-<script src="/assets/cinema-feeds.js?v=20261224.3" defer></script>
+<script src="/assets/cinema-feeds.js?v=20261224.4" defer></script>
+<script src="/assets/creator-spotlight.js?v=20261224.1" defer></script>
 </body>
 </html>

@@ -29,3 +29,9 @@ The following source pages document United States public-domain silent editions.
 Do not add scraped or reuploaded films without verifying the source rights and video's actual soundtrack status. A finite verified catalog cannot honestly promise an infinite supply of distinct movies.
 
 Local AI film chapters are fetched into bounded, revocable client-side Blob URLs for reliable native seeking even if Pages static assets do not honor HTTP Range. The original catalog URL remains available in the player's data attribute. The direct URL is a sequential playback fallback when Blob fetch/creation is unavailable.
+
+## Realistic AI creator discovery
+
+The homepage prioritizes the YouTube creator spotlight. `assets/ai-creators.json` contains official BingeBites Drama upload IDs verified from its [YouTube creator feed](https://www.youtube.com/feeds/videos.xml?channel_id=UCrCM7u5xb9yHw94MzfqzjKg), with current watch-page duration metadata, and the creator-linked fine cut of Afro Futcha's [Six Minutes](https://afrofutcha.com/how-i-made-six-minutes-my-first-fully-ai-generated-feature-film/). Only public official still thumbnails and metadata are displayed. These are explicitly external promotional links, not embedded or playing movies; their music is unverified or credited, so no video/audio is fetched or autoplayed. The spotlight rotates still promotions while visible and can be paused.
+
+A separate `photoreal` list in `assets/cinema-catalog.json` supports actual inline playback once a reviewed music-free authorized source file is available. Each entry requires `kind: "photoreal"`, `rights: {music: "verified-music-free", authorization: "verified-file", evidence: "..."}`, source review evidence, and approved same-origin MP4 chapters under `/assets/ai-cinema/`. This list is intentionally empty until a qualifying film is available. External YouTube URLs cannot be accepted by the inline player. Do not simulate photorealistic moving footage from still images.

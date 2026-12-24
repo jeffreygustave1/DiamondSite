@@ -151,3 +151,18 @@ test('small original AI chapters use fully seekable object URLs and keep their s
  video.fire('loadedmetadata');video.currentTime=105;video.ended=true;video.fire('ended');await mock.settle();
  assert.match(video.src,/^blob:/);assert.notEqual(video.src,old);assert.match(video.attributes['data-cinema-source-url'],/last-light\/chapter-02\.mp4/);
 });
+
+test('realistic AI inline playback only accepts reviewed music-free authorized files, not creator links',()=>{
+ const sample={id:'realistic-example',kind:'photoreal',title:'Example',year:2026,edition:'Photorealistic AI',parts:[{title:'Complete movie',duration:3000,srcs:['/assets/ai-cinema/example/movie.mp4']}]};
+ assert.equal(validCatalog({schemaVersion:1,photoreal:[sample]},'photoreal').length,0);
+ const approved={...sample,rights:{music:'verified-music-free',authorization:'verified-file',evidence:'Reviewed authorized source file and music-free audio'}};
+ assert.equal(validCatalog({schemaVersion:1,photoreal:[approved]},'photoreal').length,1);
+ assert.equal(validCatalog({schemaVersion:1,photoreal:[{...approved,parts:[{title:'External',duration:3000,srcs:['https://www.youtube.com/watch?v=vDMwHnG2foI']}]}]},'photoreal').length,0);
+});
+test('YouTube creator spotlight validates distinct external metadata entries and does not embed videos',()=>{
+ const promo=require('../assets/creator-spotlight.js');const data=JSON.parse(readFileSync(new URL('../assets/ai-creators.json',import.meta.url),'utf8'));const entries=promo.validate(data);
+ assert.ok(entries.length>=8);assert.equal(entries[0].id,'vDMwHnG2foI');assert.equal(promo.runtime(entries[0].duration),'1:04:14');
+ assert.equal(promo.move(0,entries.length,1),1);assert.equal(promo.move(entries.length-1,entries.length,1),0);
+ assert.match(promo.watchUrl(entries[0].id),/^https:\/\/www\.youtube\.com\/watch\?v=/);
+ assert.equal(promo.validate({schemaVersion:1,entries:[{...entries[0],playback:'inline'}]}).length,0);
+});

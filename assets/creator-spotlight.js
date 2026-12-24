@@ -1,0 +1,56 @@
+/* Photorealistic AI-drama creator discovery. These public watch-page metadata
+   entries are promotional links only. Never construct an embedded media player
+   from these external entries: their music rights or tracks are not verified. */
+(function(){
+'use strict';
+function validate(raw){
+ const seen=new Set(),out=[];
+ for(const x of raw?.schemaVersion===1&&Array.isArray(raw.entries)?raw.entries:[]){
+  if(!x||typeof x.id!=='string'||!/^[-_a-zA-Z0-9]{11}$/.test(x.id)||seen.has(x.id)||typeof x.title!=='string'||
+     typeof x.creator!=='string'||!Number.isFinite(x.duration)||x.duration<=0||x.playback!=='external')continue;
+  seen.add(x.id);out.push(x);
+ }
+ return out;
+}
+const move=(i,n,d)=>n>1?(i+d+n)%n:0;
+function runtime(s){s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')}
+const watchUrl=id=>'https://www.youtube.com/watch?v='+encodeURIComponent(id);
+const thumbnail=id=>'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg';
+if(typeof module!=='undefined'&&module.exports){module.exports={validate,move,runtime,watchUrl,thumbnail};return}
+const root=document.getElementById('realisticAIspotlight');if(!root)return;
+const title=root.querySelector('[data-creator-title]'),note=root.querySelector('[data-creator-meta]'),img=root.querySelector('[data-creator-image]'),
+ poster=root.querySelector('[data-creator-poster]'),watch=root.querySelector('[data-creator-watch]'),prev=root.querySelector('[data-creator-prev]'),
+ next=root.querySelector('[data-creator-next]'),pause=root.querySelector('[data-creator-pause]'),status=root.querySelector('[data-creator-status]'),
+ details=root.querySelector('[data-creator-browse]'),list=root.querySelector('[data-creator-list]');
+let items=[],index=0,visible=false,paused=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true,hover=false,focus=false,timer=null;
+const key='diamondsite-realistic-ai-promo-v1';
+const clear=()=>{if(timer!==null){clearTimeout(timer);timer=null}};
+function schedule(){clear();if(visible&&!document.hidden&&!paused&&!hover&&!focus&&items.length>1)timer=setTimeout(()=>select(move(index,items.length,1),false),20000)}
+function renderList(){
+ const f=document.createDocumentFragment();
+ items.forEach((x,i)=>{const b=document.createElement('button');b.type='button';b.className='cinema-catalog-item';b.textContent=x.title+' · '+runtime(x.duration)+' · '+x.creator;if(i===index)b.setAttribute('aria-current','true');b.addEventListener('click',()=>select(i,true));f.appendChild(b)});list.replaceChildren(f);
+}
+function select(i,manual){
+ if(!items.length)return;index=move(i,items.length,0);const x=items[index];
+ title.textContent=x.title;title.title=x.officialTitle||x.title;note.textContent=x.creator+' · '+runtime(x.duration)+' · '+(x.genre||'AI drama');
+ img.src=thumbnail(x.id);img.alt=x.title+' — official YouTube thumbnail';poster.href=watch.href=watchUrl(x.id);
+ watch.textContent='Watch full drama on YouTube ↗';
+ try{localStorage.setItem(key,x.id)}catch{}
+ prev.disabled=next.disabled=items.length<2;
+ pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));
+ status.textContent=paused?'Spotlight paused. Each title opens on YouTube.':'Rotating creator spotlights. Each title opens on YouTube.';
+ if(details.open)renderList();schedule();
+}
+prev.addEventListener('click',()=>select(move(index,items.length,-1),true));
+next.addEventListener('click',()=>select(move(index,items.length,1),true));
+pause.addEventListener('click',()=>{paused=!paused;select(index,true)});
+details.addEventListener('toggle',()=>{if(details.open)renderList()});
+root.addEventListener('mouseenter',()=>{hover=true;clear()});root.addEventListener('mouseleave',()=>{hover=false;schedule()});
+root.addEventListener('focusin',()=>{focus=true;clear()});root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget)){focus=false;schedule()}});
+document.addEventListener('visibilitychange',schedule);
+if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{visible=r.isIntersecting&&r.intersectionRatio>=.15;schedule()},{threshold:[0,.15]}).observe(root);
+else visible=true;
+fetch('/assets/ai-creators.json',{cache:'no-cache',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(raw=>{
+ items=validate(raw);if(!items.length)throw Error();let id;try{id=localStorage.getItem(key)}catch{}const prior=items.findIndex(x=>x.id===id);select(prior<0?0:prior,false);
+}).catch(()=>{status.textContent='Creator list is temporarily unavailable. The featured creator link still opens on YouTube.';prev.disabled=next.disabled=pause.disabled=true});
+})();

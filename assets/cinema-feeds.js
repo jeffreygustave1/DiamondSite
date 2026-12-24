@@ -13,7 +13,7 @@ function clock(sec){
 }
 function sourceAllowed(src,kind){
  if(typeof src!=='string')return false;
- if(kind==='ai')return /^\/assets\/ai-cinema\/[a-z0-9/-]+\.mp4$/i.test(src);
+ if(kind==='ai'||kind==='photoreal')return /^\/assets\/ai-cinema\/[a-z0-9/-]+\.mp4$/i.test(src);
  try{const u=new URL(src);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'&&u.pathname.startsWith('/wikipedia/commons/')&&/\.webm$/i.test(u.pathname)}catch{return false}
 }
 function validCatalog(raw,kind){
@@ -22,6 +22,7 @@ function validCatalog(raw,kind){
   if(!t||t.kind!==kind||typeof t.id!=='string'||!/^[-a-z0-9]+$/.test(t.id)||seen.has(t.id)||
      typeof t.title!=='string'||!t.title.trim()||!Array.isArray(t.parts)||!t.parts.length||
      !t.parts.every(p=>p&&typeof p.title==='string'&&Number.isFinite(p.duration)&&p.duration>0&&Array.isArray(p.srcs)&&p.srcs.length&&p.srcs.every(s=>sourceAllowed(s,kind))))continue;
+  if(kind==='photoreal'&&(t.rights?.music!=='verified-music-free'||t.rights?.authorization!=='verified-file'||typeof t.rights?.evidence!=='string'||!t.rights.evidence.trim()))continue;
   if(kind==='real'){
    let source;try{source=new URL(t.source)}catch{continue}
    if(source.protocol!=='https:'||source.hostname!=='commons.wikimedia.org'||!source.pathname.startsWith('/wiki/File:')||!Number.isInteger(t.year)||t.year>1930)continue;
@@ -149,7 +150,7 @@ function mount(kind,rootId,videoId){
   if(!item)return '';
   const runtime=clock(total(item));
   return kind==='real'?item.year+' · '+runtime+' · Full live-action silent movie · Public domain (US)':
-   item.year+' · '+runtime+' · '+item.edition+' · Silent';
+   item.year+' · '+runtime+' · '+item.edition+' · '+(kind==='photoreal'?'Music-free':'Silent');
  }
  function renderProgress(){
   if(!item)return;
@@ -162,7 +163,7 @@ function mount(kind,rootId,videoId){
  function render(){
   if(!item)return;
   titleEl.textContent=item.title;meta.textContent=metadata();video.setAttribute('aria-label',item.title);if(summary)summary.textContent=item.description||'';
-  if(kind==='ai'&&typeof item.poster==='string'&&/^\/assets\/ai-cinema\/[a-z0-9/-]+\.jpg$/i.test(item.poster))video.poster=item.poster;
+  if(kind!=='real'&&typeof item.poster==='string'&&/^\/assets\/ai-cinema\/[a-z0-9/-]+\.jpg$/i.test(item.poster))video.poster=item.poster;
   const many=items.length>1;previous.disabled=!many;next.disabled=!many;open.disabled=false;
   replay.hidden=!exhausted;progress.disabled=false;
   if(source){source.href=item.source||'#';source.hidden=!item.source}
@@ -206,7 +207,7 @@ function mount(kind,rootId,videoId){
    if(token!==revision)return;
    waitingAsset=false;video.src=src;video.load();
   };
-  if(kind==='ai'&&typeof Blob==='function'&&typeof URL.createObjectURL==='function'){
+  if(kind!=='real'&&typeof Blob==='function'&&typeof URL.createObjectURL==='function'){
    // Pages' static MP4 responses may return 200 even when a Range is requested.
    // Our original silent chapters are small. A locally fetched Blob gives the
    // native player a fully seekable file, so whole-film seek and resume work
@@ -356,7 +357,8 @@ function mount(kind,rootId,videoId){
   retry.hidden=true;statusText('Loading the movie catalog…');
   try{
    items=validCatalog(await catalog(refresh),kind);
-   if(!items.length)throw Error('no approved titles');
+   if(!items.length){if(kind==='photoreal'){root.hidden=true;return}throw Error('no approved titles')}
+   if(kind==='photoreal'){root.hidden=false;const notice=document.querySelector('[data-photoreal-note]');if(notice)notice.textContent='Continuous inline playback below uses the reviewed music-free movie catalog. Separate YouTube creator promotions open on YouTube.'}
    let selected=items.find(x=>x.id===saved.active);
    if(!selected)selected=items[kind==='real'?Math.floor(Date.now()/86400000)%items.length:0];
    if(exhausted){
@@ -373,4 +375,5 @@ function mount(kind,rootId,videoId){
 }
 mount('real','movieSpotlight','moviePlayer');
 mount('ai','aiMovieSpotlight','aiMoviePlayer');
+mount('photoreal','realisticInlineSpotlight','realisticMoviePlayer');
 })();
