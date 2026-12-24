@@ -25,6 +25,9 @@ jobs:
       - name: Test shared DIAMOND controls
         run: node --test tests/shared-ai-controls.test.mjs
 
+      - name: Test Web ranking and Wikipedia source intent
+        run: node --test tests/web-ranking.test.mjs
+
       - name: Test homepage cinema queues and silent episodes
         run: node --test tests/home-cinema.test.mjs
 
