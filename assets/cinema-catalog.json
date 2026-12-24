@@ -475,5 +475,45 @@
     }
   ],
   "photoreal": [],
-  "modern": []
+  "modern": [],
+  "original3d": [
+    {
+      "id": "the-sealed-letter",
+      "kind": "original3d",
+      "title": "The Sealed Letter",
+      "rights": {
+        "authorization": "owner-original",
+        "music": "silent-original",
+        "evidence": "DIAMOND original 3D preview, owner approved for homepage; ffprobe verified video-only, six seconds, 2026-12-24."
+      },
+      "parts": [
+        {
+          "title": "Preview",
+          "duration": 6,
+          "srcs": [
+            "/assets/ai-cinema/sealed-letter/preview.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-hidden-mark",
+      "kind": "original3d",
+      "title": "The Hidden Mark",
+      "rights": {
+        "authorization": "owner-original",
+        "music": "silent-original",
+        "evidence": "DIAMOND original 3D preview continuation, owner approved; ffprobe verified video-only, eight seconds, 2026-12-24."
+      },
+      "parts": [
+        {
+          "title": "Continuation",
+          "duration": 8,
+          "srcs": [
+            "/assets/ai-cinema/sealed-letter/continuation.mp4"
+          ]
+        }
+      ]
+    }
+  ]
 }
