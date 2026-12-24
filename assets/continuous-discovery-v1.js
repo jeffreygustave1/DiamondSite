@@ -9,7 +9,10 @@ function distinctPage(results,seen){
   seen.add(id);output.push({...item,id});
  }return output;
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={canonicalId,distinctPage};return}
+const AUTO_WINDOW=300000;
+function freshCheckDue(snapshot,lastRefresh,now){const parsed=Date.parse(snapshot);return Math.max(now+1000,Number.isFinite(parsed)?parsed+AUTO_WINDOW:now+AUTO_WINDOW,lastRefresh+AUTO_WINDOW)}
+function canAutoRefresh({eligible,exhausted,due,now,near,visible,busy}){return Boolean(eligible&&exhausted&&due&&now>=due&&near&&visible&&!busy)}
+if(typeof module!=='undefined'&&module.exports){module.exports={canonicalId,distinctPage,freshCheckDue,canAutoRefresh};return}
 const root=document.getElementById('continuousDiscovery');if(!root||root.dataset.ready==='true')return;
 root.dataset.ready='true';root.dataset.homeSection='discover';root.classList.add('discovery-panel','continuous-discovery');root.setAttribute('aria-labelledby','continuousDiscoverTitle');
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e}
@@ -20,6 +23,11 @@ const status=el('p','continuous-status','More stories are ready to check when yo
 const controls=el('div','continuous-controls'),load=el('button','continuous-button','Load more stories'),refresh=el('button','continuous-button','Check for fresh stories');load.type=refresh.type='button';refresh.hidden=true;controls.append(load,refresh);
 const sentinel=el('div','continuous-sentinel');sentinel.setAttribute('aria-hidden','true');root.append(header,explain,list,status,controls,sentinel);
 let nextPage=0,snapshot='',busy=false,exhausted=false,lastRefresh=0,observer=null,autoPaused=false,total=0;
+let nearEnd=false,freshTimer=null,freshDue=0,autoEligible=true;
+function clearFreshTimer(){if(freshTimer!==null){clearTimeout(freshTimer);freshTimer=null}}
+function scheduleFresh(){clearFreshTimer();if(!autoEligible||!exhausted)return;freshDue=freshCheckDue(snapshot,lastRefresh,Date.now());freshTimer=setTimeout(()=>{freshTimer=null;void maybeFresh()},Math.max(1000,freshDue-Date.now()))}
+function beginRefresh(automatic=false){clearFreshTimer();lastRefresh=Date.now();nextPage=0;snapshot='';exhausted=false;autoPaused=false;autoEligible=false;state(automatic?'Checking for new publisher stories…':'Checking for genuinely fresh stories…');void more(true)}
+function maybeFresh(){if(canAutoRefresh({eligible:autoEligible,exhausted,due:freshDue,now:Date.now(),near:nearEnd,visible:!document.hidden&&root.getClientRects().length>0,busy}))beginRefresh(true)}
 const seen=new Set();
 const seedExisting=()=>{for(const a of document.querySelectorAll('#newsFeed .news-item[href]')){const id=canonicalId(a.href);if(id)seen.add(id)}};
 seedExisting();
@@ -34,7 +42,7 @@ function render(item){
  row.append(a);list.append(row);total++;
 }
 function state(message){status.textContent=message;load.disabled=busy;load.hidden=exhausted;refresh.hidden=!exhausted;refresh.disabled=busy;root.setAttribute('aria-busy',String(busy))}
-function finish(){exhausted=true;state('You’re caught up with the current publisher snapshot. '+total+' additional '+(total===1?'story':'stories')+' shown. Check for fresh stories later.')}
+function finish(){exhausted=true;state('You’re caught up with the current publisher snapshot. '+total+' additional '+(total===1?'story':'stories')+' shown. '+(autoEligible?'We’ll check once after the five-minute cache window if you remain near this section.':'Check for fresh stories later.'));scheduleFresh()}
 async function more(manual=false){
  if(busy||exhausted||document.hidden||!root.getClientRects().length)return;
  if(!manual&&autoPaused)return;
@@ -47,7 +55,7 @@ async function more(manual=false){
    const r=await fetch('/api/discovery?'+params,{credentials:'same-origin',signal:AbortSignal.timeout(11000)});
    if(!r.ok)throw Error('Unavailable');const data=await r.json();if(!Array.isArray(data.results)||typeof data.snapshot!=='string'||!Array.isArray(data.sources)||data.sources.length===0)throw Error('Unavailable');
    snapshot=data.snapshot;const prior=nextPage;nextPage=Number.isInteger(data.nextPage)&&data.nextPage>=1&&data.nextPage<=6&&(data.reset===true||data.nextPage!==prior)?data.nextPage:null;
-   seedExisting();for(const item of distinctPage(data.results,seen)){render(item);appended++}
+   seedExisting();for(const item of distinctPage(data.results,seen)){render(item);appended++}if(appended)autoEligible=true;
    if(appended||nextPage===null)break;
   }
   if(nextPage===null)finish();
@@ -56,6 +64,7 @@ async function more(manual=false){
  finally{busy=false;state(status.textContent)}
 }
 load.addEventListener('click',()=>{autoPaused=false;void more(true)});
-refresh.addEventListener('click',()=>{if(Date.now()-lastRefresh<60000){state('Checked recently. Publisher snapshots refresh every five minutes.');return}lastRefresh=Date.now();nextPage=0;snapshot='';exhausted=false;autoPaused=false;state('Checking for genuinely fresh stories…');void more(true)});
-if('IntersectionObserver'in window){observer=new IntersectionObserver(([entry])=>{if(entry.isIntersecting)void more()}, {rootMargin:'0px 0px 240px 0px',threshold:0});observer.observe(sentinel)}
+refresh.addEventListener('click',()=>{if(Date.now()-lastRefresh<60000){state('Checked recently. Publisher snapshots refresh every five minutes.');return}beginRefresh(false)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void maybeFresh()});
+if('IntersectionObserver'in window){observer=new IntersectionObserver(([entry])=>{nearEnd=entry.isIntersecting;if(nearEnd){if(exhausted)void maybeFresh();else void more()}}, {rootMargin:'0px 0px 240px 0px',threshold:0});observer.observe(sentinel)}
 })();
