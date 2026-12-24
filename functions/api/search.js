@@ -1043,6 +1043,35 @@ async function productSourceShopping(query, apiKey) {
 }
 
 
+// Do not let one slow index hold useful Web results hostage. All providers start
+// immediately; a short grace budget preserves good coverage. If too few results
+// are available, wait for the remaining providers instead of returning a weak set.
+async function settleWebProviders(tasks, softBudgetMs=3200) {
+  const outcomes = tasks.map(() => ({status:"fulfilled",value:[]}));
+  let remaining = tasks.length, softExpired = false, done = false;
+  let timer;
+  return new Promise(resolve => {
+    const finish = () => {
+      if(done) return;
+      done=true;
+      clearTimeout(timer);
+      resolve(outcomes.slice());
+    };
+    const maybeFinish = () => {
+      if(done) return;
+      const available = outcomes.filter(item=>item.status==="fulfilled" && item.value.length);
+      const unique = new Set(available.flatMap(item=>item.value.map(result=>result.url).filter(Boolean))).size;
+      if(!remaining || (available.length>=2 && unique>=24) || (softExpired && unique>=8)) finish();
+    };
+    timer = setTimeout(() => { softExpired=true; maybeFinish(); }, softBudgetMs);
+    tasks.forEach((task,index)=>Promise.resolve(task).then(
+      value => { outcomes[index]={status:"fulfilled",value:Array.isArray(value)?value:[]}; },
+      reason => { outcomes[index]={status:"rejected",reason}; }
+    ).finally(()=>{remaining--;maybeFinish();}));
+    if(!remaining) finish();
+  });
+}
+
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
@@ -1317,13 +1346,8 @@ export async function onRequestGet({ request, env }) {
     }
   };
 
-  if (kind === "web" || kind === "shopping") {
-    const indexed = await fetchLocalIndex(env, query, page);
-    if (indexed.length) {
-      sources.push("DiamondSite Index");
-      appendUnique(indexed);
-    }
-  }
+  // Search the local index concurrently rather than delaying public providers.
+  const indexedPromise = kind === "web" ? fetchLocalIndex(env, query, page) : Promise.resolve([]);
 
   if (kind === "news") {
     const feedNews = await fetchLocalFeedNews(env,query,page);
@@ -1341,7 +1365,7 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const [duckResult,bingResult,braveResult,yahooResult,mojeekResult,googleNewsResult,youtubeResult,bhResult] = await Promise.allSettled([
+  const providerTasks = [
     kind==="shopping"?Promise.resolve([]):fetchDuckDuckGo(providerQuery,kind,page),
     kind==="shopping"?Promise.resolve([]):fetchBing(providerQuery,kind,page),
     kind==="videos"?fetchBraveVideos(query,env?.BRAVE_SEARCH_API_KEY):fetchBraveSearch(providerQuery,kind,env?.BRAVE_SEARCH_API_KEY,page),
@@ -1350,7 +1374,16 @@ export async function onRequestGet({ request, env }) {
     kind==="news"?fetchGoogleNews(query,page):Promise.resolve([]),
     kind==="videos"?fetchYouTubeVideos(query):Promise.resolve([]),
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([])
+  ];
+  const [settledProviders, indexed] = await Promise.all([
+    kind==="web" ? settleWebProviders(providerTasks) : Promise.allSettled(providerTasks),
+    indexedPromise
   ]);
+  if (indexed.length) {
+    sources.push("DiamondSite Index");
+    appendUnique(indexed);
+  }
+  const [duckResult,bingResult,braveResult,yahooResult,mojeekResult,googleNewsResult,youtubeResult,bhResult] = settledProviders;
   const providerResults=[
     duckResult.status==="fulfilled"?(kind==="videos"?duckResult.value.filter(isLikelyVideoResult):duckResult.value):[],
     bingResult.status==="fulfilled"?(kind==="videos"?bingResult.value.filter(isLikelyVideoResult):bingResult.value):[],
