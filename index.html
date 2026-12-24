@@ -1063,7 +1063,12 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 #homeDiscovery>.discovery-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:14px;align-items:stretch}
 #homeDiscovery>.discovery-grid>.discovery-side{display:block!important;position:static!important;min-width:0;width:100%}
 #homeDiscovery>.discovery-grid>.discovery-side>.discovery-panel{grid-row:auto!important;width:100%}
-#homeDiscovery .news-image-fallback{position:absolute;left:9px;bottom:9px;font-size:10px;font-weight:650;color:#ddcdbb;background:rgba(35,27,25,.42);padding:4px 6px;border-radius:6px}#homeDiscovery .news-image-fallback[hidden]{display:none!important}
+#homeDiscovery .news-image.no-image{display:flex!important;position:relative;flex:0 0 clamp(80px,10vw,130px);width:clamp(80px,10vw,130px);aspect-ratio:1!important;align-items:center;justify-content:center;flex-direction:column;gap:5px;margin-left:10px;border-radius:12px;overflow:hidden}
+body.browser-newtab-mode #homeDiscovery .news-image.no-image{background:radial-gradient(circle at 30% 20%,rgba(210,170,112,.22),transparent 70%),linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025))!important}
+#homeDiscovery .news-item.featured:has(.no-image) .news-image.no-image{flex-basis:clamp(100px,18vw,210px);width:clamp(100px,18vw,210px)}
+#homeDiscovery .news-image.no-image::before{content:"◇";font-size:24px;color:#d9bb93;line-height:1}
+#homeDiscovery .news-image.no-image .news-category{position:static!important;display:block!important;background:transparent!important;border:0!important;font-size:10px!important;padding:0 3px!important;margin:0!important;text-align:center;white-space:normal}
+#homeDiscovery .news-image-fallback{position:static;font-size:9px;font-weight:650;color:inherit;text-align:center;padding:0 3px}#homeDiscovery .news-image-fallback[hidden]{display:none!important}
 #homeDiscovery #homeEntertainment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin:16px 0 0;width:100%;min-width:0}
 #homeEntertainment>.discovery-panel{grid-row:auto!important;min-width:0;width:100%;align-self:stretch}
 #homeEntertainment>:is(#modernMovieDiscovery,#realisticAIspotlight,#movieSpotlight,#diamondPromoSpotlight){grid-column:1/-1}
