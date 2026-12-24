@@ -870,14 +870,23 @@
     #homeDiscovery .spotlight-links a:is(:hover,:focus-visible) {color:white;background:#ffd8a425}
     @media(max-height:940px){#homeDiscovery .discovery-side {position:static}}
 
-    #episodeRetry[hidden] {display:none!important}
-    #episodeRetry {display:block;margin:10px auto;padding:9px 14px}
+    #homeDiscovery .cinema-video {display:block;width:100%;height:auto;margin:14px auto 0;border:0;border-radius:14px;background:linear-gradient(135deg,#171b2b,#080808);object-fit:contain}
+    #homeDiscovery #episode {width:min(100%,360px,38vh);aspect-ratio:9/16}
+    #homeDiscovery #moviePlayer {aspect-ratio:16/9}
+    #homeDiscovery .cinema-status {min-height:2.7em;margin-top:10px}
+    #homeDiscovery .cinema-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+    #homeDiscovery .cinema-actions button {flex:1;min-width:100px;border:1px solid #deb78288;border-radius:12px;padding:10px 12px;background:#ffd8a414;color:#f3d3a7;font-size:13px;cursor:pointer}
+    #homeDiscovery .cinema-actions button[hidden] {display:none!important}
+    #homeDiscovery .cinema-actions button:disabled {opacity:.45;cursor:default}
+    #homeDiscovery .cinema-actions button:not(:disabled):is(:hover,:focus-visible) {background:#ffd8a425;color:white}
+    #homeDiscovery .cinema-picker {display:flex;align-items:center;gap:8px;font-size:13px;color:#f3d3a7}
+    #homeDiscovery .cinema-picker select {flex:1;min-width:0;max-width:100%;background:#1e2029;color:#f5e7d6;border:1px solid #deb78288;border-radius:9px;padding:8px 6px;font:inherit}
     @media(max-width:760px){
       #homeDiscovery .discovery-side {display:contents}
-      #homeDiscovery .spotlight:has(#episode) {grid-row:2}
+      #homeDiscovery #dramaSpotlight {grid-row:2}
+      #homeDiscovery #movieSpotlight {grid-row:3}
       #homeDiscovery .discovery-side>.discovery-panel:first-child {grid-row:1}
     }
-    #episode {display:block;width:min(100%,360px,37vh);aspect-ratio:9/16;height:auto;margin:14px auto 0;border:0;border-radius:14px;background:#080808}
     #homeDiscovery .discovery-side:has(#episode) {position:static}
 </style>
 
@@ -924,18 +933,38 @@
             <button class="topic-chip" type="button" data-query="Culture and design">Culture &amp; design</button>
             <button class="topic-chip" type="button" data-query="AI microdramas and AI short films on TikTok">AI drama &amp; short films</button>
           </div></section>
-          <section class="discovery-panel spotlight" aria-labelledby="dramaTitle">
-            <div class="discovery-panel-title"><span>AI microdramas</span><span>TIKTOK</span></div>
-            <h3 id="dramaTitle">Fruit Love Island</h3>
-            <p class="discover-note">Episode 1 · @ai.cinema021 · 1:09</p>
-            <iframe id="episode" title="Fruit Love Island, episode 1 by @ai.cinema021 on TikTok"
-              data-src="https://www.tiktok.com/player/v1/7617098849072598303?embed_from=oembed&amp;autoplay=1&amp;muted=1&amp;controls=1&amp;loop=1&amp;rel=0"
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
-            <button type="button" id="episodeRetry" hidden>Reload episode</button>
-            <div class="spotlight-links">
-              <a href="https://www.tiktok.com/@ai.cinema021/video/7617098849072598303" target="_blank" rel="noopener noreferrer">Watch on TikTok ↗</a>
-              <a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">More AI dramas ↗</a>
+          <section class="discovery-panel spotlight" id="dramaSpotlight" aria-labelledby="dramaTitle">
+            <div class="discovery-panel-title"><span>AI microdramas</span><span>DIAMOND ORIGINALS</span></div>
+            <h3 id="dramaTitle">The Glass House</h3>
+            <p class="discover-note" id="dramaMeta">Original animated drama · Episodes in story order · Silent</p>
+            <video id="episode" class="cinema-video" controls muted playsinline preload="none"
+              poster="/assets/home-cinema/glass-house-poster.jpg" aria-label="The Glass House original animated drama"></video>
+            <p class="discover-note cinema-status" data-cinema-status aria-live="polite">Episodes play in story order.</p>
+            <div class="cinema-actions">
+              <button type="button" data-cinema-prev aria-label="Previous episode">‹ Previous</button>
+              <button type="button" data-cinema-next aria-label="Next episode">Next ›</button>
+              <button type="button" data-cinema-retry hidden>Retry video</button>
+              <button type="button" data-cinema-replay hidden>Replay from episode 1</button>
             </div>
+            <label class="cinema-picker">Choose episode <select data-cinema-select aria-label="Choose drama episode"></select></label>
+            <div class="spotlight-links"><a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">Discover more AI dramas ↗</a></div>
+          </section>
+          <section class="discovery-panel spotlight" id="movieSpotlight" aria-labelledby="movieTitle">
+            <div class="discovery-panel-title"><span>Full movies</span><span>CLASSIC CINEMA</span></div>
+            <h3 id="movieTitle">Feature presentation</h3>
+            <p class="discover-note" id="movieMeta">Complete live-action public-domain films · Silent</p>
+            <video id="moviePlayer" class="cinema-video" controls muted playsinline preload="none"
+              aria-label="Full-length live-action movie"></video>
+            <p class="discover-note cinema-status" data-cinema-status aria-live="polite">Your movie lineup is saved on this device.</p>
+            <div class="cinema-actions">
+              <button type="button" data-cinema-prev aria-label="Previous movie">‹ Previous</button>
+              <button type="button" data-cinema-next aria-label="Next movie">Next ›</button>
+              <button type="button" data-cinema-retry hidden>Retry video</button>
+              <button type="button" data-cinema-replay hidden>Replay</button>
+            </div>
+            <label class="cinema-picker">Choose movie <select data-cinema-select aria-label="Choose full movie"></select></label>
+            <div class="spotlight-links"><a data-cinema-source href="https://commons.wikimedia.org/wiki/File:Lady_of_the_Pavements_(1929).webm"
+              target="_blank" rel="noopener noreferrer">Open full film at Wikimedia · Source &amp; rights ↗</a></div>
           </section>
           <section class="discovery-panel spotlight" aria-labelledby="promoTitle">
             <div class="discovery-panel-title"><span>Brand spotlight</span><span>DIAMOND PROMO</span></div>
@@ -1476,48 +1505,6 @@
   refresh();
 })();
 </script>
-<script>
-(() => {
-  const frame = document.getElementById('episode');
-  const origin = 'https://www.tiktok.com';
-  const retry = document.getElementById('episodeRetry');
-  let visible = false, started = false, resume = false, timer;
-  function send(type) {
-    frame.contentWindow.postMessage({'x-tiktok-player':true, type}, origin);
-  }
-  function load() {
-    started = true;
-    retry.hidden = true;
-    frame.src = frame.dataset.src;
-    clearTimeout(timer);
-    timer = setTimeout(() => { retry.hidden = false }, 30000);
-  }
-  function sync() {
-    if (!visible || document.hidden) {
-      if (started) send('pause');
-    } else if (!started) load();
-    else if (resume) send('play');
-  }
-  window.addEventListener('message', event => {
-    if (event.origin !== origin || event.source !== frame.contentWindow || !event.data?.['x-tiktok-player']) return;
-    const {type,value} = event.data;
-    if (type === 'onStateChange' && value === 1) {
-      clearTimeout(timer);
-      retry.hidden = true;
-      resume = true;
-      if (!visible || document.hidden) send('pause');
-    } else if (type === 'onStateChange' && value === 2 && visible && !document.hidden) {
-      resume = false;
-      clearTimeout(timer);
-    } else if (type === 'onPlayerError') retry.hidden = false;
-  });
-  retry.onclick = load;
-  document.addEventListener('visibilitychange', sync);
-  new IntersectionObserver(([entry]) => {
-    visible = entry.intersectionRatio >= .25;
-    sync();
-  }, {threshold:[0,.25]}).observe(frame);
-})();
-</script>
+<script src="/assets/home-cinema.js?v=20261224.1" defer></script>
 </body>
 </html>
