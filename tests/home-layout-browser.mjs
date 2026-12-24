@@ -21,7 +21,7 @@ try{
  assert.equal(await page.locator('#diamondSiteFooter .footer-chevron').count(),0);
  assert(!((await page.locator('#aiModeCurrent').textContent()).includes('⌄')));
  const archive=page.locator('#classicArchive'),summary=page.locator('#classicArchiveToggle');
- assert.equal(await summary.evaluate(s=>getComputedStyle(s).listStyleType),'none');
+ assert.equal(await summary.evaluate(s=>getComputedStyle(s).listStyleType),'none');assert.equal(await page.locator('#dramaSpotlight select').evaluate(s=>getComputedStyle(s).appearance),'none');
  await summary.click();assert(await archive.evaluate(x=>x.open));await summary.click();assert(!await archive.evaluate(x=>x.open));
  assert(await page.locator('#browserBack').count()===1&&await page.locator('#browserForward').count()===1);
  const actual=await page.request.get(base+'/api/discovery?page=0',{timeout:20000});
