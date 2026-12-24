@@ -181,8 +181,8 @@ function applyPrefs(prefs=getPrefs()){
 function savePref(key,value){const prefs=getPrefs();prefs[key]=value;write(KEYS.prefs,prefs);applyPrefs(prefs);return prefs}
 function shouldShowFavoritesBar(){const prefs=getPrefs(),tab=typeof activeTab==="function"?activeTab():null;return prefs.favoritesBar!=="never"&&(prefs.favoritesBar!=="home"||tab?.viewType==="newtab"||!tab?.viewType)}
 function syncFavoritesBar(){
- const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar");
- if(!bar){
+ const shell=$("browserShell");if(!shell)return;let bar=$("diamondFavoritesBar"),created=false;
+ if(!bar){created=true;
   bar=make("nav");bar.id="diamondFavoritesBar";bar.setAttribute("aria-label","Favorites and pinned tabs");shell.querySelector(".browser-toolbar")?.after(bar);
   const controls=make("div",undefined,"favorite-bar-controls");controls.id="favoriteBarControls";
   const manager=btn("☆",favoriteView);manager.setAttribute("aria-label","Manage favorites and pinned tabs");manager.title="Manage favorites and pinned tabs";controls.append(manager);
@@ -192,7 +192,7 @@ function syncFavoritesBar(){
   if(typeof installDiamondTabOrder==="function"){installDiamondTabOrder(pinned,(id,index)=>reorderBrowserTabSubset(id,index,true));installDiamondTabOrder(bookmarks,moveFavorite)}
   if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if(shouldShowFavoritesBar()&&!document.body.classList.contains("browser-mode"))document.body.style.setProperty("--diamond-shell-height",Math.ceil(shell.getBoundingClientRect().height)+"px")}).observe(shell);
  }
- const visible=shouldShowFavoritesBar(),changed=bar.hidden===visible;bar.hidden=!visible;document.body.classList.toggle("diamond-favorites-bar-visible",visible);
+ const visible=shouldShowFavoritesBar(),changed=created||bar.hidden===visible;bar.hidden=!visible;document.body.classList.toggle("diamond-favorites-bar-visible",visible);
  if(changed&&typeof renderBrowserTabs==="function")renderBrowserTabs();
  if(!visible)return;
  const active=typeof activeTab==="function"?activeTab():null,canAdd=Boolean(current());$("favoriteBarAdd").disabled=!canAdd;
