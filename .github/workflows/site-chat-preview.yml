@@ -1,0 +1,22 @@
+name: Diamond Site Chat preview
+on:
+  push:
+    branches: [draft/diamondsitechat-pwa]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test site-chat/test.mjs
+      - run: python -m pip install Pillow && python site-chat/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Diamond-Site-Chat-preview
+          path: .site-chat-dist/
+          include-hidden-files: true
+          retention-days: 2
