@@ -1069,6 +1069,15 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
               <a class="cinema-catalog-item" href="https://tubitv.com/movies/100049581/how-to-lose-a-popularity-contest" target="_blank" rel="noopener noreferrer">How to Lose a Popularity Contest · 2026 · 1h 43m · Romance / Comedy · Watch on Tubi ↗</a>
               <a class="cinema-catalog-item" href="https://tubitv.com/explore/teen-movies" target="_blank" rel="noopener noreferrer">Explore more young-adult and teen movies at Tubi ↗</a>
             </div>
+            <div id="modernInlineSpotlight" data-cinema-feed="modern" hidden>
+              <h3 data-feed-title>Full modern movie</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div>
+              <p class="discover-note" data-feed-meta></p><p class="discover-note" data-feed-summary></p>
+              <div class="cinema-video-home" data-cinema-video-home><video id="modernMoviePlayer" class="cinema-video" controls muted playsinline preload="none" aria-label="Full verified modern movie"></video></div>
+              <div class="cinema-timeline"><input type="range" min="0" max="1" step="1" value="0" data-cinema-progress aria-label="Seek modern movie" disabled><span data-cinema-time>0:00 / 0:00</span></div>
+              <p class="discover-note cinema-status" data-cinema-status aria-live="polite"></p>
+              <div class="cinema-actions"><button type="button" data-cinema-open aria-label="Watch modern movie full size">⛶ Watch full size</button><button type="button" data-cinema-prev aria-label="Previous modern movie">‹ Previous</button><button type="button" data-cinema-next aria-label="Next modern movie">Next ›</button><button type="button" data-cinema-retry hidden>Retry video</button><button type="button" data-cinema-replay hidden>Replay lineup</button></div>
+              <details class="cinema-catalog" data-cinema-browse><summary>Browse authorized modern movies</summary><div data-cinema-list class="cinema-catalog-list"></div></details>
+            </div>
             <p class="discover-note">Provider availability may change. Future inline modern releases need authorized movie files; no 2027 releases are presented as currently available.</p>
           </section>
           <section class="discovery-panel spotlight creator-spotlight" id="realisticAIspotlight" aria-labelledby="creatorSpotlightTitle">
@@ -1813,7 +1822,7 @@ body.browser-newtab-mode #browserTabs{width:100%!important}
   </div>
 </section>
 <script src="/assets/home-cinema-live-v1.js" defer></script>
-<script src="/assets/cinema-feeds-live-v1.js" defer></script>
+<script src="/assets/cinema-feeds-live-v2.js" defer></script>
 <script src="/assets/creator-spotlight.js?v=20261224.4" defer></script>
 </body>
 </html>

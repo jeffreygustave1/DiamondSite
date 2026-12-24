@@ -15,7 +15,7 @@ try{
  });
  for(let attempt=0;attempt<5;attempt++){
   await page.goto(BASE+'/?cinema-smoke='+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
-  if(await page.locator('script[src="/assets/cinema-feeds-live-v1.js"]').count())break;
+  if(await page.locator('script[src="/assets/cinema-feeds-live-v2.js"]').count())break;
   if(attempt===4)throw Error('Production schedule release not propagated');
   await new Promise(resolve=>setTimeout(resolve,5000));
  }

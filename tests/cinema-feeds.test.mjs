@@ -5,9 +5,9 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 const require=createRequire(import.meta.url);
-const api=require('../assets/cinema-feeds-live-v1.js');
+const api=require('../assets/cinema-feeds-live-v2.js');
 const raw=JSON.parse(readFileSync(new URL('../assets/cinema-catalog.json',import.meta.url),'utf8'));
-const js=readFileSync(new URL('../assets/cinema-feeds-live-v1.js',import.meta.url),'utf8');
+const js=readFileSync(new URL('../assets/cinema-feeds-live-v2.js',import.meta.url),'utf8');
 const {validCatalog,nextUnfinished,previousOrNext,partForTime,readState,swipeDirection,total,clock}=api;
 test('catalog data is extensible without a title count limit, and rejects unverified URLs',()=>{
  const real=validCatalog(raw,'real'),ai=validCatalog(raw,'ai');
@@ -213,4 +213,12 @@ test('wall-clock schedule skips whole films while closed, returns to current tit
  controls['[data-cinema-live]'].fire('click');assert.equal(controls['[data-feed-title]'].textContent,real.find(x=>x.id===slot.id).title);
  const ended=api.livePosition(validCatalog(raw,'ai'),epoch,now);assert.equal(ended.ended,true);
  const drama=require('../assets/home-cinema-live-v1.js');assert.equal(drama.dramaLivePosition(drama.drama,now-60000,now).index,2);assert.equal(drama.dramaLivePosition(drama.drama,epoch,now).ended,true);
+});
+
+test('modern live-action only accepts locally supplied authorized music-free film files',()=>{
+ const sample={id:'example',kind:'modern',title:'Example',year:2026,edition:'Live action',parts:[{title:'Complete film',duration:3000,srcs:['/assets/modern-cinema/example/movie.mp4']}]};
+ assert.equal(validCatalog({schemaVersion:1,modern:[sample]},'modern').length,0);
+ const approved={...sample,rights:{music:'verified-music-free',authorization:'verified-file',evidence:'Source review document'}};
+ assert.equal(validCatalog({schemaVersion:1,modern:[approved]},'modern').length,1);
+ assert.equal(validCatalog({schemaVersion:1,modern:[{...approved,parts:[{title:'External stream',duration:3000,srcs:['https://tubitv.com/movies/anything']}]}]},'modern').length,0);
 });
