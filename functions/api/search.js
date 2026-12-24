@@ -1155,7 +1155,7 @@ async function productSourceShopping(query, apiKey) {
 // Do not let one slow index hold useful Web results hostage. All providers start
 // immediately; a short grace budget preserves good coverage. If too few results
 // are available, wait for the remaining providers instead of returning a weak set.
-async function settleWebProviders(tasks, query, softBudgetMs=3200, hardBudgetMs=8000) {
+async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=4200) {
   const outcomes=tasks.map(()=>({status:"fulfilled",value:[]}));
   let remaining=tasks.length,softExpired=false,done=false,softTimer,hardTimer;
   return new Promise(resolve=>{
@@ -1493,10 +1493,20 @@ export async function onRequestGet({ request, env }) {
     kind==="shopping"?fetchBHShopping(query,page):Promise.resolve([]),
     kind==="web"&&page===0&&wikiRequested(query)?fetchWikipediaSearch(query):Promise.resolve([])
   ];
-  const [settledProviders, indexed] = await Promise.all([
-    kind==="web" ? settleWebProviders(providerTasks,query) : Promise.allSettled(providerTasks),
-    indexedPromise
-  ]);
+  // Bound all web work together, including an unavailable local database and
+  // the small reference fallback. No sequential provider round can extend the deadline.
+  const ordinaryReferenceFallback = kind==="web"&&page===0&&!wikiRequested(query)&&!wikiExcluded(query)
+    ? fetchWikipediaSearch(query,2,2500) : Promise.resolve([]);
+  let settledProviders, indexed, referenceFallback=[];
+  if(kind==="web"){
+    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query);
+    settledProviders=outcomes.slice(0,providerTasks.length);
+    indexed=outcomes[providerTasks.length].status==="fulfilled"?outcomes[providerTasks.length].value:[];
+    const fallback=outcomes[providerTasks.length+1];
+    referenceFallback=fallback.status==="fulfilled"?fallback.value:[];
+  } else {
+    [settledProviders,indexed]=await Promise.all([Promise.allSettled(providerTasks),indexedPromise]);
+  }
   if (indexed.length) {
     sources.push("DiamondSite Index");
     appendUnique(indexed);
@@ -1563,8 +1573,7 @@ export async function onRequestGet({ request, env }) {
     // A limited reference fallback is better than invented websites when
     // every free index returns no usable links. Never pad ordinary results with Wiki.
     if(!results.length&&!wikiExcluded(query)&&!wikiRequested(query)&&page===0){
-      const fallback=await fetchWikipediaSearch(query,2,2500).catch(()=>[]);
-      results=rankWebResults(fallback,query);
+      results=rankWebResults(referenceFallback,query);
     }
     // Report sources actually represented by the returned links.
     sources.splice(0,sources.length,...new Set(results.map(item=>item.source).filter(Boolean)));

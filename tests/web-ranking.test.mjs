@@ -111,7 +111,7 @@ function asRSS(items){
   return "<rss><channel>"+items.map(item=>"<item><title>"+xml(item.title)+"</title><link>"+xml(item.url)+"</link><description>"+xml(item.snippet)+"</description></item>").join("")+"</channel></rss>";
 }
 
-test("Web endpoint uses general providers first and only adds a reference fallback when empty",async()=>{
+test("Web endpoint races a reference fallback but only adds it when empty",async()=>{
   const oldFetch=globalThis.fetch;
   let bingItems=[...wiki,...direct],wikiCalls=0;
   try{
@@ -123,17 +123,29 @@ test("Web endpoint uses general providers first and only adds a reference fallba
     };
     const request=q=>new Request("https://diamondsite.pages.dev/api/search?"+new URLSearchParams({q,kind:"web"}));
     const data=await (await onRequestGet({request:request("Apple iPhone 17"),env:{}})).json();
-    assert.equal(wikiCalls,0);
+    assert.equal(wikiCalls,1);
     assert(data.results.slice(0,6).every(item=>!isWikipedia(item)));
     assert(data.results.filter(isWikipedia).length<=2);
     assert.equal(webPublisher(data.results[0]),"apple.com");
     const explicit=await (await onRequestGet({request:request("Apple iPhone 17 Wikipedia"),env:{}})).json();
-    assert.equal(wikiCalls,1);
+    assert.equal(wikiCalls,2);
     assert(isWikipedia(explicit.results[0]));
     bingItems=[];
     const empty=await (await onRequestGet({request:request("Apple iPhone 17"),env:{}})).json();
-    assert.equal(wikiCalls,2);
+    assert.equal(wikiCalls,3);
     assert.equal(empty.results.length,1);
     assert.match(empty.notice,/reference results only/);
+  }finally{globalThis.fetch=oldFetch}
+});
+
+
+test("Web deadline also includes a stalled local index and still returns direct publishers",async()=>{
+  const oldFetch=globalThis.fetch;
+  try{
+    globalThis.fetch=async(input)=>new URL(input).hostname==="www.bing.com"?new Response(asRSS(direct)):new Response("");
+    const env={DB:{prepare(){return {bind(){return {all(){return new Promise(()=>{})}}}}}}};
+    const start=Date.now();
+    const data=await (await onRequestGet({request:new Request("https://diamondsite.pages.dev/api/search?q=Apple+iPhone+17&kind=web"),env})).json();
+    assert(data.results.length>=6);assert.equal(webPublisher(data.results[0]),"apple.com");assert(Date.now()-start<3000,"Waited on stalled D1 despite diverse direct sources");
   }finally{globalThis.fetch=oldFetch}
 });
