@@ -53,6 +53,11 @@ export async function onRequestPost({ request, env }) {
       memories = (saved.results || []).map(row => String(row.memory).slice(0, 500));
     } catch {}
   }
+  const sharedMemories = (Array.isArray(body?.memory) ? body.memory : [])
+    .filter(memory => typeof memory === "string")
+    .slice(0, 12)
+    .map(memory => memory.slice(0, 500));
+  memories = [...new Set([...memories, ...sharedMemories])].slice(0, 12);
 
   try {
     const upstream = await env.ASSISTANT.fetch("https://diamondchat-internal/ask", {

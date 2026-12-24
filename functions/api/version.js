@@ -1,4 +1,4 @@
-const RELEASE = "2026.12.24.1";
+const RELEASE = "2026.12.24.2";
 const SITE = "DiamondSite";
 const INTEGRATION = "shared-engine";
 
