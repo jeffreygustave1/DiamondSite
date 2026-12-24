@@ -67,12 +67,13 @@ async function refreshUploads(){
  checking=true;lastCheck=Date.now();taskStatus.textContent='Background catalog check: checking public creator uploads…';
  try{
   const r=await fetch('/api/creator-uploads',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
-  if(!r.ok)throw Error();const d=await r.json();if(!Array.isArray(d.items))throw Error();
+  if(!r.ok&&r.status!==503)throw Error();const d=await r.json();if(!Array.isArray(d.items))throw Error();
+  const stale=!r.ok&&d.unavailable===true&&d.stale===true&&Number.isFinite(Date.parse(d.metadataVerifiedAt));if(!r.ok&&!stale)throw Error();
   const known=new Set(items.map(x=>x.id)), unseen=d.items.filter(x=>x?.review==='unreviewed'&&x?.playback==='external'&&/^[-_a-zA-Z0-9]{11}$/.test(x.id)&&typeof x.title==='string'&&!known.has(x.id));
   const f=document.createDocumentFragment();
   for(const x of unseen){const a=document.createElement('a');a.href=watchUrl(x.id);a.target='_blank';a.rel='noopener noreferrer';a.textContent=x.title+' ↗';a.className='cinema-catalog-item';f.appendChild(a)}
   latest.replaceChildren(f);
-  taskStatus.textContent='Background catalog check: '+d.items.length+' creator uploads found, '+unseen.length+' outside our reviewed promotion list. These are external links awaiting source review; no new inline films approved.';
+  taskStatus.textContent=stale?'DIAMOND Core: Live creator feed unavailable. Showing '+d.items.length+' previously verified upload links (last verified '+new Date(d.metadataVerifiedAt).toLocaleString()+'), '+unseen.length+' outside our reviewed promotion list. External links only; no inline films approved.':'DIAMOND Core: '+d.items.length+' creator uploads found, '+unseen.length+' outside our reviewed promotion list. These are external links awaiting source review; no new inline films approved.';
  }catch{taskStatus.textContent='Background catalog check unavailable. Reviewed external links and the official playlist remain available.'}
  finally{checking=false}
 }

@@ -189,3 +189,11 @@ test('public creator discovery uses only canonical DiamondChat metadata service'
  assert.equal(url,'https://diamond-core-internal/creator-discovery?feed=bingebites');assert.equal(response.status,200);assert.deepEqual(await response.json(),payload);
  const unavailable=await onRequestGet({env:{}});assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).playlist,payload.playlist);
 });
+
+test('creator adapter transparently returns stale central metadata as HTTP 503',async()=>{
+ const source=readFileSync(new URL('../functions/api/creator-uploads.js',import.meta.url),'utf8');
+ const {onRequestGet}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const payload={creator:'BingeBites Drama',playlist:'https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg',unavailable:true,stale:true,metadataVerifiedAt:'2026-12-24T16:29:15.058Z',engine:'diamond-core',items:[{id:'vDMwHnG2foI',title:'Official upload',url:'https://www.youtube.com/watch?v=vDMwHnG2foI',playback:'external',review:'unreviewed'},{id:'w26z4j15CQU',title:'bad',url:'https://example.com',playback:'external',review:'unreviewed'}]};
+ const response=await onRequestGet({env:{ASSISTANT:{fetch:async()=>Response.json(payload,{status:503})}}});
+ assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store');const data=await response.json();assert.equal(data.stale,true);assert.equal(data.metadataVerifiedAt,payload.metadataVerifiedAt);assert.equal(data.items.length,1);assert.equal(data.engine,payload.engine);
+});
