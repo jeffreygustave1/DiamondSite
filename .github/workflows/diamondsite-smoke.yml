@@ -162,3 +162,9 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/original-3d-preview-browser.mjs
+
+      - name: Test targeted tab refresh, private isolation and site icons
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/tab-refresh-browser.mjs
