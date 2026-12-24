@@ -155,3 +155,7 @@ html[data-theme="light"] body.browser-newtab-mode:not([data-home-weather])[data-
 #homeWeatherMotionNote{font-size:11px;line-height:1.35;opacity:.88;margin:5px 0 0}
 @media(prefers-reduced-motion:reduce){#homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),#homeWeatherBackdrop::before,#homeWeatherBackdrop::after{animation:none!important}}
 body.diamond-fewer-motion #homeWeatherBackdrop :is(.weather-sun,.weather-moon,.weather-cloud),body.diamond-fewer-motion #homeWeatherBackdrop::before,body.diamond-fewer-motion #homeWeatherBackdrop::after{animation:none!important}
+
+/* Larger edge-to-edge weather and local clock cards leave a generous
+   central composer; stack above it on narrow handsets. */
+@media(min-width:761px){body.browser-newtab-mode #homeSearchLayout{width:100%;grid-template-columns:minmax(175px,1fr) minmax(0,1.65fr) minmax(175px,1fr);gap:clamp(12px,1.2vw,24px)}#homeSearchLayout .home-atmosphere-card{min-height:150px;padding:18px clamp(14px,1.5vw,24px)}#homeClockTime,#homeWeatherTemp{font-size:clamp(32px,3vw,47px)}}
