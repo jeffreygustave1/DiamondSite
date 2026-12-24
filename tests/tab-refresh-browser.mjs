@@ -28,17 +28,18 @@ try{
  const loungeFrame=()=>page.frames().find(x=>x.url().includes('diamond-lounge.pages.dev/dashboard'));
  assert(loungeFrame());assert.equal(await loungeFrame().evaluate(()=>sessionStorage.getItem('fixture')),'signed-in');await loungeFrame().evaluate(()=>{window.__keepFixture='still here';window.dispatchEvent(new MessageEvent('message',{origin:'https://invalid.example',source:parent,data:{type:'diamondsite:refresh-current-document'}}));window.dispatchEvent(new MessageEvent('message',{origin:'https://diamondsite.pages.dev',source:window,data:{type:'diamondsite:refresh-current-document'}}));window.dispatchEvent(new MessageEvent('message',{origin:'https://diamondsite.pages.dev',source:parent,data:{type:'diamondsite:refresh-current-document',url:'https://invalid.example'}}))});await page.waitForTimeout(100);assert.equal(await loungeFrame().evaluate(()=>window.__keepFixture),'still here');const img=select(a).locator('.browser-tab-icon img');const first=await img.screenshot();let animated=false;for(let j=0;j<6;j++){await page.waitForTimeout(170);if(!first.equals(await img.screenshot())){animated=true;break}}assert(animated,'Actual animated product tab image changes visible frames');
  const nav=page.waitForEvent('framenavigated',{predicate:f=>f.url().includes('diamond-lounge.pages.dev/dashboard')});await refresh(a);await nav;assert.equal(await loungeFrame().evaluate(()=>sessionStorage.getItem('fixture')),'signed-in');assert.equal(await page.evaluate(()=>window.__refreshMarker),'still same document');
- const regular=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
+ await page.addInitScript(()=>{if(!location.pathname.startsWith('/private'))return;window.__privateStorageWrites=[];for(const k of ['setItem','removeItem','clear']){const fn=Storage.prototype[k];Storage.prototype[k]=function(...args){window.__privateStorageWrites.push(k);return fn.apply(this,args)}}});
  let privateCalls=0;
  await page.route('**/api/private-search',async r=>{assert.equal(r.request().method(),'POST');assert.equal(new URL(r.request().url()).search,'');const q=r.request().postDataJSON().q;privateCalls++;await r.fulfill({json:{results:[{title:q+' result '+privateCalls,url:'https://example.com/',snippet:'Synthetic'}]}})});
  await page.goto(base+'/private',{waitUntil:'domcontentloaded'});
+ const regular=await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));
  await page.locator('#address').fill('private fixture');await page.locator('#address').press('Enter');await page.getByText('private fixture result 1',{exact:true}).waitFor();
  const pid=await page.locator('#tabs [data-tab-order-id][aria-selected=true]').getAttribute('data-tab-order-id');
  await page.locator('#newTab').click();const current=await page.locator('#tabs [data-tab-order-id][aria-selected=true]').getAttribute('data-tab-order-id');
  await page.locator('#tabs [data-tab-order-id="'+pid+'"]').click({button:'right'});await page.locator('#privateTabRefresh').click();await page.waitForTimeout(500);
  assert.equal(await page.locator('#tabs [data-tab-order-id][aria-selected=true]').getAttribute('data-tab-order-id'),current);
  await page.locator('#tabs [data-tab-order-id="'+pid+'"]').click();await page.getByText('private fixture result 2',{exact:true}).waitFor();assert.equal(privateCalls,2);
- assert.equal(await page.locator('#tabs img').count(),0);assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),regular);
+ assert.equal(await page.locator('#tabs img').count(),0);assert.deepEqual(await page.evaluate(()=>window.__privateStorageWrites),[]);assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),regular);
  await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#tabs [role=tab]').count(),1);assert.equal(await page.locator('#address').inputValue(),'');
  await context.close();console.log('Tab-target refresh preserves shell, background refresh is independent; Lounge current route/session fixture, product icon, private no-store verified.');
 }finally{await browser.close()}
