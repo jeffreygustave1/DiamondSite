@@ -20,6 +20,7 @@ try{
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
 
+ assert(await page.locator('#aiMovieSpotlight').isHidden());await page.locator('#optionalOriginalsArchive>summary').click();
  await page.getByRole('heading',{name:'The Last Light',exact:true}).waitFor({timeout:45000});
  // Canonical DIAMOND Core source verification: acceptable live or explicitly stale metadata.
  const central=await page.request.get(BASE+'/api/creator-uploads',{timeout:20000});
