@@ -1071,12 +1071,13 @@ body.browser-newtab-mode #homeDiscovery .news-image.no-image{background:radial-g
 #homeDiscovery .news-image-fallback{position:static;font-size:9px;font-weight:650;color:inherit;text-align:center;padding:0 3px}#homeDiscovery .news-image-fallback[hidden]{display:none!important}
 #homeDiscovery #homeEntertainment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin:16px 0 0;width:100%;min-width:0}
 #homeEntertainment>.discovery-panel{grid-row:auto!important;min-width:0;width:100%;align-self:stretch}
-#homeEntertainment>:is(#modernMovieDiscovery,#realisticAIspotlight,#movieSpotlight,#diamondPromoSpotlight){grid-column:1/-1}
+#homeEntertainment>:is(#modernMovieDiscovery,#realisticAIspotlight,#movieSpotlight,#optionalOriginalsArchive,#diamondPromoSpotlight){grid-column:1/-1}
+#optionalOriginalsArchive .archive-originals-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px}#optionalOriginalsArchive .archive-originals-grid>.discovery-panel{width:100%;min-width:0;grid-row:auto!important}#optionalOriginalsArchive:not([open]) .archive-originals-grid{display:none}html[data-hide-cinema=true][data-hide-drama=true] #optionalOriginalsArchive{display:none!important}
 #homeEntertainment #realisticAIspotlight .creator-poster{max-width:850px;margin-inline:auto}
 #homeEntertainment #movieSpotlight .cinema-video-home,#homeEntertainment :is(#modernInlineSpotlight,#realisticInlineSpotlight) .cinema-video-home{max-width:900px;margin-inline:auto}
 #homeEntertainment #diamondPromoSpotlight .discover-note{max-width:760px}
 #homeEntertainment .cinema-catalog-list{max-width:100%}
-@media(max-width:760px){#homeDiscovery #homeEntertainment{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}#homeEntertainment>.discovery-panel{grid-column:1/-1!important}}
+@media(max-width:760px){#homeDiscovery #homeEntertainment{grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}#homeEntertainment>.discovery-panel{grid-column:1/-1!important}#optionalOriginalsArchive .archive-originals-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 /* Disclosure controls retain native keyboard/ARIA behavior; remove their
    purely decorative triangle/chevron presentation, not navigation arrows. */
 details>summary{list-style:none;cursor:pointer}
@@ -1219,6 +1220,7 @@ select:focus-visible{outline:2px solid #d8b77e;outline-offset:2px}
             <div class="spotlight-links"><a data-cinema-source href="https://commons.wikimedia.org/wiki/File:Lady_of_the_Pavements_(1929).webm" target="_blank" rel="noopener noreferrer">Open full film at Wikimedia · Source &amp; rights ↗</a></div>
           </details>
           </section>
+          <details id="optionalOriginalsArchive" class="discovery-panel optional-originals-archive"><summary>Optional archive · Earlier 2D animated originals</summary><p class="discover-note">Earlier flat-animation productions, retained separately from the current realistic creator recommendations.</p><div class="archive-originals-grid">
           <section class="discovery-panel spotlight" id="aiMovieSpotlight" data-cinema-feed="ai" aria-labelledby="aiMovieTitle">
             <div class="discovery-panel-title"><span>Animated AI originals</span><span>DIAMOND ORIGINALS</span></div>
             <h3 id="aiMovieTitle" data-feed-title>The Last Light</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div>
@@ -1258,6 +1260,7 @@ select:focus-visible{outline:2px solid #d8b77e;outline-offset:2px}
             <label class="cinema-picker">Choose episode <select data-cinema-select aria-label="Choose drama episode"></select></label>
             <div class="spotlight-links"><a href="https://www.tiktok.com/search?q=AI%20drama" target="_blank" rel="noopener noreferrer">Discover more AI dramas ↗</a></div>
           </section>
+          </div></details>
           <section class="discovery-panel spotlight" id="diamondPromoSpotlight" aria-labelledby="promoTitle">
             <div class="discovery-panel-title"><span>Brand spotlight</span><span>DIAMOND PROMO</span></div>
             <h3 id="promoTitle">DiamondChat</h3>
