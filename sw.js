@@ -1,4 +1,4 @@
-const CACHE_NAME = "diamondsite-shell-v1";
+const CACHE_NAME = "diamondsite-shell-v2";
 const SHELL_FILES = ["/", "/manifest.webmanifest", "/icons/diamond.svg"];
 
 self.addEventListener("install", event => {
@@ -24,13 +24,13 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   // Never cache or restore the separate InPrivate document as the regular shell.
-  if (url.pathname === "/private.html") return;
+  if (url.pathname === "/private.html" || url.pathname === "/private") return;
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then(response => {
-          if (response.ok) {
+          if (response.ok && url.pathname === "/") {
             const copy = response.clone();
             caches.open(CACHE_NAME).then(cache => cache.put("/", copy));
           }
