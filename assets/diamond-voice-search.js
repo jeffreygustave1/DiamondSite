@@ -15,7 +15,7 @@ function start(button){
  const input=document.getElementById(button.dataset.diamondVoiceTarget);
  if(!input)return;
  if(!Recognition){say(button,"Voice search is not available in this browser. Type your query or use your device’s dictation keyboard.");return}
- if(active?.button===button){try{active.recognition.stop();say(button,"Finishing transcription…")}catch{finish(active,{message:"Review your query before searching."})}return}
+ if(active?.button===button){try{say(button,"Finishing transcription…");active.recognition.stop()}catch{finish(active,{message:"Review your query before searching."})}return}
  if(active)cancel();let recognition;
  try{recognition=new Recognition()}catch{say(button,"Voice search is unavailable. Type your query instead.");return}
  const session={button,input,recognition,original:input.value,final:"",interim:""};active=session;renderButton(button,true);
@@ -27,7 +27,7 @@ function start(button){
  recognition.onend=()=>{if(active!==session)return;const text=(session.final||session.interim).trim();if(text){input.value=text.slice(0,input.maxLength>0?input.maxLength:2000);finish(session,{message:"Review your query, then press Enter to search."});input.focus({preventScroll:true})}else finish(session,{restore:true,message:"No spoken query received. Try again or type your search."})};
  try{say(button,"Starting your browser’s speech recognition…");recognition.start()}catch{finish(session,{restore:true,message:"Voice search could not start. Type your query instead."})}
 }
-for(const button of buttons){renderButton(button);button.addEventListener("click",()=>start(button));const cancelButton=document.getElementById(button.dataset.diamondVoiceCancel);cancelButton?.addEventListener("click",()=>cancel());const input=document.getElementById(button.dataset.diamondVoiceTarget);input?.addEventListener("keydown",e=>{if(e.key==="Escape"&&active?.input===input){e.preventDefault();cancel()}else if(e.key==="Enter"&&active?.input===input){e.preventDefault();e.stopImmediatePropagation();try{active.recognition.stop()}catch{cancel()}}},true)}
+for(const button of buttons){renderButton(button);button.addEventListener("click",()=>start(button));const cancelButton=document.getElementById(button.dataset.diamondVoiceCancel);cancelButton?.addEventListener("click",()=>cancel());const input=document.getElementById(button.dataset.diamondVoiceTarget);input?.addEventListener("keydown",e=>{if(e.key==="Escape"&&active?.input===input){e.preventDefault();cancel()}else if(e.key==="Enter"&&active?.input===input){e.preventDefault();e.stopImmediatePropagation();try{active.recognition.stop()}catch{cancel()}}else if(e.key==="Enter"){const status=statusFor(button);if(status)status.hidden=true}},true)}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)cancel()});window.addEventListener("pagehide",()=>cancel());
-new MutationObserver(()=>{if(active&&!active.input.getClientRects().length)cancel()}).observe(document.body,{attributes:true,attributeFilter:["class"]});
+new MutationObserver(()=>{if(active&&(!active.input.getClientRects().length||(active.input.id==='browserAddress'&&document.body.classList.contains('browser-chrome-hidden'))))cancel()}).observe(document.body,{attributes:true,attributeFilter:["class"]});
 })();
