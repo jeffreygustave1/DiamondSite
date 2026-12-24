@@ -1,6 +1,7 @@
 (()=>{"use strict";
  const $=id=>document.getElementById(id),status=$("status");
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
+ let composerControl=null,plusControl=null;
  let active=false,profile=null,guest=false,view="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
  const embedded=parent!==window;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
@@ -17,6 +18,7 @@
  }
  const entitled=()=>Boolean(profile||guest);
  function clearThread(){
+  closeComposerPopovers();
   epoch++;if(read)read.abort();read=null;
   $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
  }
@@ -26,7 +28,7 @@
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
  }
- function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}note(e.message||"Could not complete that request.");}
+ function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
  function setNav(mode){
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
@@ -35,6 +37,7 @@
  }
  function showAccess(){hideAll();$("access").hidden=false;note("Join the public Global conversation or verify your DIAMOND membership.");}
  function showWorkspace(){
+  $("previewStatus").hidden=true;
   $("access").hidden=true;$("profileForm").hidden=true;$("workspace").hidden=false;
   $("showSettings").hidden=!profile;$("guestSignIn").hidden=!guest;$("leaveGuest").hidden=!guest;
  }
@@ -77,7 +80,7 @@
    const elements=response.messages.map(m=>renderMessage(m,mode));
    if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
    else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
-   messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;
+   messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;refreshComposerActions();
    if(!response.messages.length&&!before)$("messages").append(node("p","No messages yet."));
   }catch(e){if(generation===epoch&&e.name!=="AbortError"){$("composer").hidden=true;handleError(e);}}
   finally{if(read===controller)read=null;}
@@ -159,14 +162,54 @@
  $("directorySearch").addEventListener("submit",e=>{e.preventDefault();loadDirectory().catch(handleError);});
  $("membersMore").addEventListener("click",()=>{if(memberCursor)loadDirectory(memberCursor).catch(handleError);});
  $("older").addEventListener("click",()=>{if(messageCursor)loadMessages(messageCursor);});
- $("composer").addEventListener("submit",async e=>{
-  e.preventDefault();if(!active||sending||!entitled()||view==="members"||(view==="private"&&!peer))return;
-  const text=$("message").value.trim(),mode=view,target=peer,generation=epoch;if(!text)return;
-  sending=true;try{
+ function composingAllowed(){return active&&entitled()&&view!=="members"&&(view!=="private"||!!peer)&&!$("composer").hidden&&!sending;}
+ function canSendMessage(){return composingAllowed()&&Boolean($("message").value.trim());}
+ function closeComposerPopovers(){
+  composerControl?.close();plusControl?.close();$("emojiPicker").hidden=true;$("composerGuidelines").hidden=true;
+ }
+ function refreshComposerActions(){composerControl?.refreshActions();plusControl?.refreshActions();}
+ async function submitMessage(){
+  if(!canSendMessage())return;
+  const text=$("message").value.trim(),mode=view,target=peer,generation=epoch;
+  closeComposerPopovers();sending=true;refreshComposerActions();try{
    await api(mode==="private"?"send-dm":"send-global",{text,...(mode==="private"?{handle:target}:{}),...(guest?{consent:true}:{})});
    if(generation===epoch&&mode===view&&target===peer){$("message").value="";await loadMessages();}
-  }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;}
- });
+  }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;refreshComposerActions();}
+ }
+ function chooseEmoji(){
+  if(!composingAllowed())return;
+  $("composerGuidelines").hidden=true;$("emojiPicker").hidden=false;$("emojiChoices").querySelector("button")?.focus();
+ }
+ function openGuidelines(){
+  if(!composingAllowed())return;
+  $("emojiPicker").hidden=true;$("composerGuidelines").hidden=false;$("closeGuidelines").focus();
+ }
+ function insertEmoji(value){
+  const draft=$("message");if(!composingAllowed())return;
+  const start=draft.selectionStart??draft.value.length,end=draft.selectionEnd??start;
+  if(draft.value.length-(end-start)+value.length>draft.maxLength){note("Message is at its character limit.");return;}
+  draft.setRangeText(value,start,end,"end");$("emojiPicker").hidden=true;draft.focus();refreshComposerActions();
+ }
+ for(const emoji of ["😊","😂","❤️","👍","👋","💎","✨","🎉","🙏","🔥","🤝","💬","😎","💛","✅"])$("emojiChoices").append(button(emoji,()=>insertEmoji(emoji)));
+ $("closeEmoji").addEventListener("click",()=>{$("emojiPicker").hidden=true;$("message").focus();});
+ $("closeGuidelines").addEventListener("click",()=>{$("composerGuidelines").hidden=true;$("message").focus();});
+ for(const id of ["emojiPicker","composerGuidelines"])$(id).addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();$(id).hidden=true;$("message").focus();}});
+ $("message").addEventListener("input",refreshComposerActions);
+ $("composer").addEventListener("submit",e=>{e.preventDefault();void submitMessage();});
+ function mountSocialComposer(){
+  const shared=window.DiamondComposer,draft=$("message");
+  if(!shared?.mount||!shared?.mountPlus){
+   // Safe text transport remains available if the canonical asset failed to load.
+   draft.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void submitMessage();}});return;
+  }
+  const options=[{id:"send",label:"Send message",description:"Send this text to the current conversation"},{id:"emoji",label:"Emoji",description:"Insert an emoji into your draft"},{id:"guidelines",label:"Community guidelines",description:"Public posting, message reporting and blocking"}];
+  const plus=[{id:"emoji",label:"Emoji text",description:"Insert a text emoji"},{id:"photo",label:"Photos unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"camera",label:"Camera unavailable",description:"Camera permissions are disabled in this preview",disabled:true},{id:"file",label:"Files unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"audio",label:"Voice notes unavailable",description:"Media messages are not enabled",disabled:true}];
+  const action=id=>{if(id==="send")return submitMessage();if(id==="emoji")return chooseEmoji();if(id==="guidelines")return openGuidelines();};
+  composerControl=shared.mount({container:$("composerOptions"),draft,idPrefix:"socialDiamond",variant:"host-actions",brandLogo:"https://diamondsite.pages.dev/assets/diamondsite-tab.gif",menuLabel:"Open DiamondSite message options",actions:options,onAction:action,isActionAllowed:id=>id==="send"?canSendMessage():composingAllowed()&&["emoji","guidelines"].includes(id),onSend:submitMessage,canSend:canSendMessage,allowModes:false,allowVoice:false,allowScreen:false,status});
+  plusControl=shared.mountPlus({container:$("composerPlus"),idPrefix:"socialPlus",actions:plus,onAction:action,isActionAllowed:id=>composingAllowed()&&id==="emoji",status});
+  refreshComposerActions();
+ }
+ mountSocialComposer();
  window.addEventListener("message",event=>{
   if(event.origin!==location.origin||event.source!==parent||!embedded||typeof event.data?.type!=="string")return;
   if(event.data.type==="diamond-community:active"){

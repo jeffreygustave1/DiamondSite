@@ -7,6 +7,13 @@ import { chromium } from "playwright";
 import { communityRequest } from "../../functions/api/_community.mjs";
 const sourceDir=new URL("../../",import.meta.url);
 const read=p=>readFileSync(new URL(p,sourceDir),"utf8");
+const bytes=p=>readFileSync(new URL(p,sourceDir));
+async function canonicalFixture(page){
+ await page.route("https://diamondchat.pages.dev/diamond-composer.js",route=>route.fulfill({contentType:"text/javascript",body:read(".canonical-composer-fixture/diamond-composer.js")}));
+ await page.route("https://diamondchat.pages.dev/diamond-composer.css",route=>route.fulfill({contentType:"text/css",body:read(".canonical-composer-fixture/diamond-composer.css")}));
+ await page.route("https://diamondsite.pages.dev/assets/diamondsite-tab.gif",route=>route.fulfill({contentType:"image/gif",body:bytes("assets/diamondsite-tab.gif")}));
+ await page.route("https://diamondchat.pages.dev/api/brand-logo",route=>route.abort());
+}
 const raw=new DatabaseSync(":memory:");
 for(const file of ["0001_member_community.sql","0002_peer_calls.sql","0003_public_guest.sql"])raw.exec(read("community/migrations/"+file));
 const db={
@@ -41,7 +48,7 @@ const server=createServer(async(req,res)=>{
  }catch(e){console.error("Synthetic panel route failed",e.message);res.writeHead(500);res.end("{}");}
 });
 async function session(page,token,name){
- await page.goto(origin);
+ await canonicalFixture(page);await page.goto(origin);
  const result=await page.evaluate(async({token,name})=>{
   const post=async(action,args)=>fetch("/api/community",{method:"POST",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args})});
   const s=await post("session",{accessToken:token});if(!s.ok)return [s.status];
@@ -65,10 +72,22 @@ test("one horizontal community panel at desktop and mobile, two members and gues
   const a=await session(aPage,tokenA,"Synthetic Alpha"),b=await session(bPage,tokenB,"Synthetic Beta");
   await a.locator("#composer").waitFor();await b.locator("#composer").waitFor();
   await navGeometry(a);await navGeometry(b);
+  for(const frame of [a,b]){
+   assert.equal(await frame.locator("#composerOptions").getAttribute("data-diamond-composer-variant"),"host-actions");
+   assert.equal(await frame.locator("#socialDiamond-launcher img").getAttribute("src"),"https://diamondsite.pages.dev/assets/diamondsite-tab.gif");
+   await frame.locator("#socialDiamond-launcher img").evaluate(img=>img.decode());
+   assert.ok(await frame.locator("#socialDiamond-launcher img").evaluate(img=>img.naturalWidth>0));
+   assert.equal(await frame.locator("#composerOptions [data-mode], #composerOptions .diamond-voice-controls").count(),0);
+   const boxes=await Promise.all(["#socialPlus-launcher","#message","#socialDiamond-launcher"].map(selector=>frame.locator(selector).boundingBox()));
+   assert.ok(boxes.every(Boolean));assert.ok(boxes[0].x<boxes[1].x&&boxes[1].x<boxes[2].x);assert.ok(boxes[1].width>100);
+  }
   assert.equal(await a.getByRole("tab",{name:"Global",exact:true}).getAttribute("aria-selected"),"true");
-  await a.locator("#message").fill("synthetic global panel message");await a.locator("#composer button").click();
-  await a.getByText("synthetic global panel message",{exact:true}).waitFor();
-  await b.locator("#refresh").click();await b.getByText("synthetic global panel message",{exact:true}).waitFor();
+  await a.locator("#message").fill("synthetic global panel message");
+  await a.locator("#socialPlus-launcher").click();assert.equal(await a.locator("#socialPlus-menu [data-diamond-action=photo]").isDisabled(),true);
+  await a.locator("#socialPlus-menu [data-diamond-action=emoji]").click();await a.locator("#emojiChoices").getByRole("button",{name:"😊",exact:true}).click();
+  await a.locator("#message").press("Enter");
+  await a.getByText("synthetic global panel message😊",{exact:true}).waitFor();
+  await b.locator("#refresh").click();await b.getByText("synthetic global panel message😊",{exact:true}).waitFor();
   await a.getByRole("tab",{name:"Members & Friends"}).click();await a.getByText("Synthetic Beta · @member-b",{exact:true}).waitFor();
   await a.locator("#memberRows").getByRole("button",{name:"View profile"}).click();await a.getByRole("button",{name:"Add friend"}).click();
   await a.getByText("outgoing request",{exact:true}).waitFor();
@@ -76,22 +95,22 @@ test("one horizontal community panel at desktop and mobile, two members and gues
   await a.locator("#refresh").click();await a.locator("#memberRows").getByRole("button",{name:"View profile"}).click();
   await a.getByRole("button",{name:"Message",exact:true}).click();
   assert.equal(await a.getByRole("tab",{name:"Private Chat"}).getAttribute("aria-selected"),"true");
-  await a.locator("#composer").waitFor();await a.locator("#message").fill("synthetic private panel message");await a.locator("#composer button").click();
+  await a.locator("#composer").waitFor();await a.locator("#message").fill("synthetic private panel message");await a.locator("#socialDiamond-launcher").click();await a.locator("#socialDiamond-menu [data-diamond-action=send]").click();
   await a.getByText("synthetic private panel message",{exact:true}).waitFor();
   assert.equal(await aPage.locator("iframe").count(),1);
   assert.equal(await aPage.locator("iframe").getAttribute("src"),"/community.html");
   await b.getByRole("tab",{name:"Private Chat"}).click();await b.locator("#privateRows").getByRole("button",{name:/Synthetic Alpha/}).click();
   await b.getByText("synthetic private panel message",{exact:true}).waitFor();
-  await b.getByRole("tab",{name:"Global",exact:true}).click();await b.getByText("synthetic global panel message",{exact:true}).waitFor();
+  await b.getByRole("tab",{name:"Global",exact:true}).click();await b.getByText("synthetic global panel message😊",{exact:true}).waitFor();
   assert.equal(await b.getByText("synthetic private panel message",{exact:true}).count(),0);
-  const guestPage=await browser.newPage({viewport:{width:390,height:844}});await guestPage.goto(origin);await guestPage.evaluate(()=>window.startCommunity());
+  const guestPage=await browser.newPage({viewport:{width:390,height:844}});await canonicalFixture(guestPage);await guestPage.goto(origin);await guestPage.evaluate(()=>window.startCommunity());
   const g=guestPage.frameLocator("#community");await g.locator("#joinGuest").waitFor();await g.locator("#guestConsent").check();await g.locator("#joinGuest").click();
   await g.locator("#composer").waitFor();assert.equal(await g.getByRole("tab",{name:"Members & Friends"}).isDisabled(),true);assert.equal(await g.getByRole("tab",{name:"Private Chat"}).isDisabled(),true);
   assert.equal(await g.getByText("synthetic private panel message",{exact:true}).count(),0);
-  await g.locator("#message").fill("synthetic guest panel post");await g.locator("#composer button").click();await g.getByText("synthetic guest panel post",{exact:true}).waitFor();
+  await g.locator("#message").fill("synthetic guest panel post");await g.locator("#socialDiamond-launcher").click();await g.locator("#socialDiamond-menu [data-diamond-action=send]").click();await g.getByText("synthetic guest panel post",{exact:true}).waitFor();
   await b.locator("#refresh").click();await b.getByText("synthetic guest panel post",{exact:true}).waitFor();
   assert.equal(await b.getByText("synthetic private panel message",{exact:true}).count(),0);
   assert.equal(await guestPage.locator("iframe").count(),1);
-  console.log("Desktop and mobile: horizontal nav, real global posts, accepted friendships, in-panel private thread, no Global/Guest private disclosure, guest public posting verified");
+  console.log("Desktop and mobile: canonical host-actions composer (+, editable text, original Site GIF options), Emoji and keyboard/menu send, unavailable attachments, horizontal nav, in-panel private thread, no Global/Guest private disclosure, guest public posting verified");
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });

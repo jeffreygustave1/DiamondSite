@@ -16,4 +16,9 @@ jobs:
       - run: node --check community/member-chat.js && node --check community/host.js && node --check functions/api/_community_calls.mjs && node --check functions/api/_community_public.mjs
       - run: npm install --no-save --no-package-lock playwright@1.66.0
       - run: npx playwright install chromium
+      - uses: actions/checkout@v4
+        with:
+          repository: jeffreygustave1/DIAMONDAI
+          ref: 58abda3ec997cd4fa603d7f197d37e486fd1e3c8
+          path: .canonical-composer-fixture
       - run: node --test community/test/panel-browser.test.mjs
