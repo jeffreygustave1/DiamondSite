@@ -8,3 +8,5 @@
 #homeScrollFrameMount iframe{display:block;width:100%;height:100%;min-height:0;border:0;background:#171412}
 html[data-theme=light] #homeScrollOverlay{background:#faf4ec;color:#49382c;border-color:#bc9d7a}html[data-theme=light] #homeScrollOverlay .home-scroll-header{background:#f4eae0;color:#49382c}html[data-theme=light] #homeScrollOverlayInfo{color:#685344}
 @media(max-width:480px){#homeScrollOverlay{border-radius:14px}#homeScrollOverlay .home-scroll-header{min-height:40px;padding:4px 6px}#homeScrollDrag,#homeScrollClose{min-height:32px}}
+
+#homeScrollOverlay .home-scroll-header{cursor:grab;touch-action:none;user-select:none}#homeScrollOverlay[data-dragging=true] .home-scroll-header{cursor:grabbing}#homeScrollOverlay[data-dragging=true] #homeScrollFrameMount iframe{pointer-events:none!important}#homeScrollDrag .home-scroll-drag-label{margin-left:auto;font-size:10px;font-weight:500;opacity:.78;white-space:nowrap;letter-spacing:.02em}#homeScrollDrag:hover .home-scroll-drag-label{opacity:1}#homeScrollDrag .home-scroll-grip{border:1px solid rgba(220,190,151,.36);background:transparent;padding:3px 6px;border-radius:7px}
