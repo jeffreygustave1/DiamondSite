@@ -1038,8 +1038,8 @@ body #browserShell #profilePopover>button:disabled{opacity:.45!important;cursor:
 body #browserShell #profilePopover #appsPopover{position:static!important;inset:auto!important;width:auto!important;max-width:100%!important;margin-top:6px!important;box-shadow:none!important}
 body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
-<link rel="stylesheet" href="/assets/diamond-browser-tools.css?v=20261224.3">
-<script src="/assets/diamond-browser-tools.js?v=20261224.5" defer></script>
+<link rel="stylesheet" href="/assets/diamond-browser-tools.css?v=20261224.4">
+<script src="/assets/diamond-browser-tools.js?v=20261224.6" defer></script>
 <link rel="stylesheet" href="/assets/daily-discover-v1.css">
 <style id="diamondTabOrderStyles">[data-tab-order-id]{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 [data-tab-order-id]:active{cursor:grabbing}
@@ -1050,7 +1050,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
 </style>
 <script src="https://diamondchat.pages.dev/diamond-message-actions.js" defer></script>
 <style id="diamondSiteMessageRows">#aiMessages .ai-user-row{margin:0;max-width:92%;align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}#aiMessages .ai-user-row>.ai-msg.user{max-width:100%;align-self:flex-end}.ai-branch-toolbar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 16px;border-bottom:1px solid rgba(190,139,96,.22);font-size:11px;flex:0 0 auto}.ai-branch-toolbar select{max-width:62%;background:transparent;color:inherit;border:1px solid rgba(190,139,96,.4);border-radius:7px;padding:4px 6px;font:inherit}.ai-branch-toolbar select option{background:#39291f;color:#cfbcab}html[data-theme=light] .ai-branch-toolbar select option{background:#f8f4ef;color:#685344}</style>
-<link rel="stylesheet" href="/assets/home-atmosphere.css?v=2"><script defer src="/assets/home-atmosphere.js?v=1"></script></head>
+<link rel="stylesheet" href="/assets/home-atmosphere.css?v=2"><script defer src="/assets/home-atmosphere.js?v=1"></script><script defer src="/assets/diamond-voice-search.js?v=1"></script></head>
 <body class="browser-newtab-mode"><div id="homeWeatherBackdrop" aria-hidden="true"></div>
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
   <main>
@@ -1069,7 +1069,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
         </details>
       </section>
     <form class="search-shell" id="searchForm">
-      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"></div>
+      <div class="search-row"><input id="query" type="search" name="q" placeholder="What are you looking for?" autocomplete="off" aria-label="Search DiamondSite"><button type="button" class="diamond-voice-button" id="homeVoiceSearch" data-diamond-voice-target="query" data-diamond-voice-status="homeVoiceStatus" data-diamond-voice-cancel="homeVoiceCancel" aria-label="Start voice search" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button></div><div class="diamond-voice-feedback"><span id="homeVoiceStatus" role="status" aria-live="polite" hidden></span><button type="button" id="homeVoiceCancel" hidden>Cancel</button></div>
     </form>
       <section id="homeClock" class="home-atmosphere-card" aria-label="Local time">
         <div class="atmosphere-label">Local time</div><time id="homeClockTime">—</time><span id="homeClockDate"></span><span id="homeClockZone">Device time zone</span>
@@ -1257,7 +1257,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
         <button type="button" id="browserBack" aria-label="Back" title="Back">‹</button>
         <button type="button" id="browserForward" aria-label="Forward" title="Forward">›</button>
         <button type="button" id="browserReload" aria-label="Reload" title="Reload">↻</button>
-        <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
+        <button type="button" class="diamond-voice-button" id="browserVoiceSearch" data-diamond-voice-target="browserAddress" data-diamond-voice-status="browserVoiceStatus" data-diamond-voice-cancel="browserVoiceCancel" aria-label="Start voice search" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button><input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
         <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open Diamond assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt=""><span class="ai-launch-label">Ask Diamond</span></button>
           <div class="global-controls" aria-label="DiamondSite browser controls">
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="DIAMOND ID and browser menu" aria-controls="profilePopover" aria-expanded="false">G</button><section class="global-popover profile-popover browser-menu" id="profilePopover" aria-label="DIAMOND ID and browser menu" hidden><strong>DIAMOND ID</strong><span id="diamondSiteIdentityStatus">Use your DIAMOND ID to connect this browser across the Diamond ecosystem.</span><button type="button" id="diamondIdMainButton" class="diamond-id-button">Continue with DIAMOND</button>
@@ -1272,7 +1272,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
       <button type="button" data-browser-action="zoom-in">Zoom in <kbd>Ctrl++</kbd></button>
       <button type="button" data-browser-action="zoom-out">Zoom out <kbd>Ctrl+-</kbd></button>
       <button type="button" data-browser-action="zoom-reset">Reset zoom <kbd>Ctrl+0</kbd></button>
-      <button type="button" data-browser-action="favorites">Favorites <kbd>Ctrl+D</kbd></button>
+      <button type="button" data-browser-action="favorites">Manage favorites <kbd>Ctrl+D</kbd></button><button type="button" data-browser-action="add-favorite">＋ Add favorite</button>
       <button type="button" data-browser-action="history">History <kbd>Ctrl+H</kbd></button>
       <button type="button" data-browser-action="downloads">Downloads <kbd>Ctrl+J</kbd></button>
       <button type="button" data-browser-action="extensions">Extensions</button>
@@ -1301,6 +1301,7 @@ body #browserShell #profilePopover #appsPopover[hidden]{display:none!important}
     </section></div>
   </div>
       </div>
+      <div class="diamond-voice-feedback" id="browserVoiceFeedback"><span id="browserVoiceStatus" role="status" aria-live="polite" hidden></span><button type="button" id="browserVoiceCancel" hidden>Cancel</button></div>
       <div class="browser-frame-wrap"><iframe class="browser-frame" id="browserFrame" title="Website viewer" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation" allow="accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe><div class="browser-swipe-edge browser-swipe-edge-left" aria-hidden="true"></div><div class="browser-swipe-edge browser-swipe-edge-right" aria-hidden="true"></div><div class="browser-frame-note" id="browserFrameNote" role="status" aria-live="polite">If this page is blank or unavailable, use Open original site.</div></div>
       <div class="browser-footer"><span id="browserPageTitle">Ready to browse</span><a id="browserOpenOriginal" class="browser-original-link" target="_blank" rel="noopener noreferrer" hidden>Open original site ↗</a></div>
     </section>
