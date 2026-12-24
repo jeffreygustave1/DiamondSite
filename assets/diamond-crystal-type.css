@@ -1,0 +1,78 @@
+/* DIAMOND crystal typography. The optical treatment is text-only: no layout,
+   iframe styling, animation or changes to the existing glass backgrounds. */
+:root{
+  --crystal-ink:#f7ecdf;
+  --crystal-muted:#d7c4b2;
+  --crystal-link:#f2cc9f;
+  --crystal-facet-a:#fffaf2;
+  --crystal-facet-b:#ddc2a5;
+  --crystal-facet-c:#f5e2ca;
+  --crystal-facet-d:#fff7e9;
+  --crystal-edge:rgba(255,241,222,.20);
+  --crystal-depth:rgba(12,7,4,.45);
+  --crystal-halo:rgba(241,205,161,.10);
+  --crystal-small:0 -.35px 0 var(--crystal-edge),0 1px 1px var(--crystal-depth);
+  --crystal-label:0 -.5px 0 var(--crystal-edge),0 1px 1px var(--crystal-depth),0 0 5px var(--crystal-halo);
+}
+/* Explicit theme values override operating-system preference; the current
+   DiamondSite cocoa theme remains the default until a light theme is selected. */
+:root[data-theme="light"],body[data-theme="light"],:root.theme-light,body.theme-light{
+  --crystal-ink:#362719;--crystal-muted:#5d4838;--crystal-link:#795025;
+  --crystal-facet-a:#493021;--crystal-facet-b:#785032;--crystal-facet-c:#533b28;--crystal-facet-d:#654530;
+  --crystal-edge:rgba(255,255,255,.55);--crystal-depth:rgba(72,45,24,.09);--crystal-halo:rgba(127,82,43,.06);
+}
+@media(prefers-color-scheme:light){
+  :root[data-theme="auto"],body[data-theme="auto"],:root[data-theme="automatic"],body[data-theme="automatic"]{
+    --crystal-ink:#362719;--crystal-muted:#5d4838;--crystal-link:#795025;
+    --crystal-facet-a:#493021;--crystal-facet-b:#785032;--crystal-facet-c:#533b28;--crystal-facet-d:#654530;
+    --crystal-edge:rgba(255,255,255,.55);--crystal-depth:rgba(72,45,24,.09);--crystal-halo:rgba(127,82,43,.06);
+  }
+}
+body {text-shadow:var(--crystal-small)}
+/* Restrained, solid crystal lettering: never make small UI text transparent. */
+body :is(main,header,footer,#aiPanel,#browserShell,.cinema-viewer) :where(p,span,small,strong,b,em,label,summary,li,button,a,[role="status"],[role="tab"],[role="menuitem"]){
+  text-shadow:var(--crystal-small)!important;
+}
+body.browser-newtab-mode :is(#browserShell,#homeDiscovery,#searchForm) :is(p,span,small,strong,button,a,label,summary,li,[role="status"]){
+  text-shadow:var(--crystal-small)!important;
+}
+body :is(.eyebrow,.discovery-panel-title,.home-discovery-head,.privacy,.result-site strong,.source,.browser-tab,.ai-brand,.ai-mode,.browser-footer,.diamond-site-footer,.cinema-viewer-title,.spotlight-title){
+  text-shadow:var(--crystal-label)!important;
+}
+/* Larger headings can carry an authentic faceted silver/champagne gradient. */
+body :is(.intro h1,.home-discovery h2,.home-discovery h3,.result a,.ai-brand,.settings-group h3,#diamondSiteFooter h2,.cinema-viewer h2,.cinema-viewer h3){
+  color:var(--crystal-ink)!important;
+  text-shadow:var(--crystal-label)!important;
+}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+  body :is(.intro h1,.home-discovery h2,.home-discovery h3,.ai-brand,.settings-group h3,#diamondSiteFooter h2,.cinema-viewer h2,.cinema-viewer h3){
+    background-image:linear-gradient(158deg,var(--crystal-facet-a) 3%,var(--crystal-facet-c) 28%,var(--crystal-facet-b) 55%,var(--crystal-facet-d) 84%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;
+    color:var(--crystal-ink)!important;
+    text-shadow:none!important;
+    filter:drop-shadow(0 1px 1px var(--crystal-depth));
+  }
+}
+/* Brand-defining hero subline: solid readable champagne with a finer inset shine. */
+body .intro p,body.browser-newtab-mode main .intro p{
+  color:var(--crystal-muted)!important;text-shadow:var(--crystal-label)!important;
+  font-weight:500;letter-spacing:.01em;
+}
+/* Use a solid link color and keep state colors, snippets, and controls distinct. */
+body #results .result a{color:var(--crystal-link)!important;text-shadow:var(--crystal-label)!important}
+body #results .result a:hover,body #results .result a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+body #results .snippet,body #results .result-site small,body #results .source{color:var(--crystal-muted)!important;text-shadow:var(--crystal-small)!important}
+body :is(input,textarea,select,option,pre,code,kbd,samp,.browser-address,.dev-log,.ai-inline-citation,.ai-msg,.ai-evidence-tag){
+  -webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;
+}
+body :is(input,textarea)::placeholder{text-shadow:none!important;-webkit-text-fill-color:currentColor!important}
+body :is(button:disabled,[aria-disabled="true"],.disabled){-webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important}
+@media(forced-colors:active){
+  body,body :is(main,header,footer,#aiPanel,#browserShell,.cinema-viewer) *{
+    -webkit-text-fill-color:currentColor!important;text-shadow:none!important;filter:none!important;
+  }
+  body :is(.intro h1,.home-discovery h2,.home-discovery h3,.ai-brand,.settings-group h3,#diamondSiteFooter h2,.cinema-viewer h2,.cinema-viewer h3){background-image:none!important;color:CanvasText!important}
+  body #results .result a{color:LinkText!important}
+  body :is(button:disabled,[aria-disabled="true"]){color:GrayText!important}
+}
