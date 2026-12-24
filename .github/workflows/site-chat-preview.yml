@@ -17,6 +17,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Diamond-Site-Chat-preview
-          path: .site-chat-dist/
+          path: site-chat/dist/
           include-hidden-files: true
           retention-days: 2

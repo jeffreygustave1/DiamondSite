@@ -2,7 +2,7 @@ from pathlib import Path
 import shutil,json
 from PIL import Image,ImageDraw,ImageFont
 root=Path(__file__).resolve().parent.parent
-out=root/'.site-chat-dist'
+out=root/'site-chat'/'dist'
 if out.exists():shutil.rmtree(out)
 out.mkdir()
 base=root/'site-chat'
