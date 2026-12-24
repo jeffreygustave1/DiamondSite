@@ -12,7 +12,7 @@ async function prepare(context){
  return page;
 }
 async function point(el,side='center'){const r=await el.boundingBox();assert(r);return {x:side==='before'?r.x+5:side==='after'?r.x+r.width-5:r.x+r.width/2,y:r.y+r.height/2}}
-async function mouseDrag(page,from,to){await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move(to.x,to.y,{steps:12});await page.mouse.up()}
+async function mouseDrag(page,from,to){await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move(to.x,to.y,{steps:12});assert(await page.locator('#browserTabs').evaluate(el=>el.classList.contains('tab-order-dragging')));assert.equal(await page.locator('#browserTabs .tab-order-source').evaluate(el=>getComputedStyle(el).cursor),'grabbing');assert.equal(await page.locator('#browserTabs .tab-order-source .tab-close').evaluate(el=>getComputedStyle(el).cursor),'pointer');await page.mouse.up();assert(!await page.locator('#browserTabs').evaluate(el=>el.classList.contains('tab-order-dragging')));}
 async function touchDrag(context,page,from,to){
  const cdp=await context.newCDPSession(page);
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:from.x,y:from.y}]});
@@ -26,6 +26,7 @@ try{
  await page.locator('#browserNewTab').click();await page.locator('#browserNewTab').click();
  const strip='#browserTabs',ids=await order(page,strip),selected=await active(page,strip);assert.equal(ids.length,3);
  const tab=(id)=>page.locator(strip+' [data-tab-order-id="'+id+'"]');
+ assert.equal(await tab(ids[0]).evaluate(el=>getComputedStyle(el).cursor),'grab');assert.equal(await tab(ids[0]).locator('.tab-close').evaluate(el=>getComputedStyle(el).cursor),'pointer');
  await mouseDrag(page,await point(tab(ids[0])),await point(tab(ids[2]),'after'));
  assert.deepEqual(await order(page,strip),[ids[1],ids[2],ids[0]]);
  assert.equal(await active(page,strip),selected);
@@ -33,6 +34,7 @@ try{
  await tab(ids[0]).focus();await page.keyboard.press('Alt+Shift+ArrowLeft');assert.deepEqual(await order(page,strip),[ids[1],ids[0],ids[2]]);
  await page.reload({waitUntil:'domcontentloaded'});await page.locator(strip+' [data-tab-order-id]').first().waitFor();
  assert.deepEqual(await order(page,strip),[ids[1],ids[0],ids[2]]);assert.equal(await active(page,strip),selected);
+ assert.equal(await tab(ids[1]).evaluate(el=>getComputedStyle(el).cursor),'grab');const closeId=ids.find(id=>id!==selected);const beforeClose=await order(page,strip);await tab(closeId).locator('.tab-close').click();assert.deepEqual(await order(page,strip),beforeClose.filter(id=>id!==closeId));assert.equal(await active(page,strip),selected);assert(!await page.locator('#browserTabs').evaluate(el=>el.classList.contains('tab-order-dragging')));
  await desktop.close();
  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const mp=await prepare(mobile);
@@ -51,11 +53,11 @@ try{
  assert(await mp.getByText('InPrivate',{exact:true}).isVisible());
  const local=await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort()));assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);
  await mp.locator('#newTab').click();
- const ps='#tabs',pids=await order(mp,ps),pactive=await active(mp,ps);assert.equal(pids.length,2);
+ const ps='#tabs',pids=await order(mp,ps),pactive=await active(mp,ps);assert.equal(pids.length,2);assert.equal(await mp.locator('#tabs button[aria-label="Close private tab"]').first().evaluate(el=>getComputedStyle(el).cursor),'pointer');
  const pt=(id)=>mp.locator(ps+' [data-tab-order-id="'+id+'"]');
  await touchDrag(mobile,mp,await point(pt(pids[0])),await point(pt(pids[1]),'after'));
  assert.deepEqual(await order(mp,ps),[pids[1],pids[0]]);assert.equal(await active(mp,ps),pactive);
  assert.equal(await mp.evaluate(key=>sessionStorage.getItem(key),key),regular);assert.equal(await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),local);
  assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);await mp.reload({waitUntil:'domcontentloaded'});assert.equal((await order(mp,ps)).length,1);assert.equal(await mp.evaluate(()=>window.__privateStorageWrites),0);assert.equal(await mp.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),local);
- console.log('PASS desktop drag, keyboard reorder and restored regular tab order; mobile long-press reorder; private animated branding, isolated tab order, and cleared private reload.');
+ console.log('PASS pointing cursor for close X, grab/grabbing for reorder, genuine close click, desktop drag, keyboard reorder and restored regular tab order; mobile long-press reorder; private animated branding, isolated tab order, and cleared private reload.');
 }finally{await browser.close()}
