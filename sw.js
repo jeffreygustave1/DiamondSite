@@ -23,6 +23,8 @@ self.addEventListener("fetch", event => {
 
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+  // Never cache or restore the separate InPrivate document as the regular shell.
+  if (url.pathname === "/private.html") return;
 
   if (request.mode === "navigate") {
     event.respondWith(
