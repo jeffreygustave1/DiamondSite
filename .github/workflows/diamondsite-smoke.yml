@@ -126,3 +126,15 @@ jobs:
         env:
           DIAMONDSITE_URL: https://diamondsite.pages.dev
         run: node tests/creator-shelf-browser.mjs
+
+      - name: Test central spoken browser intents
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/voice-intents-browser.mjs
+
+      - name: Test one-click text-only current page Allow Live
+        if: ${{ !cancelled() }}
+        env:
+          DIAMONDSITE_URL: https://diamondsite.pages.dev
+        run: node tests/site-live-context-browser.mjs
