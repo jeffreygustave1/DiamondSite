@@ -992,6 +992,41 @@ body.browser-search-mode .diamond-network-footer,body.browser-mode .diamond-netw
 @media(max-width:650px){.diamond-footer-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px}.diamond-footer-brand{grid-column:1/-1}.diamond-footer-bottom span{width:100%;margin:0 0 4px}.diamond-network-footer{font-size:13px}}
 @media(max-width:340px){.diamond-footer-grid{grid-template-columns:1fr}.diamond-footer-brand{grid-column:auto}}
 </style>
+<style id="diamondBrowserChromeControls">
+/* One assistant launcher in the browser address row, including opened pages. */
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell>.browser-toolbar{
+  display:flex!important;align-items:center!important;flex-direction:row!important;gap:7px!important;min-width:0!important;width:100%!important;
+}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell #browserAddress{flex:1 1 0!important;width:auto!important;min-width:60px!important}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell #aiLaunch{
+  position:relative!important;inset:auto!important;transform:none!important;flex:0 0 40px!important;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;
+  display:grid!important;place-items:center!important;padding:3px!important;margin:0!important;background:transparent!important;border:0!important;border-radius:50%!important;box-shadow:none!important;overflow:hidden!important;pointer-events:auto!important;order:initial!important;
+}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell #aiLaunch>img{
+  display:block!important;position:static!important;inset:auto!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;transform:none!important;pointer-events:none!important;
+}
+#browserShell #aiLaunch .ai-launch-label{display:none!important}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell #aiLaunch:focus-visible{outline:2px solid #efc995!important;outline-offset:2px}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell>.browser-toolbar>.global-controls{
+  position:static!important;inset:auto!important;display:flex!important;flex:0 0 auto!important;flex-direction:row!important;align-items:center!important;justify-content:flex-end!important;gap:6px!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;transform:none!important;pointer-events:auto!important;
+}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell>.browser-toolbar>.global-controls>.global-control-wrap{
+  position:relative!important;inset:auto!important;display:flex!important;align-items:center!important;flex:0 0 auto!important;order:initial!important;transform:none!important;pointer-events:auto!important;
+}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell .member-avatar{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border-radius:50%!important}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell .browser-menu-launch{width:34px!important;height:34px!important;min-width:34px!important;display:flex!important;gap:3px!important;align-items:center!important;justify-content:center!important;flex-direction:row!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell .browser-menu-launch span{width:3px!important;height:3px!important;flex:0 0 3px!important;border-radius:50%!important;background:#ead7c4!important}
+body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell :is(.profile-popover,.browser-menu,.apps-popover){position:absolute!important;top:calc(100% + 7px)!important;bottom:auto!important;right:0!important;left:auto!important}
+body.browser-newtab-mode #browserTabs{width:100%!important}
+@media(max-width:900px){
+  body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell>.browser-toolbar{gap:4px!important;padding-inline:6px!important}
+  body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell #aiLaunch{flex-basis:34px!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important}
+  body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell>.browser-toolbar>.global-controls{gap:3px!important}
+  body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell .member-avatar{width:29px!important;height:29px!important;min-width:29px!important;min-height:29px!important}
+  body:is(.browser-newtab-mode,.browser-search-mode,.browser-mode) #browserShell .browser-menu-launch{width:28px!important;height:30px!important;min-width:28px!important}
+  body.browser-mode.browser-chrome-hidden #browserShell #aiLaunch{opacity:0!important;pointer-events:none!important}
+}
+</style>
 </head>
 <body class="browser-newtab-mode">
   <header><a class="brand" href="/" aria-label="DIAMOND home"><img class="gem" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Animated brown diamond"><span>DIAMOND</span></a><div class="header-actions"><button class="diamond-id-button" id="diamondIdButton" type="button">Continue with DIAMOND</button><button class="diamond-id-signout" id="diamondIdSignOut" type="button" hidden>Sign out</button><span class="diamond-id-status" id="diamondIdStatus" role="status" aria-live="polite"></span><button class="install-app" id="installApp" type="button">Install app</button><span class="privacy">Private by design</span></div></header>
@@ -1150,9 +1185,10 @@ body.browser-search-mode .diamond-network-footer,body.browser-mode .diamond-netw
         <button type="button" id="browserForward" aria-label="Forward" title="Forward">›</button>
         <button type="button" id="browserReload" aria-label="Reload" title="Reload">↻</button>
         <input class="browser-address" id="browserAddress" type="text" inputmode="url" spellcheck="false" aria-label="Website address" placeholder="Search or enter website address">
+        <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
           <div class="global-controls" aria-label="DiamondSite browser controls">
     <div class="global-control-wrap"><button class="member-avatar" id="memberAvatar" type="button" aria-label="Member profile" aria-expanded="false">G</button><section class="global-popover profile-popover" id="profilePopover" hidden><strong>DIAMOND ID</strong><span id="diamondSiteIdentityStatus">Use your DIAMOND ID to connect this browser across the Diamond ecosystem.</span><button type="button" id="diamondIdMainButton" class="diamond-id-button">Continue with DIAMOND</button></section></div>
-    <button class="ai-launch" id="aiLaunch" type="button" aria-label="Open DIAMOND assistant" aria-controls="aiPanel" aria-expanded="false"><img src="https://diamondchat.pages.dev/diamondchat-tab.gif?v=full-fit-20261222b" alt=""><span class="ai-launch-label">Ask DIAMOND</span></button>
+    
     <div class="global-control-wrap browser-menu-wrap"><button class="browser-menu-launch" id="browserMenuButton" type="button" aria-label="Open DiamondSite menu" aria-expanded="false"><span></span><span></span><span></span></button>
       <section class="browser-menu" id="browserMenu" aria-label="DiamondSite menu" hidden>
         <button type="button" data-browser-action="new-tab">New tab <kbd>Ctrl+T</kbd></button>
