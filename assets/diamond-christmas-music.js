@@ -9,7 +9,7 @@ const KEY="diamondsite-christmas-music-v1",LEASE="diamondsite-christmas-audio-ow
 const defaults={volume:10,muted:false,behavior:"continue",lastBehavior:"continue"};
 const safeRead=(key)=>{try{return JSON.parse(localStorage.getItem(key)||"null")}catch{return null}};
 function read(){const r=safeRead(KEY)||{};return {volume:Number.isFinite(r.volume)?Math.round(Math.min(100,Math.max(0,r.volume))):10,muted:r.muted===true,behavior:["continue","home","off"].includes(r.behavior)?r.behavior:"continue",lastBehavior:r.lastBehavior==="home"?"home":"continue"};}
-let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false;
+let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false,bufferSource=null,decodedBuffer=null;
 const owner=globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(prefs))}catch{}render()}
 function seasonal(){const d=new Date(),root=document.documentElement.dataset;return d.getMonth()===11&&d.getDate()===25&&root.background==="live"&&root.liveBackground==="diamond"&&!document.body.classList.contains("browser-private-mode")}
@@ -18,9 +18,10 @@ const wants=()=>seasonal()&&!prefs.muted&&prefs.volume>0&&prefs.behavior!=="off"
 function canStart(){return wants()&&!document.hidden&&(home()||prefs.behavior==="continue"&&(started||requested))}
 function canKeep(){return wants()&&(prefs.behavior==="continue"||home()&&!document.hidden)}
 function status(text){if(message.textContent!==text)message.textContent=text}
+function isPlaying(){return !!release&&ctx?.state==="running"&&(!!bufferSource||!!audio&&!audio.paused)}
 function render(){
  volume.value=String(prefs.volume);output.textContent=prefs.volume+"%";mode.value=prefs.behavior;
- const playing=!!audio&&!audio.paused&&ctx?.state==="running"&&!!release;
+ const playing=isPlaying();
  button.textContent=playing?"Mute":"Play music";
  button.setAttribute("aria-label",playing?"Mute Christmas music":"Play or unmute Christmas music");
  button.setAttribute("aria-pressed",String(playing));
@@ -43,7 +44,7 @@ function createAudio(){
   ctx=new Audio();gain=ctx.createGain();gain.gain.value=prefs.volume/100;
   audio=document.createElement("audio");audio.id="diamondChristmasTrack";audio.loop=true;audio.preload="none";audio.setAttribute("playsinline","");audio.hidden=true;panel.append(audio);
   const source=ctx.createMediaElementSource(audio);source.connect(gain);gain.connect(ctx.destination);
-  for(const event of ["play","pause","ended","error"])audio.addEventListener(event,()=>{if(event==="error"){blocked=true;stop()}else if((event==="pause"||event==="ended")&&release&&audio.paused){stop()}render()});
+  for(const event of ["play","pause","ended","error"])audio.addEventListener(event,()=>{if(event==="error"){blocked=true;stop()}else if((event==="pause"||event==="ended")&&release&&audio.paused&&!bufferSource){stop()}render()});
   ctx.addEventListener?.("statechange",render);
   return true;
  }catch{blocked=true;ctx=null;gain=null;audio=null;render();return false}
@@ -54,9 +55,29 @@ function clearLease(){
 }
 function stop(){
  generation++;claiming=false;
+ if(bufferSource){const node=bufferSource;bufferSource=null;try{node.stop()}catch{}try{node.disconnect()}catch{}}
  if(audio&&!audio.paused)audio.pause();
  if(release){const fn=release;release=null;fn()}
  clearLease();render();
+}
+// Some mobile browsers permit an explicitly unlocked AudioContext but
+// require media.play() itself to run in the original click handler. Only
+// after the visitor has deliberately requested music and the context is
+// running, a decoded local buffer can use that already permitted context.
+// It remains under the same exclusive-tab lock, gain and stop policies.
+async function startBuffer(seq){
+ if(!requested||ctx?.state!=="running"||seq!==generation||!canKeep()||!release){blocked=true;stop();return}
+ try{
+  if(!decodedBuffer){
+   const r=await fetch("/assets/diamond-winter-lanterns.wav?v=1",{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache"});
+   if(!r.ok)throw Error("audio unavailable");const bytes=await r.arrayBuffer();if(bytes.byteLength>3000000)throw Error("audio size");
+   decodedBuffer=await ctx.decodeAudioData(bytes);
+  }
+  if(seq!==generation||!canKeep()||!release||ctx.state!=="running")return;
+  const node=ctx.createBufferSource();node.buffer=decodedBuffer;node.loop=true;node.connect(gain);bufferSource=node;
+  node.onended=()=>{if(bufferSource===node){bufferSource=null;stop()}};
+  node.start();started=true;blocked=false;otherTab=false;render();
+ }catch{if(seq===generation){blocked=true;stop()}}
 }
 function startPlayback(seq){
  if(seq!==generation||!canKeep()||!release||!audio||ctx?.state!=="running"){stop();return}
@@ -65,7 +86,7 @@ function startPlayback(seq){
  const result=audio.play();Promise.resolve(result).then(()=>{
   if(seq!==generation||!canKeep()||!release){audio.pause();return}
   started=true;blocked=false;otherTab=false;render();
- }).catch(()=>{blocked=true;stop()});
+ }).catch(error=>{if(seq===generation&&error?.name==="NotAllowedError"&&requested&&ctx?.state==="running")startBuffer(seq);else if(seq===generation){blocked=true;stop()}});
 }
 function ownStorageLease(seq){
  // Only needed on browsers without Web Locks. Settle competing claims before
@@ -96,7 +117,8 @@ function claim(){
 }
 function tryStart(gesture=false){
  if(gesture)requested=true;
- if(!canStart()||release||claiming)return;
+ if(!canStart()||claiming)return;
+ if(release){if(gesture&&ctx?.state!=="running")ctx.resume().then(render).catch(()=>{blocked=true;render()});return}
  if(!createAudio())return;
  if(ctx.state==="running"){blocked=false;claim();return}
  blocked=true;
@@ -117,7 +139,7 @@ function sync(){
  render();
 }
 button.addEventListener("click",()=>{
- if(audio&&!audio.paused&&release){prefs.muted=true;save();stop();return}
+ if(isPlaying()){prefs.muted=true;save();stop();return}
  prefs.muted=false;if(prefs.behavior==="off")prefs.behavior=prefs.lastBehavior;if(prefs.volume===0)prefs.volume=10;
  save();blocked=false;otherTab=false;tryStart(true);
 });

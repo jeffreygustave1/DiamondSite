@@ -21,6 +21,7 @@ async function ctx(width,height,calendar='2026-12-25T18:00:00Z'){
    window.AudioContext=class extends RealAudioContext{
     constructor(...args){super(...args);window.diamondTestContext=this}
     createGain(){const g=super.createGain();window.diamondTestGain=g;return g}
+    createBufferSource(){const n=super.createBufferSource();window.diamondTestBuffer=n;return n}
    };
   }
  },{calendar});
@@ -98,6 +99,20 @@ try{
  await p2.evaluate(()=>{document.documentElement.dataset.liveBackground='weather'});
  await p2.locator('#diamondChristmasMusic').waitFor({state:'hidden'});assert.equal(await p2.locator('#diamondChristmasTrack').evaluate(e=>e.paused),true);
  await context.close();console.log('PASS exclusive cross-tab playback, handoff and explicit background preference');
+ // Mobile-media policy simulation: a genuinely unlocked AudioContext
+ // decodes the real local audio, loops it and obeys the exact same settings.
+ const {context:fallback,loads:fallbackLoads}=await ctx(390,844);
+ await fallback.addInitScript(()=>{HTMLMediaElement.prototype.play=function(){return Promise.reject(new DOMException("Gesture restricted media element","NotAllowedError"))}});
+ const fp=await fallback.newPage();await view(fp);assert.equal(fallbackLoads.length,0);
+ await play(fp);
+ assert.equal(await fp.evaluate(()=>window.diamondTestContext.state),'running');
+ const buffer=await fp.evaluate(()=>({duration:window.diamondTestBuffer.buffer.duration,loop:window.diamondTestBuffer.loop}));
+ assert(buffer.duration>45&&buffer.duration<49);assert.equal(buffer.loop,true);
+ assert(Math.abs(await fp.evaluate(()=>window.diamondTestGain.gain.value)-.1)<.015);
+ assert.equal(await fp.locator('#diamondChristmasTrack').evaluate(e=>e.paused),true);
+ await fp.locator('#diamondChristmasMusicMode').selectOption('off');await paused(fp);
+ assert.equal(await fp.locator('#diamondChristmasMusic').getAttribute('data-playing'),'false');
+ await fallback.close();console.log('PASS explicit gesture, genuine decoded looping AudioBuffer fallback after media-element policy rejection');
  const {context:ordinary,loads:ordinaryLoads}=await ctx(390,844,'2026-12-26T18:00:00Z'),q=await ordinary.newPage();
  await q.goto(origin+'/');await q.waitForFunction(()=>!!document.documentElement.dataset.diamondScene);
  assert.notEqual(await q.locator('html').getAttribute('data-diamond-scene'),'christmas');
