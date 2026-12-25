@@ -5,7 +5,7 @@
  let active=false,profile=null,guest=false,view="global",pendingView="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
  const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="";
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
- const note=text=>{status.textContent=text;};
+ const note=text=>{status.textContent=text;if(embedded)tell("diamond-community:status",{message:text});};
  // Presentation only: all API requests keep the immutable short issuer handle.
  const publicId=handle=>typeof handle==="string"&&handle?handle.replace(/@diamond\.com$/i,"")+"@Diamond.com":"";
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -19,6 +19,16 @@
   return data;
  }
  const entitled=()=>Boolean(profile||guest);
+ if(publicOnly)$("workspace").append($("composer"));
+ function lockComposer(locked){
+  $("composer").dataset.locked=String(locked);$("message").disabled=locked;
+  $("composer").querySelectorAll(".diamond-composer-launcher,.diamond-composer-plus-launcher,#composerFallback,#composerPlusFallback").forEach(b=>b.disabled=locked);
+  if(locked)$("message").placeholder="This feature is not available";
+  refreshComposerActions();
+ }
+ if(embedded&&publicOnly&&$("accountMenu")){
+  for(const id of ["showSettings","leaveGuest","moderationButton","refresh"]){const b=$(id);if(b){$("accountMenu").append(b);b.addEventListener("click",()=>closeAccountMenu());}}
+ }
  function clearThread(){
   closeComposerPopovers();
   epoch++;if(read)read.abort();read=null;
@@ -83,7 +93,7 @@
    const elements=response.messages.map(m=>renderMessage(m,mode));
    if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
    else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
-   messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;refreshComposerActions();
+   messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;lockComposer(false);
    if(!response.messages.length&&!before)$("messages").append(node("p","No messages yet."));
   }catch(e){if(generation===epoch&&e.name!=="AbortError"){$("composer").hidden=true;handleError(e);}}
   finally{if(read===controller)read=null;}
@@ -95,11 +105,11 @@
    for(const id of ["directory","friends","profileCard","privateConversations","privateEmpty"])$(id).hidden=true;
    for(const key of ["members","private"])$(key+"Locked").hidden=mode!==key;
    $(mode+"LockedCopy").textContent=guest?"Verified DIAMOND ID is required for this feature. It is not yet enabled.":mode==="members"?"Member directory and friends are not yet enabled.":"Private messages and calls are not yet enabled.";
-   note(guest?"Guest · public Global only":"Verified member · regular browser tab");return;
+   $("composer").hidden=false;lockComposer(true);note(guest?"Guest · public Global only":"Verified member · regular browser tab");return;
   }
   if(guest&&mode!=="global"){note("Verified DIAMOND ID required.");return;}
   clearThread();view=mode;peer=null;setNav(mode);$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
-  if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;await loadMessages();}
+  if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;lockComposer(false);await loadMessages();}
   if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
   if(mode==="private"){$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;await loadPrivateFriends();}
  }
@@ -228,6 +238,7 @@
   const action=id=>{if(id==="send")return submitMessage();if(id==="emoji")return chooseEmoji();if(id==="guidelines")return openGuidelines();};
   composerControl=shared.mount({container:$("composerOptions"),draft,idPrefix:"socialDiamond",variant:"host-actions",brandLogo:"https://diamondsite.pages.dev/assets/diamondsite-tab.gif",menuLabel:"Open DiamondSite message options",actions:options,onAction:action,isActionAllowed:id=>id==="send"?canSendMessage():composingAllowed()&&["emoji","guidelines"].includes(id),onSend:submitMessage,canSend:canSendMessage,allowModes:false,allowVoice:false,allowScreen:false,status});
   plusControl=shared.mountPlus({container:$("composerPlus"),idPrefix:"socialPlus",actions:plus,onAction:action,isActionAllowed:id=>composingAllowed()&&["emoji","guidelines"].includes(id),status});
+  plusControl.refs.launcher.textContent="+";plusControl.refs.launcher.setAttribute("aria-label","Open message options");plusControl.refs.launcher.title="Message options";plusControl.refs.menu.setAttribute("aria-label","Message options");
   refreshComposerActions();
  }
  mountSocialComposer();

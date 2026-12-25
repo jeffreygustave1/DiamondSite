@@ -6,3 +6,6 @@ body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeCommunit
 #openCommunityConversation:focus-visible,#homeCommunityAccountLogo:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 #homeCommunityAccountLogo{border:1px solid rgba(220,184,133,.45);border-radius:50%;background:transparent!important;padding:2px;cursor:pointer}
 @media(max-width:820px){body.browser-newtab-mode #homeSearchLayout:has(#homeCommunityCard) #homeCommunityCard{height:max(560px,min(680px,calc(100dvh - 80px)));min-height:560px}}
+
+/* Embedded body is the Community panel itself, not a second card. */
+#homeGlobalCommunity{border:0!important;border-radius:0!important;background:transparent!important}

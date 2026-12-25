@@ -43,3 +43,21 @@ html:not([data-sitechat-standalone]) header h1,html:not([data-sitechat-standalon
 html:not([data-sitechat-standalone]) .header-actions{grid-column:2;grid-row:1}
 html:not([data-sitechat-standalone]) .community-account-menu{top:0}
 @media(max-width:540px){main{padding:7px 8px}#conversation{padding:8px 6px 0}#composer.member-composer{grid-template-columns:38px minmax(0,1fr) 38px;gap:4px;padding:4px 5px;min-height:48px}#composer .member-composer-slot,#composer [data-diamond-composer-variant="host-actions"] .diamond-composer-launcher,#composer .diamond-composer-plus-launcher,#composerFallback,#composerPlusFallback{width:38px;height:38px}#memberNavigation button{white-space:normal;overflow-wrap:anywhere;min-height:40px}}
+
+
+/* The embedded route renders only the actual body inside the existing Community card.
+   One composer spans all views; locked views cannot send or open fake actions. */
+#workspace>.member-composer{margin-top:8px}
+#memberNavigation{height:44px;min-height:44px;align-items:stretch}
+#memberNavigation button{height:44px;min-height:44px;line-height:1.15;padding:4px}
+#composer[data-locked="true"]{opacity:.67}
+#composer[data-locked="true"] textarea:disabled{opacity:1;cursor:not-allowed}
+html:not([data-sitechat-standalone]) main{padding:0}
+html:not([data-sitechat-standalone]) header{height:0;min-height:0!important;padding:0!important;border:0!important;overflow:visible}
+html:not([data-sitechat-standalone]) header h1,html:not([data-sitechat-standalone]) header p,html:not([data-sitechat-standalone]) .header-actions,html:not([data-sitechat-standalone]) #memberNavigation{display:none!important}
+html:not([data-sitechat-standalone]) #status{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+html:not([data-sitechat-standalone]) .member-panel{border:0!important;border-radius:0!important;background:transparent!important}
+html:not([data-sitechat-standalone]) #conversation{padding:0}
+html:not([data-sitechat-standalone]) #conversationTitle,html:not([data-sitechat-standalone]) #conversationNote{display:none}
+html:not([data-sitechat-standalone]) .community-account-menu{top:0;left:0;z-index:100}
+html:not([data-sitechat-standalone]) #workspace>.member-composer{margin-top:6px}
