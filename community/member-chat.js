@@ -6,6 +6,8 @@
  const embedded=parent!==window;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;};
+ // Presentation only: all API requests keep the immutable short issuer handle.
+ const publicId=handle=>typeof handle==="string"&&handle?handle.replace(/@diamond\.com$/i,"")+"@Diamond.com":"";
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const button=(text,action)=>{const el=node("button",text);el.type="button";el.addEventListener("click",()=>Promise.resolve(action()).catch(handleError));return el;};
  async function api(action,args={},signal){
@@ -50,14 +52,14 @@
   try{
    const data=await api("me");if(generation!==epoch)return;
    if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView("global");return;}
-   profile=data.profile;$("ownHandle").textContent="@"+data.handle;
+   profile=data.profile;$("ownHandle").textContent=publicId(data.handle);
    if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
    showWorkspace();note("Verified member · regular browser tab");await switchView("global");
   }catch(e){if(e.status===401)showAccess();else handleError(e);}
  }
  function renderMessage(m,mode){
   const el=node("article");
-  const label=m.display_name+(m.handle?" · @"+m.handle:"");
+  const label=m.display_name+(m.handle?" · "+publicId(m.handle):"");
   el.append(profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label));
   el.append(node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})),node("p",m.body));
   if(!m.own){
@@ -71,7 +73,7 @@
   const generation=epoch,mode=view,target=peer,controller=new AbortController();read=controller;
   try{
    const isDM=mode==="private";
-   $("conversationTitle").textContent=isDM?"Private conversation · @"+target:"Global conversation";
+   $("conversationTitle").textContent=isDM?"Private conversation · "+publicId(target):"Global conversation";
    $("conversationNote").textContent=isDM?"Only you and this accepted friend can access the conversation. Reporting shares the selected message with authorized moderators.":"Global posts are public to participants including guests. Guest posts expire after 24 hours.";
    $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
    const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
@@ -96,7 +98,7 @@
  async function loadDirectory(after=null){
   const generation=epoch;const data=await api("directory",{prefix:$("prefix").value.trim(),after:after||""});if(view!=="members"||generation!==epoch)return;
   if(!after)$("memberRows").replaceChildren();
-  for(const member of data.members){const row=node("div");row.className="row";row.append(node("strong",member.display_name+" · @"+member.handle),button("View profile",()=>openProfile(member.handle)));$("memberRows").append(row);}
+  for(const member of data.members){const row=node("div");row.className="row";row.append(node("strong",member.display_name+" · "+publicId(member.handle)),button("View profile",()=>openProfile(member.handle)));$("memberRows").append(row);}
   if(!data.members.length&&!after)$("memberRows").append(node("p","No discoverable members found."));
   memberCursor=data.next;$("membersMore").hidden=!memberCursor;
  }
@@ -104,18 +106,18 @@
   const generation=epoch,data=await api("friends");if(view!=="members"||generation!==epoch)return;
   $("friendRows").replaceChildren();
   for(const m of data.friends){
-   const row=node("div");row.className="row";row.append(node("strong",m.display_name+" · @"+m.handle+" · "+(m.status==="accepted"?"Friend":m.direction+" request")));
+   const row=node("div");row.className="row";row.append(node("strong",m.display_name+" · "+publicId(m.handle)+" · "+(m.status==="accepted"?"Friend":m.direction+" request")));
    if(m.status==="pending"&&m.direction==="incoming")row.append(button("Accept",async()=>{await api("friend-accept",{handle:m.handle});await loadFriends();}));
    row.append(button(m.status==="accepted"?"Remove":"Decline / cancel",async()=>{await api("friend-remove",{handle:m.handle});await loadFriends();}),button("Profile",()=>openProfile(m.handle)));$("friendRows").append(row);
   }
   if(!data.friends.length)$("friendRows").append(node("p","No friends or pending requests."));
   const blocked=await api("blocks");if(view!=="members"||generation!==epoch)return;$("blockRows").replaceChildren();
-  for(const b of blocked.blocks){const row=node("div");row.className="row";row.append(node("strong","@"+b.handle),button("Unblock",async()=>{await api("unblock",{handle:b.handle});await loadFriends();}));$("blockRows").append(row);}
+  for(const b of blocked.blocks){const row=node("div");row.className="row";row.append(node("strong",publicId(b.handle)),button("Unblock",async()=>{await api("unblock",{handle:b.handle});await loadFriends();}));$("blockRows").append(row);}
  }
  async function loadPrivateFriends(){
   const generation=epoch,data=await api("friends");if(view!=="private"||generation!==epoch)return;
   $("privateRows").replaceChildren();for(const friend of data.friends.filter(m=>m.status==="accepted")){
-   const b=button(friend.display_name+" · @"+friend.handle,()=>openPrivate(friend.handle));b.setAttribute("aria-pressed",String(peer===friend.handle));$("privateRows").append(b);
+   const b=button(friend.display_name+" · "+publicId(friend.handle),()=>openPrivate(friend.handle));b.setAttribute("aria-pressed",String(peer===friend.handle));$("privateRows").append(b);
   }
   if(!$("privateRows").children.length)$("privateRows").append(node("p","No accepted friends yet."));
  }
@@ -133,7 +135,7 @@
   if(!profile||!active)return;if(view!=="members")await switchView("members");
   const generation=epoch,serial=++profileSerial,data=await api("profile",{handle});if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
   $("profileCard").hidden=false;const m=data.profile,r=data.relationship;
-  $("profileBody").replaceChildren(node("strong",m.display_name),node("p","Public ID: @"+m.handle),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));
+  $("profileBody").replaceChildren(node("strong",m.display_name),node("p","Public ID: "+publicId(m.handle)),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));
   const actions=$("profileActions");actions.replaceChildren();
   if(!r)actions.append(button("Add friend",async()=>{await api("friend-request",{handle});await openProfile(handle);await loadFriends();}));
   if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);await loadFriends();}));
@@ -142,7 +144,7 @@
   const capability=await api("call-capabilities");if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
   const callHint=node("p",capability.notice||"Member audio/video calls are unavailable in this preview.");callHint.className="call-readiness";actions.append(callHint);
   for(const label of ["Audio call · not available","Video call · not available"]){const control=node("button",label);control.type="button";control.disabled=true;actions.append(control);}
-  actions.append(button("Block",async()=>{if(confirm("Block @"+handle+"?")){await api("block",{handle});await switchView("global");}}));
+  actions.append(button("Block",async()=>{if(confirm("Block "+publicId(handle)+"?")){await api("block",{handle});await switchView("global");}}));
   $("profileCard").scrollIntoView({block:"nearest"});
  }
  $("joinGuest").addEventListener("click",async()=>{if(!$("guestConsent").checked){note("Confirm public guest posting consent.");return;}try{await api("guest-session",{consent:true});await initialize();}catch(e){handleError(e);}});

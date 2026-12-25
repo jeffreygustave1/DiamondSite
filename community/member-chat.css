@@ -12,3 +12,5 @@
 #emojiChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:9px 0}#emojiChoices button{font-size:20px;padding:7px 4px}
 #previewStatus{color:#d5bf9e;font-size:11px;border:1px solid #74624f;border-radius:9px;padding:5px 7px;align-self:center;white-space:nowrap}
 @media(max-width:540px){#composer.member-composer{min-height:54px;padding:6px 8px;gap:5px}#composer [data-diamond-composer-variant="host-actions"] .diamond-composer-launcher{width:40px;height:40px}#composer .diamond-composer-plus-launcher{width:36px;height:36px}#previewStatus{font-size:10px;padding:3px 5px}}
+
+/* Long full public DIAMOND IDs remain readable at mobile panel widths. */.row strong,.row button,#privateRows button,#conversationTitle,#ownHandle,#profileBody p,#messages strong,#messages button{overflow-wrap:anywhere;max-width:100%;min-width:0}

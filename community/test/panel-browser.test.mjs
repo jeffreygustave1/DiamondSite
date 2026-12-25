@@ -88,10 +88,10 @@ test("one horizontal community panel at desktop and mobile, two members and gues
   await a.locator("#message").press("Enter");
   await a.getByText("synthetic global panel message😊",{exact:true}).waitFor();
   await b.locator("#refresh").click();await b.getByText("synthetic global panel message😊",{exact:true}).waitFor();
-  await a.getByRole("tab",{name:"Members & Friends"}).click();await a.getByText("Synthetic Beta · @member-b",{exact:true}).waitFor();
-  await a.locator("#memberRows").getByRole("button",{name:"View profile"}).click();await a.getByRole("button",{name:"Add friend"}).click();
+  await a.getByRole("tab",{name:"Members & Friends"}).click();await a.getByText("Synthetic Beta · member-b@Diamond.com",{exact:true}).waitFor();
+  await a.locator("#memberRows").getByRole("button",{name:"View profile"}).click();await a.getByText("Public ID: member-b@Diamond.com",{exact:true}).waitFor();await a.getByRole("button",{name:"Add friend"}).click();
   await a.getByText("outgoing request",{exact:true}).waitFor();
-  await b.getByRole("tab",{name:"Members & Friends"}).click();await b.locator("#friendRows").getByRole("button",{name:"Accept",exact:true}).click();await b.locator("#friendRows").getByText(/Friend$/).waitFor();
+  await b.getByRole("tab",{name:"Members & Friends"}).click();await b.locator("#friendRows").getByRole("button",{name:"Accept",exact:true}).click();await b.locator("#friendRows").getByText(/Friend$/).waitFor();assert.match(await b.locator("#friendRows").textContent(),/member-a@Diamond\.com/);assert.equal(await b.locator("body").evaluate(el=>el.scrollWidth<=window.innerWidth+1),true);
   await a.locator("#refresh").click();await a.locator("#memberRows").getByRole("button",{name:"View profile"}).click();
   await a.getByRole("button",{name:"Message",exact:true}).click();
   assert.equal(await a.getByRole("tab",{name:"Private Chat"}).getAttribute("aria-selected"),"true");
@@ -99,7 +99,7 @@ test("one horizontal community panel at desktop and mobile, two members and gues
   await a.getByText("synthetic private panel message",{exact:true}).waitFor();
   assert.equal(await aPage.locator("iframe").count(),1);
   assert.equal(await aPage.locator("iframe").getAttribute("src"),"/community.html");
-  await b.getByRole("tab",{name:"Private Chat"}).click();await b.locator("#privateRows").getByRole("button",{name:/Synthetic Alpha/}).click();
+  await b.getByRole("tab",{name:"Private Chat"}).click();await b.locator("#privateRows").getByRole("button",{name:/Synthetic Alpha/}).click();assert.match(await b.locator("#conversationTitle").textContent(),/member-a@Diamond\.com/);
   await b.getByText("synthetic private panel message",{exact:true}).waitFor();
   await b.getByRole("tab",{name:"Global",exact:true}).click();await b.getByText("synthetic global panel message😊",{exact:true}).waitFor();
   assert.equal(await b.getByText("synthetic private panel message",{exact:true}).count(),0);
