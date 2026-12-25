@@ -1,0 +1,241 @@
+(()=>{"use strict";
+ const $=id=>document.getElementById(id),status=$("status");
+ const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
+ let composerControl=null,plusControl=null;
+ let active=false,profile=null,guest=false,view="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
+ const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="";
+ const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
+ const note=text=>{status.textContent=text;};
+ // Presentation only: all API requests keep the immutable short issuer handle.
+ const publicId=handle=>typeof handle==="string"&&handle?handle.replace(/@diamond\.com$/i,"")+"@Diamond.com":"";
+ const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
+ const button=(text,action)=>{const el=node("button",text);el.type="button";el.addEventListener("click",()=>Promise.resolve(action()).catch(handleError));return el;};
+ async function api(action,args={},signal){
+  if(!active||document.hidden)throw Object.assign(Error("Return to this active DiamondSite Chat tab."),{status:403});
+  const response=await fetch("/api/community",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args}),cache:"no-store",signal});
+  const data=await response.json().catch(()=>({}));
+  if(!active)throw Object.assign(Error("Member tab paused."),{status:403});
+  if(!response.ok)throw Object.assign(Error(data.error||"Member service unavailable."),{status:response.status});
+  return data;
+ }
+ const entitled=()=>Boolean(profile||guest);
+ function clearThread(){
+  closeComposerPopovers();
+  epoch++;if(read)read.abort();read=null;
+  $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
+ }
+ function hideAll(){
+  profile=null;guest=false;moderator=false;verifiedHandle="";syncAccountMenu();peer=null;view="global";clearThread();if($("moderationPanel")){$("moderationPanel").hidden=true;$("moderationRows").replaceChildren();}if($("moderationButton"))$("moderationButton").hidden=true;
+  for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
+  $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
+  $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
+ }
+ function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
+ function setNav(mode){
+  for(const key of Object.keys(tabs)){
+   const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
+   b.disabled=(guest||publicOnly)&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
+  }
+ }
+ function showAccess(){hideAll();$("access").hidden=false;note("Sign in with your verified DIAMOND ID to join Global.");}
+ function showWorkspace(){
+  $("previewStatus").hidden=true;
+  $("access").hidden=true;$("profileForm").hidden=true;$("workspace").hidden=false;
+  $("showSettings").hidden=!profile;$("guestSignIn").hidden=!guest;$("leaveGuest").hidden=!guest;if($("moderationButton"))$("moderationButton").hidden=!(moderator&&profile);
+ }
+ function editProfile(){
+  if(guest)return;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
+ }
+ async function initialize(){
+  if(!active)return;hideAll();note("Checking verified DIAMOND ID…");
+  const generation=epoch;
+  try{
+   const data=await api("me");if(generation!==epoch)return;
+   if(data.guest&&publicOnly)throw Object.assign(Error("Verified DIAMOND ID required."),{status:401});
+   if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView("global");return;}
+   profile=data.profile;moderator=data.moderator===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
+   if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
+   showWorkspace();note("Verified member · regular browser tab");await switchView("global");
+  }catch(e){if(e.status===401)showAccess();else handleError(e);}
+ }
+ function renderMessage(m,mode){
+  const el=node("article");
+  const label=m.display_name+(m.handle?" · "+publicId(m.handle):"");
+  el.append(!publicOnly&&profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label));
+  el.append(node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})),node("p",m.body));
+  if(!m.own){
+   const reasons=node("select");reasons.setAttribute("aria-label","Report reason");for(const r of ["spam","harassment","threat","sexual","other"]){const opt=node("option",r);opt.value=r;reasons.append(opt);}
+   el.append(reasons,button("Report",async()=>{if(confirm("Send this message and selected reason to community moderators?")){await api(mode==="private"?"report":"report-public",{...(mode==="private"?{messageId:m.id}:{feedId:m.feedId}),reason:reasons.value});note("Reported for review.");}}),
+   button("Block",async()=>{if(confirm("Block this sender?")){if(!publicOnly&&profile&&m.handle)await api("block",{handle:m.handle});else await api("block-public",{feedId:m.feedId});note("Sender blocked.");await switchView("global");}}));
+  }return el;
+ }
+ async function loadMessages(before=null){
+  if(!entitled()||!active||view==="members"||(view==="private"&&!peer)||read)return;
+  const generation=epoch,mode=view,target=peer,controller=new AbortController();read=controller;
+  try{
+   const isDM=mode==="private";
+   $("conversationTitle").textContent=isDM?"Private conversation · "+publicId(target):"Global conversation";
+   $("conversationNote").textContent=isDM?"Only you and this accepted friend can access the conversation. Reporting shares the selected message with authorized moderators.":"Global posts are visible to verified DIAMOND ID members for up to 30 days.";
+   $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
+   const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
+   // Never render an older Global or private thread response into a different view.
+   if(generation!==epoch||mode!==view||target!==peer||!active)return;
+   const elements=response.messages.map(m=>renderMessage(m,mode));
+   if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
+   else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
+   messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;refreshComposerActions();
+   if(!response.messages.length&&!before)$("messages").append(node("p","No messages yet."));
+  }catch(e){if(generation===epoch&&e.name!=="AbortError"){$("composer").hidden=true;handleError(e);}}
+  finally{if(read===controller)read=null;}
+ }
+ async function switchView(mode){
+  if(!entitled()||!active||!Object.hasOwn(tabs,mode))return;
+  if((guest||publicOnly)&&mode!=="global"){note("Verify your DIAMOND membership to find friends or private-chat.");return;}
+  clearThread();view=mode;peer=null;setNav(mode);$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
+  if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;await loadMessages();}
+  if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
+  if(mode==="private"){$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;await loadPrivateFriends();}
+ }
+ async function loadDirectory(after=null){
+  const generation=epoch;const data=await api("directory",{prefix:$("prefix").value.trim(),after:after||""});if(view!=="members"||generation!==epoch)return;
+  if(!after)$("memberRows").replaceChildren();
+  for(const member of data.members){const row=node("div");row.className="row";row.append(node("strong",member.display_name+" · "+publicId(member.handle)),button("View profile",()=>openProfile(member.handle)));$("memberRows").append(row);}
+  if(!data.members.length&&!after)$("memberRows").append(node("p","No discoverable members found."));
+  memberCursor=data.next;$("membersMore").hidden=!memberCursor;
+ }
+ async function loadFriends(){
+  const generation=epoch,data=await api("friends");if(view!=="members"||generation!==epoch)return;
+  $("friendRows").replaceChildren();
+  for(const m of data.friends){
+   const row=node("div");row.className="row";row.append(node("strong",m.display_name+" · "+publicId(m.handle)+" · "+(m.status==="accepted"?"Friend":m.direction+" request")));
+   if(m.status==="pending"&&m.direction==="incoming")row.append(button("Accept",async()=>{await api("friend-accept",{handle:m.handle});await loadFriends();}));
+   row.append(button(m.status==="accepted"?"Remove":"Decline / cancel",async()=>{await api("friend-remove",{handle:m.handle});await loadFriends();}),button("Profile",()=>openProfile(m.handle)));$("friendRows").append(row);
+  }
+  if(!data.friends.length)$("friendRows").append(node("p","No friends or pending requests."));
+  const blocked=await api("blocks");if(view!=="members"||generation!==epoch)return;$("blockRows").replaceChildren();
+  for(const b of blocked.blocks){const row=node("div");row.className="row";row.append(node("strong",publicId(b.handle)),button("Unblock",async()=>{await api("unblock",{handle:b.handle});await loadFriends();}));$("blockRows").append(row);}
+ }
+ async function loadPrivateFriends(){
+  const generation=epoch,data=await api("friends");if(view!=="private"||generation!==epoch)return;
+  $("privateRows").replaceChildren();for(const friend of data.friends.filter(m=>m.status==="accepted")){
+   const b=button(friend.display_name+" · "+publicId(friend.handle),()=>openPrivate(friend.handle));b.setAttribute("aria-pressed",String(peer===friend.handle));$("privateRows").append(b);
+  }
+  if(!$("privateRows").children.length)$("privateRows").append(node("p","No accepted friends yet."));
+ }
+ async function openPrivate(handle){
+  if(!profile||!active)return;
+  if(view!=="private")await switchView("private");
+  clearThread();peer=null;$("conversation").hidden=true;$("privateEmpty").hidden=false;
+  const generation=epoch;const data=await api("profile",{handle});
+  if(view!=="private"||generation!==epoch)return;
+  if(!data.canDM){note("Both members must enable private messages and accept the friendship.");return;}
+  peer=data.profile.handle;$("privatePanel").append($("conversation"));$("conversation").hidden=false;$("privateEmpty").hidden=true;
+  await Promise.all([loadPrivateFriends(),loadMessages()]);
+ }
+ async function openProfile(handle){
+  if(!profile||!active)return;if(view!=="members")await switchView("members");
+  const generation=epoch,serial=++profileSerial,data=await api("profile",{handle});if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
+  $("profileCard").hidden=false;const m=data.profile,r=data.relationship;
+  $("profileBody").replaceChildren(node("strong",m.display_name),node("p","Public ID: "+publicId(m.handle)),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));
+  const actions=$("profileActions");actions.replaceChildren();
+  if(!r)actions.append(button("Add friend",async()=>{await api("friend-request",{handle});await openProfile(handle);await loadFriends();}));
+  if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);await loadFriends();}));
+  if(r)actions.append(button(r.status==="accepted"?"Remove friend":"Decline / cancel",async()=>{await api("friend-remove",{handle});await openProfile(handle);await loadFriends();}));
+  const dm=button("Message",()=>openPrivate(handle));dm.disabled=!data.canDM;actions.append(dm);
+  const capability=await api("call-capabilities");if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
+  const callHint=node("p",capability.notice||"Member audio/video calls are unavailable in this preview.");callHint.className="call-readiness";actions.append(callHint);
+  for(const label of ["Audio call · not available","Video call · not available"]){const control=node("button",label);control.type="button";control.disabled=true;actions.append(control);}
+  actions.append(button("Block",async()=>{if(confirm("Block "+publicId(handle)+"?")){await api("block",{handle});await switchView("global");}}));
+  $("profileCard").scrollIntoView({block:"nearest"});
+ }
+ $("joinGuest").addEventListener("click",async()=>{if(!$("guestConsent").checked){note("Confirm public guest posting consent.");return;}try{await api("guest-session",{consent:true});await initialize();}catch(e){handleError(e);}});
+ function openIdentity(){closeAccountMenu();note("Opening DIAMOND ID sign-in…");if(standalone)location.assign("/account.html");else tell("diamond-community:signin");}
+ function syncAccountMenu(){if(!$("accountToggle"))return;$("accountMemberLabel").textContent=verifiedHandle||"DIAMOND ID";$("accountSignIn").hidden=Boolean(verifiedHandle);$("accountSignOut").hidden=!verifiedHandle;$("accountContinue").hidden=true;}
+ function closeAccountMenu(){if(!$("accountToggle"))return;$("accountMenu").hidden=true;$("accountToggle").setAttribute("aria-expanded","false");}
+ if($("accountToggle")){
+ $("accountToggle").addEventListener("click",()=>{if(!$("accountMenu").hidden){closeAccountMenu();return;}syncAccountMenu();$("accountMenu").hidden=false;$("accountToggle").setAttribute("aria-expanded","true");$("accountMenu").querySelector("button:not([hidden])")?.focus();});
+ $("accountSignIn").addEventListener("click",()=>{$("accountSignIn").hidden=true;$("accountContinue").hidden=false;$("accountContinue").focus();});
+ $("accountContinue").addEventListener("click",openIdentity);
+ $("accountSignOut").addEventListener("click",async()=>{closeAccountMenu();try{const r=await fetch(standalone?"/api/identity/account-logout":"/api/community-auth/logout",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:"{}",cache:"no-store"});if(!r.ok)throw Error("Sign-out could not be completed; this session expires shortly.");showAccess();}catch(e){note(e.message);}});
+ document.addEventListener("click",e=>{if(!$("accountMenu").contains(e.target)&&!$("accountToggle").contains(e.target))closeAccountMenu();});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("accountMenu").hidden){closeAccountMenu();$("accountToggle").focus();}});
+ }
+ for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",openIdentity);
+ $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});showAccess();}catch(e){handleError(e);}});
+ $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
+ $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:publicOnly?false:$("discoverable").checked,dmAllowed:publicOnly?false:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
+ $("cancelProfile").addEventListener("click",()=>{showWorkspace();switchView("global").catch(handleError);});
+ $("showSettings").addEventListener("click",editProfile);
+ for(const [mode,id] of Object.entries(tabs))$(id).addEventListener("click",()=>switchView(mode).catch(handleError));
+ $("memberNavigation").addEventListener("keydown",e=>{
+  if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+  const modes=Object.keys(tabs).filter(m=>!$(tabs[m]).disabled),i=modes.indexOf(view);
+  const next=e.key==="Home"?0:e.key==="End"?modes.length-1:(i+(e.key==="ArrowRight"?1:modes.length-1))%modes.length;
+  e.preventDefault();$(tabs[modes[next]]).focus();switchView(modes[next]).catch(handleError);
+ });
+ $("directorySearch").addEventListener("submit",e=>{e.preventDefault();loadDirectory().catch(handleError);});
+ $("membersMore").addEventListener("click",()=>{if(memberCursor)loadDirectory(memberCursor).catch(handleError);});
+ $("older").addEventListener("click",()=>{if(messageCursor)loadMessages(messageCursor);});
+ function composingAllowed(){return active&&entitled()&&view!=="members"&&(view!=="private"||!!peer)&&!$("composer").hidden&&!sending;}
+ function canSendMessage(){return composingAllowed()&&Boolean($("message").value.trim());}
+ function closeComposerPopovers(){
+  composerControl?.close();plusControl?.close();$("emojiPicker").hidden=true;$("composerGuidelines").hidden=true;
+ }
+ function refreshComposerActions(){composerControl?.refreshActions();plusControl?.refreshActions();}
+ async function submitMessage(){
+  if(!canSendMessage())return;
+  const text=$("message").value.trim(),mode=view,target=peer,generation=epoch;
+  closeComposerPopovers();sending=true;refreshComposerActions();try{
+   await api(mode==="private"?"send-dm":"send-global",{text,...(mode==="private"?{handle:target}:{}),...(guest?{consent:true}:{})});
+   if(generation===epoch&&mode===view&&target===peer){$("message").value="";await loadMessages();}
+  }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;refreshComposerActions();}
+ }
+ function chooseEmoji(){
+  if(!composingAllowed())return;
+  $("composerGuidelines").hidden=true;$("emojiPicker").hidden=false;$("emojiChoices").querySelector("button")?.focus();
+ }
+ function openGuidelines(){
+  if(!composingAllowed())return;
+  $("emojiPicker").hidden=true;$("composerGuidelines").hidden=false;$("closeGuidelines").focus();
+ }
+ function insertEmoji(value){
+  const draft=$("message");if(!composingAllowed())return;
+  const start=draft.selectionStart??draft.value.length,end=draft.selectionEnd??start;
+  if(draft.value.length-(end-start)+value.length>draft.maxLength){note("Message is at its character limit.");return;}
+  draft.setRangeText(value,start,end,"end");$("emojiPicker").hidden=true;draft.focus();refreshComposerActions();
+ }
+ for(const emoji of ["😊","😂","❤️","👍","👋","💎","✨","🎉","🙏","🔥","🤝","💬","😎","💛","✅"])$("emojiChoices").append(button(emoji,()=>insertEmoji(emoji)));
+ $("closeEmoji").addEventListener("click",()=>{$("emojiPicker").hidden=true;$("message").focus();});
+ $("closeGuidelines").addEventListener("click",()=>{$("composerGuidelines").hidden=true;$("message").focus();});
+ for(const id of ["emojiPicker","composerGuidelines"])$(id).addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();$(id).hidden=true;$("message").focus();}});
+ $("message").addEventListener("input",refreshComposerActions);
+ $("composer").addEventListener("submit",e=>{e.preventDefault();void submitMessage();});
+ function mountSocialComposer(){
+  const shared=window.DiamondComposer,draft=$("message");
+  if(!shared?.mount||!shared?.mountPlus){
+   // Safe text transport remains available if the canonical asset failed to load.
+   draft.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void submitMessage();}});return;
+  }
+  const options=[{id:"send",label:"Send message",description:"Send this text to the current conversation"},{id:"emoji",label:"Emoji",description:"Insert an emoji into your draft"},{id:"guidelines",label:"Community guidelines",description:"Member posting, message reporting and blocking"}];
+  const plus=[{id:"emoji",label:"Emoji text",description:"Insert a text emoji"},{id:"photo",label:"Photos unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"camera",label:"Camera unavailable",description:"Camera permissions are disabled in Global Chat",disabled:true},{id:"file",label:"Files unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"audio",label:"Voice notes unavailable",description:"Media messages are not enabled",disabled:true}];
+  const action=id=>{if(id==="send")return submitMessage();if(id==="emoji")return chooseEmoji();if(id==="guidelines")return openGuidelines();};
+  composerControl=shared.mount({container:$("composerOptions"),draft,idPrefix:"socialDiamond",variant:"host-actions",brandLogo:"https://diamondsite.pages.dev/assets/diamondsite-tab.gif",menuLabel:"Open DiamondSite message options",actions:options,onAction:action,isActionAllowed:id=>id==="send"?canSendMessage():composingAllowed()&&["emoji","guidelines"].includes(id),onSend:submitMessage,canSend:canSendMessage,allowModes:false,allowVoice:false,allowScreen:false,status});
+  plusControl=shared.mountPlus({container:$("composerPlus"),idPrefix:"socialPlus",actions:plus,onAction:action,isActionAllowed:id=>composingAllowed()&&id==="emoji",status});
+  refreshComposerActions();
+ }
+ mountSocialComposer();
+ window.addEventListener("message",event=>{
+  if(event.origin!==location.origin||event.source!==parent||!embedded||typeof event.data?.type!=="string")return;
+  if(event.data.type==="diamond-community:active"){
+   const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
+   if(!active){active=true;initialize();}
+  }else if(event.data.type==="diamond-community:global"&&active&&entitled())switchView("global").catch(handleError);
+  else if(event.data.type==="diamond-community:auth"&&active)initialize();
+  else if(event.data.type==="diamond-community:signedout")showAccess();
+  else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
+ });
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){clearThread();if(standalone){active=false;hideAll();}}else if(standalone){active=true;initialize();}else if(active&&entitled()&&view!=="members")loadMessages();});
+ setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded)loadMessages();},30000);
+ if($("moderationButton"))$("moderationButton").addEventListener("click",()=>void (async()=>{if(!moderator||!profile)return;const panel=$("moderationPanel");panel.hidden=!panel.hidden;$("moderationRows").replaceChildren();if(panel.hidden)return;const results=await api("public-moderation-list");if(!moderator||!profile||document.hidden)return;for(const r of results.reports||[]){const box=node("article");box.append(node("strong",r.public_sender),node("p",r.body),node("span",r.reason),button("Hide reported message",async()=>{if(confirm("Hide this reported public message?")){await api("public-moderation-hide",{reportId:r.id});box.remove();note("Public message hidden.");await loadMessages();}}),button("Mark reviewed",async()=>{await api("public-moderation-review",{reportId:r.id});box.remove();note("Report reviewed.");}));$("moderationRows").append(box);}if(!results.reports?.length)$("moderationRows").append(node("p","No reports awaiting review."));})().catch(handleError));
+ if(standalone){active=!document.hidden;if(active)initialize();}else if(embedded)tell("diamond-community:ready");else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;$("joinGuest").hidden=true;}
+})();
