@@ -60,7 +60,7 @@ export async function verifyIDToken(token,jwks,clientID,nonce,t=now()){
  if(!await crypto.subtle.verify({name:"Ed25519"},pub,sig,encoder.encode(parts[0]+"."+parts[1])))throw Error("signature");
  const aud=typeof claims?.aud==="string"?[claims.aud]:claims?.aud;
  const date=v=>Number.isSafeInteger(v)&&v>0;
- if(claims?.iss!==ISSUER||!Array.isArray(aud)||!aud.length||aud.some(x=>typeof x!=="string")||new Set(aud).size!==aud.length||!aud.includes(clientID)||(aud.length>1&&claims.azp!==clientID)||(claims.azp!==undefined&&claims.azp!==clientID)||claims.nonce!==nonce||typeof claims.sub!=="string"||!claims.sub||claims.sub.length>256||!date(claims.exp)||!date(claims.iat)||claims.exp<=t||claims.iat>t+30||claims.iat<t-600||claims.exp<=claims.iat||claims.exp-claims.iat>3600||(claims.nbf!==undefined&&(!date(claims.nbf)||claims.nbf>t+30)))throw Error("claims");
+ if(claims?.iss!==ISSUER||!Array.isArray(aud)||!aud.length||aud.some(x=>typeof x!=="string")||new Set(aud).size!==aud.length||!aud.includes(clientID)||(aud.length>1&&claims.azp!==clientID)||(claims.azp!==undefined&&claims.azp!==clientID)||claims.nonce!==nonce||typeof claims.sub!=="string"||!claims.sub||claims.sub.length>256||!date(claims.exp)||!date(claims.iat)||claims.exp<=t||claims.iat>t+30||claims.iat<t-600||claims.exp<=claims.iat||claims.exp-claims.iat>36000||(claims.nbf!==undefined&&(!date(claims.nbf)||claims.nbf>t+30)))throw Error("claims");
  return claims;
 }
 // Bounded rate budget: rotating keyed IP digest, no raw IP stored, global ceiling.
