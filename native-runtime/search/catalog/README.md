@@ -167,3 +167,57 @@ file manifest limits, full duplicate proof and browser testing, review of
 source-license labels and removal process, and root authorization. Do not
 upload raw source archives or databases. Only licensed metadata compressed
 postings/document blocks and reviewed asset manifest are candidate public data.
+
+### Catalog v4: additional Wikipedia title metadata (December 2026)
+
+The official Wikimedia public page table is documented at
+https://www.mediawiki.org/wiki/Manual:Page_table and the public dump program at
+https://meta.wikimedia.org/wiki/Data_dumps. The December 1 snapshot is used
+through one bounded HTTPS partial range (maximum 640 MiB compressed; actual
+prefix read and its SHA-256 recorded). Import retains namespace 0 and
+page_is_redirect=0 rows only, the public title, stable source page ID and
+link. It never downloads article text, retains non-main-namespace/user pages,
+or fetches the individual source URLs. This is a bounded partial snapshot,
+not full Wikimedia coverage, and published pages may move after the snapshot.
+A v4 metadata record is a genuine distinct source URL, not necessarily a
+unique topic; near-equivalent articles across different providers are not
+collapsed into fictitious estimated web totals.
+
+Wikipedia titles are adapted by displaying underscores as spaces; links
+credit the source articles and their contributors. The adapted Wikipedia
+title metadata subset is made available under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/); see also
+https://foundation.wikimedia.org/wiki/Legal:Developer_app_guidelines.
+No Wikimedia logos or endorsements are represented. The DIAMOND code and
+other separate metadata sources are not relicensed by this attribution.
+
+The isolated importer creates <=1,000,000-row immutable FTS shards and
+records physical counts and integrity checks. A v4 combined manifest
+references the existing v2/v3 assets and only adds v4 shards; the browser
+requests no catalog assets until the explicit opt-in and none in InPrivate.
+Previous v3 and then v2 are available as accurately labeled fallback
+inventories. Query-specific exact counts are displayed only when the
+posting budget and source validations complete. No arbitrary query is
+promised the total corpus. The posting and document transfer allocations
+remain bounded, with source-balanced results and limited pagination.
+
+Operator commands: run wikipedia_snapshot.py with a private fresh directory;
+create static_build.py outputs on completed immutable DBs; use
+join_static_parts.py if built separately; combine_v4.py checks exact
+cross-shard duplicate URL absence and manifested byte bounds. The
+package_v4_overlay.py and pages_v4_manifest.mjs produce an exact static
+overlay of a verified previous canonical checkpoint; they do not publish
+or access member data. Never put raw datasets, private DB shards or secrets
+in Git. Publication requires independent source/asset review.
+
+The bounded Wikimedia compressed prefix reached its range edge during the
+third article shard. Only the two fully completed and checked one-million
+article databases participate; the incomplete third shard was discarded.
+A separate public GeoNames supplementary stage reuses the existing verified
+US archive remainder and just enough additional official country ZIPs to
+reach the target. It uses the same public place/terrain/water/area filters,
+positive stable GeoNames IDs, hash-verified source file provenance and the
+existing CC BY 4.0 attribution. A fixed maximum of 72 MiB of new country
+archives, 1.53M new records, and two million-row-or-smaller shards applies.
+The published corpus is a mixed metadata collection, not an estimated count
+from a publisher or crawled article body.
