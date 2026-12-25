@@ -1,0 +1,23 @@
+{
+  "status": "EXAMPLE_DISABLED_NOT_DEPLOYABLE",
+  "environment": {
+    "COMMUNITY_ENABLED": "false",
+    "COMMUNITY_OAUTH_ENABLED": "false",
+    "COMMUNITY_GUEST_ENABLED": "false",
+    "COMMUNITY_CALLS_ENABLED": "false",
+    "DIAMOND_COMMUNITY_CLIENT_ID": "<REGISTERED_PUBLIC_CLIENT_ID>",
+    "COMMUNITY_OAUTH_RATE_SALT": "<SECRET_VIA_PLATFORM>",
+    "COMMUNITY_GUEST_RATE_SALT": "<SECRET_VIA_PLATFORM>"
+  },
+  "bindings": {
+    "COMMUNITY_DB": "<DEDICATED_ISOLATED_DATABASE_ONLY_NO_PRODUCTION_BINDING>"
+  },
+  "routes": {
+    "version": 1,
+    "include": [
+      "/api/community",
+      "/api/identity/*"
+    ],
+    "exclude": []
+  }
+}

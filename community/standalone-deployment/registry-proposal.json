@@ -1,0 +1,29 @@
+{
+  "status": "REVIEW_ONLY_NOT_REGISTERED",
+  "issuer": "https://diamondbot.pages.dev/api/auth",
+  "client_id": "<NEW_UNIQUE_GENERATED_PUBLIC_CLIENT_ID>",
+  "client_name": "Diamond Site Chat",
+  "client_uri": "https://diamondsitechat.pages.dev/",
+  "trusted_origin": "https://diamondsitechat.pages.dev",
+  "redirect_uris": [
+    "https://diamondsitechat.pages.dev/api/identity/callback"
+  ],
+  "post_logout_redirect_uris": [
+    "https://diamondsitechat.pages.dev/"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "grant_types": [
+    "authorization_code"
+  ],
+  "token_endpoint_auth_method": "none",
+  "public_client": true,
+  "require_pkce": true,
+  "code_challenge_methods": [
+    "S256"
+  ],
+  "scope": "openid profile",
+  "consent": "explicit",
+  "registration": "Do not apply directly; issuer owner must review exact schema and generate a unique client ID. This is protocol-level proposal, not a database row."
+}
