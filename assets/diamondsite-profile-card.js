@@ -39,22 +39,25 @@
   function closeView(){if(dialog.open)dialog.close();clearView();}
   function sync(){
     clearTimeout(expiryTimer);
-    let identity=null,connected=false,verified=false;
+    let identity=null,connected=false,verified=false,displayIdentity=false;
     if(!document.body.classList.contains('browser-private-mode'))try{
       const sdk=window.DiamondIdentity;
       connected=sdk?.isSignedIn?.()===true;
       if(connected)identity=sdk.getIdentity?.()||null;
-      verified=!!identity&&sdk?.hasVerifiedAccount?.()===true&&typeof identity.sub==='string'&&!!identity.sub&&!!fullId(identity.diamondId)&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
-    }catch{identity=null;connected=false;verified=false;}
+      displayIdentity=!!identity&&typeof identity.sub==='string'&&identity.sub.length>0&&identity.sub.length<=256&&!!fullId(identity.diamondId)&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
+      verified=displayIdentity&&sdk?.hasVerifiedAccount?.()===true;
+    }catch{identity=null;connected=false;verified=false;displayIdentity=false;}
     const subject=verified?identity.sub:'';
     if(!subject||subject!==memberSubject){setActions(false);closeView();}
     memberSubject=subject;
     card.dataset.accountState=verified?'member':connected?'connected':'guest';
-    const name=verified&&typeof identity.name==='string'?identity.name.trim().slice(0,120):'';
-    const full=verified?fullId(identity.diamondId):'';
-    profileName.textContent=name||'DIAMOND ID';
-    profileId.textContent=full;profileId.hidden=!verified;
-    identityStatus.hidden=verified;
+    const name=displayIdentity&&typeof identity.name==='string'&&!/[\x00-\x1f\x7f]/.test(identity.name)?identity.name.trim().slice(0,120):'';
+    const full=displayIdentity?fullId(identity.diamondId):'';
+    // Session-restored identity is only a display hint; never grants photo,
+    // private memory, account actions, or authority. Reconnect remains visible.
+    profileName.textContent=name||full.replace(/@Diamond\.com$/,'')||'DIAMOND ID';
+    profileId.textContent=full;profileId.hidden=!displayIdentity;
+    identityStatus.hidden=displayIdentity;
     if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign-in/up';}
     const source=verified?supportedPicture(identity.picture):'';
     for(const photo of photos)display(photo,source);

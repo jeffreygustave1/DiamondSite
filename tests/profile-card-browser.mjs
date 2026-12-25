@@ -52,7 +52,7 @@ try{
    if(await menu.isHidden())await button.click();
  }
  await picture.click();assert(await actions.isVisible());await button.click();await menu.waitFor({state:'hidden'});await button.click();assert(await actions.isHidden());
- await setIdentity(false);assert.equal(await card.getAttribute('data-account-state'),'connected');assert(await upload.isHidden());assert(await view.isHidden());assert(await picture.isDisabled());assert(await reconnect.isVisible());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await page.locator('#diamondSiteProfileName').textContent(),'DIAMOND ID');assert(await fullId.isHidden());
+ await setIdentity(false);assert.equal(await card.getAttribute('data-account-state'),'connected');assert(await upload.isHidden());assert(await view.isHidden());assert(await picture.isDisabled());assert(await reconnect.isVisible());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await page.locator('#diamondSiteProfileName').textContent(),'Fixture Member');assert.equal(await fullId.textContent(),'Fixture.Member@Diamond.com');assert(await fullId.isVisible());assert(await page.locator('#diamondSiteIdentityStatus').isHidden());
  await setIdentity(true,'https://untrusted.test/nonpublic-photo.png');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert(!external.some(x=>x.includes('nonpublic-photo')));await picture.click();assert(await upload.isVisible());await view.click();await viewDialog.waitFor();assert.match(await viewPhoto.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);await page.locator('#diamondSiteProfileViewClose').click();if(await menu.isHidden())await button.click();
  await setIdentity(true,'data:image/svg+xml;base64,PHN2Zz4=');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
  await setIdentity(true,fixturePhoto,Date.now()+650);await picture.click();await view.click();await viewDialog.waitFor();await page.waitForFunction(()=>document.getElementById('diamondSiteAccountPreview').dataset.accountState==='guest');await viewDialog.waitFor({state:'hidden'});assert(await upload.isHidden());assert(await reconnect.isHidden());assert(await fullId.isHidden());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.match(await viewPhoto.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await action.textContent(),'Sign-in/up');
@@ -60,4 +60,17 @@ try{
  assert(await page.locator('#profilePopover [data-browser-action="history"]').count());
  console.log('Exact Sign-in/up label, guest DIAMOND ID, verified full ID, member-only picture actions, enlarged own picture/fallback, revoked image on logout/expiry, Cloud crop editor link, preserved browser menu PASS.');
  await context.close();
+ if(process.argv[2]){
+   const sdk=await readFile(process.argv[2],'utf8'),cached=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+   const p=await cached.newPage();await p.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin===base)return route.continue();if(u.hostname==='diamondcloud.pages.dev'&&u.pathname==='/diamond-identity.js')return route.fulfill({body:sdk,contentType:'text/javascript'});return route.abort();});
+   await p.goto(base,{waitUntil:'domcontentloaded'});
+   await p.evaluate(()=>sessionStorage.setItem('diamond.identity.v1',JSON.stringify({sub:'synthetic-live-sdk-reload',name:'Fixture Member',diamondId:'fixture.member',picture:'data:image/png;base64,AAAA',expiresAt:Date.now()+60000})));
+   await p.reload({waitUntil:'domcontentloaded'});await p.locator('#memberAvatar').click();
+   assert.equal(await p.locator('#diamondSiteAccountPreview').getAttribute('data-account-state'),'connected');
+   assert.equal(await p.locator('#diamondSiteProfileName').textContent(),'Fixture Member');assert.equal(await p.locator('#diamondSiteProfileId').textContent(),'fixture.member@Diamond.com');assert(await p.locator('#diamondSiteProfileId').isVisible());
+   assert(await p.locator('#diamondSiteProfilePicture').isDisabled());assert(await p.locator('#diamondSiteProfileReconnect').isVisible());assert(await p.locator('#diamondSiteProfilePhotoEditor').isHidden());assert(await p.locator('#diamondSiteIdentityStatus').isHidden());assert.match(await p.locator('#diamondSiteProfilePicture img').getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
+   assert.equal(await p.evaluate(()=>DiamondIdentity.hasVerifiedAccount()),false);await p.evaluate(()=>DiamondIdentity.signOut());
+   assert.equal(await p.locator('#diamondSiteProfileName').textContent(),'DIAMOND ID');assert(await p.locator('#diamondSiteProfileId').isHidden());
+   console.log('Actual public SDK restored display-only cached identity on Chromium reload; reauthentication required for private actions. PASS');await cached.close();
+ }
 }finally{await browser.close();await new Promise(r=>server.close(r));}
