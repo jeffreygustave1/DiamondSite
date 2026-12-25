@@ -3,6 +3,9 @@ const MAX_RESULTS = 60;
 const MAX_WEB_PAGE = 9;
 const IMAGE_PAGE_SIZE=24;
 const LOCAL_WEB_LIMIT=24;
+// A deterministic FTS candidate window bounds the join/ranking work before
+// pagination; one extra candidate proves another page rather than inventing a total.
+const LOCAL_WEB_CANDIDATE_CAP=(MAX_WEB_PAGE+1)*LOCAL_WEB_LIMIT+1;
 // The owner-reported D1 daily read quota is exhausted until the UTC reset. This
 // one-time bypass expires automatically; later quota errors trip the circuit.
 const KNOWN_D1_RESET=Date.UTC(2026,11,25,0,0,0);
@@ -1084,7 +1087,7 @@ async function fetchBingImages(query, page=0, filters={}) {
 }
 
 async function fetchLocalIndex(env, query, page=0) {
-  if (!env?.DB) return [];
+  if (!env?.DB||!Number.isInteger(page)||page<0||page>MAX_WEB_PAGE) return [];
   const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
   const topic=webTopicText(query);
   const allTerms = [...new Set(topic.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
@@ -1094,24 +1097,32 @@ async function fetchLocalIndex(env, query, page=0) {
   if (!terms.length) return [];
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
   const phrase = "%" + topic.toLowerCase().replace(/[%_]/g, "") + "%";
-  // Narrow the local FTS scan: never pad a phone search with unrelated pages that only match a version number.
+  // Select a small stable rowid window from the FTS posting list before any
+  // join/sort. Never scan or COUNT the whole corpus for an advertised total.
+  // Rank only this bounded window; page offsets are at most MAX_WEB_PAGE*24.
+  // The one extra row is a real continuation sentinel, not a displayed result.
   const localLimit=LOCAL_WEB_LIMIT;
   try {
     const found = await env.DB.prepare(
-      "SELECT p.title, p.url, p.hostname, p.fetched_at, " +
+      "WITH candidates AS MATERIALIZED (" +
+      "SELECT rowid AS id, bm25(search_pages_fts, 8.0, 4.0, 1.0) AS fts_score, " +
       "snippet(search_pages_fts, 2, '', '', ' … ', 26) AS excerpt " +
-      "FROM search_pages_fts JOIN search_pages p ON p.id = search_pages_fts.rowid " +
-      "WHERE search_pages_fts MATCH ? " +
+      "FROM search_pages_fts WHERE search_pages_fts MATCH ? ORDER BY rowid LIMIT ?) " +
+      "SELECT p.title, p.url, p.hostname, p.fetched_at, c.excerpt " +
+      "FROM candidates c JOIN search_pages p ON p.id = c.id " +
       "ORDER BY CASE WHEN lower(p.title) LIKE ? THEN 0 ELSE 1 END, " +
-      "bm25(search_pages_fts, 8.0, 4.0, 1.0), p.fetched_at DESC LIMIT ? OFFSET ?"
-    ).bind(matchQuery, phrase, localLimit, page * localLimit).all();
-    return (found.results || []).map(item => ({
+      "c.fts_score, p.fetched_at DESC, p.id ASC LIMIT ? OFFSET ?"
+    ).bind(matchQuery, LOCAL_WEB_CANDIDATE_CAP, phrase, localLimit+1, page * localLimit).all();
+    const rows=Array.isArray(found.results)?found.results:[];
+    const results=rows.slice(0,localLimit).map(item => ({
       title: cleanText(item.title) || item.hostname,
       url: safeHttpUrl(item.url),
       displayUrl: item.hostname,
       snippet: cleanText(item.excerpt || ""),
       source: "DiamondSite Index"
     })).filter(item => item.url);
+    results.moreAvailable=page<MAX_WEB_PAGE&&rows.length>localLimit;
+    return results;
   } catch(error) {
     if(isD1QuotaError(error))webIndexBlockedUntil=nextUtcReset();
     // Preserve explicit degraded state for the Web adapter without logging the query.
@@ -1465,8 +1476,8 @@ function webProviderSummary(outcome,name,disabled="",page=0,query=""){
  const rows=Array.isArray(outcome.value)?outcome.value:[],usable=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query));
  const count=new Set(usable.map(webURLKey)).size;
  const state=rows.indexError|| (count?"available":"no-results");
- const paged=["DuckDuckGo","Bing","Mojeek","Brave Search"].includes(name)&&page<MAX_WEB_PAGE;
- const morePossible=paged&&state==="available"&&(name==="Brave Search"?rows.moreAvailable===true:count>=3);
+ const paged=["DuckDuckGo","Bing","Mojeek","Brave Search","DiamondSite Index"].includes(name)&&page<MAX_WEB_PAGE;
+ const morePossible=paged&&state==="available"&&(["Brave Search","DiamondSite Index"].includes(name)?rows.moreAvailable===true:count>=3);
  return {name,status:state,candidateCount:count,morePossible};
 }
 
@@ -1654,9 +1665,14 @@ export async function onRequestGet({ request, env }) {
     }
   };
 
-  // Search the local index concurrently rather than delaying public providers.
-  const localWebStatus = kind!=="web"?"disabled":localCategoryStatus(env,page);
-  const indexedPromise = kind==="web"&&!localWebStatus?fetchLocalIndex(env,query,0):Promise.resolve([]);
+  // The local index joins the same provider-selection contract as Web search.
+  // First page uses one bounded lookup as before; subsequent pages only use
+  // the local D1 index when its explicit continuation ID is selected.
+  const ids=kind==="news"?["duckduckgo","bing","brave","yahoo","google-news"]:["duckduckgo","bing","brave","mojeek","index"];
+  const selectedWebProviders=selectedCategory(url,page,ids,ids.filter(x=>x!=="brave"&&x!=="index"));
+  const selected=id=>!["web","news"].includes(kind)||selectedWebProviders.has(id);
+  const localWebStatus=kind!=="web"||!env?.DB?"disabled":!selected("index")?"not-selected":Date.now()<webIndexBlockedUntil?"quota-paused":"";
+  const indexedPromise = kind==="web"&&!localWebStatus?fetchLocalIndex(env,query,page):Promise.resolve([]);
 
   // One bounded local news-feed lookup at most, first page after the quota reset.
   const localNewsStatus=kind==="news"?localCategoryStatus(env,page):"disabled";
@@ -1669,9 +1685,6 @@ export async function onRequestGet({ request, env }) {
   // coverage even when DiamondSite already has local matches. Keep first-party
   // results at the top, then blend external providers without duplicate URLs.
   const providerQuery = kind === "shopping" ? query : kind === "videos" ? query + " video" : query;
-  const ids=kind==="news"?["duckduckgo","bing","brave","yahoo","google-news"]:["duckduckgo","bing","brave","mojeek"];
-  const selectedWebProviders=selectedCategory(url,page,ids,ids.filter(x=>x!=="brave"));
-  const selected=id=>!["web","news"].includes(kind)||selectedWebProviders.has(id);
   const webController=kind==="web"?new AbortController():null;
   const webSignal=webController?.signal||null;
   const providerTasks = [
@@ -1798,7 +1811,7 @@ export async function onRequestGet({ request, env }) {
    webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query)
   ].map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length})):[];
   const partial=kind==="web"&&providerStatus.some(x=>["unavailable","timed-out","deferred","quota-paused"].includes(x.status));
-  const providerIds={"DuckDuckGo":"duckduckgo","Bing":"bing","Brave Search":"brave","Mojeek":"mojeek"};
+  const providerIds={"DuckDuckGo":"duckduckgo","Bing":"bing","Brave Search":"brave","Mojeek":"mojeek","DiamondSite Index":"index"};
   const nextSources=kind==="web"&&results.length&&page<MAX_WEB_PAGE?providerStatus.filter(x=>x.morePossible&&providerIds[x.name]).map(x=>providerIds[x.name]):[];
   const webHasMore=nextSources.length>0;
   let notice = results.length

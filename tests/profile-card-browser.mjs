@@ -1,0 +1,57 @@
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {resolve,extname,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const root=fileURLToPath(new URL('../',import.meta.url)),baseDirectory=resolve(root);
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
+const server=createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost');
+    if(url.pathname.startsWith('/api/')){res.writeHead(200,{'content-type':'application/json'}).end('{}');return;}
+    const target=resolve(root,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));
+    if(target!==baseDirectory&&!target.startsWith(baseDirectory+sep))throw Error();
+    if(!(await stat(target)).isFile())throw Error();
+    res.writeHead(200,{'content-type':types[extname(target)]||'application/octet-stream'}).end(await readFile(target));
+  }catch{res.writeHead(404).end();}
+});
+await new Promise((r,j)=>server.listen(0,'127.0.0.1',r).once('error',j));
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true});
+const fixtureScript=`window.fixtureIdentity=null;window.fixtureVerified=false;window.fixtureSignIn=0;window.DiamondIdentity={isSignedIn:()=>!!window.fixtureIdentity&&window.fixtureIdentity.expiresAt>Date.now(),hasVerifiedAccount:()=>window.fixtureVerified&&window.DiamondIdentity.isSignedIn(),getIdentity:()=>window.DiamondIdentity.isSignedIn()?window.fixtureIdentity:null,formatId:x=>x+'@Diamond.com',signIn:async()=>{window.fixtureSignIn++},signOut:()=>{window.fixtureIdentity=null;window.fixtureVerified=false;window.dispatchEvent(new Event('diamond:signedout'))}};`;
+const fixturePhoto='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=';
+try{
+ const context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
+ const page=await context.newPage();const external=[];
+ await page.route('**/*',route=>{
+   const u=new URL(route.request().url());
+   if(u.origin===base)return route.continue();
+   if(u.hostname==='diamondcloud.pages.dev'&&u.pathname==='/diamond-identity.js')return route.fulfill({body:fixtureScript,contentType:'text/javascript'});
+   external.push(u.hostname+u.pathname);return route.abort();
+ });
+ await page.goto(base,{waitUntil:'domcontentloaded'});
+ const button=page.locator('#memberAvatar'),menu=page.locator('#profilePopover'),card=page.locator('#diamondSiteAccountPreview'),photo=card.locator('.site-profile-photo'),icon=button.locator('.site-profile-photo');
+ const upload=page.locator('#diamondSiteProfilePhotoEditor'),reconnect=page.locator('#diamondSiteProfileReconnect'),action=page.locator('#diamondIdMainButton');
+ for(const width of [1366,820,390,320]){
+   await page.setViewportSize({width,height:844});
+   await button.click();await card.waitFor();assert.equal(await card.getAttribute('data-account-state'),'guest');
+   const b=await button.boundingBox(),m=await menu.boundingBox(),p=await card.locator('.site-account-picture').boundingBox();
+   assert(b.width>=36&&Math.abs(b.width-b.height)<1);assert(await page.locator('#browserAddress').evaluate(el=>el.getBoundingClientRect().width>50));assert(p.width>=86&&Math.abs(p.width-p.height)<1);assert(m.x>=-1&&m.x+m.width<=width+1);
+   assert(await icon.evaluate(i=>i.getAttribute('src').startsWith('/assets/diamondsite-tab.gif')));assert(await upload.isHidden());assert(await reconnect.isHidden());assert(await action.isVisible());
+   await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>document.activeElement.id),'memberAvatar');
+   console.log('Guest profile geometry',width,Math.round(b.width),Math.round(p.width),Math.round(m.width));
+ }
+ await page.setViewportSize({width:390,height:844});await button.click();await action.click();await page.locator('#diamondIdProviderChooser[open]').waitFor();await page.locator('#diamondIdContinue').click();assert.equal(await page.evaluate(()=>window.fixtureSignIn),1);await page.keyboard.press('Escape');
+ async function setIdentity(verified,picture=fixturePhoto,expiresAt=Date.now()+60000){await page.evaluate(({verified,picture,expiresAt})=>{window.fixtureIdentity={sub:'synthetic-subject',diamondId:'Fixture.Member',name:'Fixture Member',picture,expiresAt};window.fixtureVerified=verified;window.dispatchEvent(new CustomEvent('diamond:authenticated',{detail:{...window.fixtureIdentity,accountVerified:verified}}));},{verified,picture,expiresAt});}
+ await setIdentity(true);await button.click();assert.equal(await card.getAttribute('data-account-state'),'member');assert.equal(await page.locator('#diamondSiteProfileName').textContent(),'Fixture Member');assert.equal(await page.locator('#diamondSiteIdentityStatus').textContent(),'Connected as Fixture.Member@Diamond.com');await photo.waitFor();await page.waitForFunction(()=>document.querySelector('#diamondSiteAccountPreview .site-profile-photo').naturalWidth>0);assert.equal(await photo.getAttribute('src'),fixturePhoto);assert.equal(await icon.getAttribute('src'),fixturePhoto);assert(await upload.isVisible());assert.equal(await upload.getAttribute('href'),'https://diamondcloud.pages.dev/#profile-picture-menu');assert.equal(await upload.getAttribute('target'),'_blank');assert.match(await upload.getAttribute('rel'),/noopener/);assert(await reconnect.isHidden());
+ await setIdentity(false);assert.equal(await card.getAttribute('data-account-state'),'connected');assert(await upload.isHidden());assert(await reconnect.isVisible());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await page.locator('#diamondSiteProfileName').textContent(),'DIAMOND account');
+ await setIdentity(true,'https://untrusted.test/nonpublic-photo.png');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert(!external.some(x=>x.includes('nonpublic-photo')));assert(await upload.isVisible());
+ await setIdentity(true,'data:image/svg+xml;base64,PHN2Zz4=');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
+ await setIdentity(true,fixturePhoto,Date.now()+120);await page.waitForFunction(()=>document.getElementById('diamondSiteAccountPreview').dataset.accountState==='guest');assert(await upload.isHidden());assert(await reconnect.isHidden());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await action.textContent(),'Sign in, sign up');
+ await setIdentity(true);await page.evaluate(()=>window.DiamondIdentity.signOut());assert.equal(await card.getAttribute('data-account-state'),'guest');assert(await upload.isHidden());assert.match(await icon.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
+ assert(await page.locator('#profilePopover [data-browser-action="history"]').count());
+ console.log('Verified picture, Cloud editor link, cached/expired identity isolation, guest recovery, sign-in chooser, preserved browser menu PASS.');
+ await context.close();
+}finally{await browser.close();await new Promise(r=>server.close(r));}
