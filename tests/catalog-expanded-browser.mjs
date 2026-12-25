@@ -46,6 +46,8 @@ try{
   const status=await panel.locator('.catalog-status').innerText();if(blockExpanded){assert.match(status,/Original catalog fallback/);assert.match(status,/1,198,908 indexed records/);assert.match(status,/48 matching/)}else{assert(status.includes(new Intl.NumberFormat().format(expected.total)+' indexed records'));assert(status.includes(new Intl.NumberFormat().format(expected.counts[query])+' matching'))}
   const first=await panel.locator('.catalog-link a').evaluateAll(x=>x.map(a=>a.href));assert(first.length>0&&first.length<=20);const links=await panel.locator('.catalog-link').count();
   assert.equal(await panel.evaluate(e=>e.getBoundingClientRect().right<=innerWidth+2),true,'No viewport overflow');
+  assert.equal(await panel.evaluate(e=>getComputedStyle(e).borderTopColor),'rgba(220, 184, 133, 0.2)','Catalog default border is quiet champagne');
+  assert.equal(await panel.locator('.catalog-link').first().evaluate(e=>getComputedStyle(e).borderBottomColor),'rgba(220, 184, 133, 0.16)','Catalog separators are not white');
   assert.equal(requests.every(x=>!x.query&&!x.cookie&&!x.referer),true,'Static no raw query, cookie or referrer');
   assert.equal(await panel.evaluate(e=>{const web=document.querySelectorAll('[data-search-result]');return !web.length||!!(web[web.length-1].compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)}),true,'Web results remain first');
   const elapsed=Math.round(performance.now()-start);const bytes=requests.reduce((n,r)=>n+r.bytes,0);assert(bytes<4*1024*1024);
