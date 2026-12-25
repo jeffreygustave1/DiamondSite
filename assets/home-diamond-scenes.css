@@ -1,0 +1,45 @@
+/* Diamond living backgrounds. All artwork is original CSS geometry. */
+#homeDiamondScene{display:none;position:absolute;inset:0;overflow:hidden;pointer-events:none;isolation:isolate;background:linear-gradient(175deg,#221e2c,#10141b 75%);z-index:0}
+html[data-background=live][data-live-background=diamond] body.browser-newtab-mode #homeDiamondScene:not([hidden]){display:block}
+#homeDiamondScene>span{display:none;position:absolute;pointer-events:none}
+#homeDiamondScene .diamond-sky-stars,#homeDiamondScene .diamond-sky-flow,#homeDiamondScene .diamond-horizon,#homeDiamondScene .diamond-scene-veil{display:block;inset:0}
+#homeDiamondScene .diamond-sky-stars{opacity:.52;background-image:radial-gradient(circle at 18px 23px,rgba(248,225,183,.8) 0 1px,transparent 2px),radial-gradient(circle at 51px 53px,rgba(205,222,251,.75) 0 1px,transparent 2px);background-size:117px 103px,197px 137px;animation:diamond-scene-stars 28s linear infinite}
+#homeDiamondScene .diamond-sky-flow{inset:-25%;background:radial-gradient(ellipse at 25% 45%,rgba(82,134,132,.36),transparent 30%),radial-gradient(ellipse at 80% 20%,rgba(120,97,164,.38),transparent 37%);filter:blur(30px);animation:diamond-scene-drift 19s ease-in-out infinite alternate}
+#homeDiamondScene .diamond-horizon{inset:auto -10% -17%;height:48%;background:linear-gradient(155deg,#1d2838,#10161d);clip-path:polygon(0 55%,12% 32%,25% 47%,41% 16%,53% 40%,68% 12%,80% 43%,100% 25%,100% 100%,0 100%)}
+#homeDiamondScene .diamond-gem{display:block;width:clamp(120px,20vw,320px);aspect-ratio:1.25;left:clamp(8%,16vw,27%);top:15%;clip-path:polygon(18% 0,82% 0,100% 34%,50% 100%,0 34%);background:conic-gradient(from 25deg,#a5b6ce73,#e0c69f7a,#544f7255,#d7e3f866,#89735c77,#a5b6ce73);opacity:.24;animation:diamond-scene-gem 18s ease-in-out infinite alternate}
+#homeDiamondScene .diamond-scene-veil{z-index:5;background:linear-gradient(180deg,rgba(10,10,18,.21),rgba(12,12,19,.47) 68%,rgba(13,11,17,.64));}
+#homeDiamondScene[data-scene=ocean]{background:linear-gradient(168deg,#4a384d 0,#304767 42%,#142a3e 70%,#0c1624)}
+#homeDiamondScene[data-scene=ocean] .diamond-horizon{clip-path:none;inset:auto 0 0;height:43%;background:repeating-linear-gradient(168deg,#30475d5c 0 8px,#112b4255 8px 12px,transparent 12px 33px),linear-gradient(#24384a,#122334);animation:diamond-scene-waves 16s linear infinite alternate}
+#homeDiamondScene[data-scene=forest],#homeDiamondScene[data-scene=earth]{background:linear-gradient(160deg,#29473d,#172b29 62%,#101d1c)}
+#homeDiamondScene:is([data-scene=forest],[data-scene=earth]) .diamond-horizon{background:linear-gradient(#254436,#10241e);clip-path:polygon(0 45%,5% 10%,11% 52%,18% 0,24% 44%,30% 18%,39% 64%,48% 22%,57% 49%,63% 4%,69% 48%,77% 13%,83% 50%,90% 5%,100% 44%,100% 100%,0 100%)}
+#homeDiamondScene[data-scene=summer]{background:linear-gradient(165deg,#674f59,#676e76 38%,#274e52 70%,#172628)}
+#homeDiamondScene[data-scene=autumn]{background:linear-gradient(165deg,#684c37,#59413d 44%,#2d2527 80%,#1b1920)}
+#homeDiamondScene[data-scene=autumn] .diamond-sky-flow{background:radial-gradient(ellipse at 28% 36%,#d0a36b76,transparent 36%),radial-gradient(ellipse at 82% 22%,#a26a5766,transparent 36%)}
+#homeDiamondScene[data-scene=spring]{background:linear-gradient(165deg,#635962,#3b5656 48%,#232f35 90%)}
+#homeDiamondScene[data-scene=winter]{background:linear-gradient(165deg,#434d68,#243345 52%,#15202c)}
+#homeDiamondScene[data-scene=christmas]{background:radial-gradient(ellipse at 24% 20%,#7863428a,transparent 52%),linear-gradient(145deg,#292e28,#182b29 57%,#1a1821)}
+#homeDiamondScene[data-scene=christmas] .diamond-sky-stars{background-image:radial-gradient(circle at 23px 31px,#fff9e9ac 0 2px,transparent 3px),radial-gradient(circle at 51px 59px,#f6e9c77f 0 1px,transparent 2px);background-size:95px 83px,149px 121px;animation:diamond-scene-snow 20s linear infinite}
+#homeDiamondScene[data-scene=christmas] .diamond-festive-tree{display:block;left:clamp(20px,7vw,160px);bottom:12%;width:clamp(120px,23vw,365px);height:clamp(200px,50vh,475px);clip-path:polygon(50% 0,66% 25%,61% 25%,82% 48%,73% 48%,96% 85%,57% 85%,57% 100%,43% 100%,43% 85%,4% 85%,27% 48%,18% 48%,39% 25%,34% 25%);background:radial-gradient(circle at 38px 34px,#f6d07e 0 2px,transparent 4px) 0 0/71px 69px,radial-gradient(circle at 25px 52px,#d7a85d 0 3px,transparent 5px) 0 0/93px 81px,linear-gradient(145deg,#365747,#162e23 65%,#58442c);filter:drop-shadow(0 0 35px #d5b27355);opacity:.82;animation:diamond-scene-tree 9s ease-in-out infinite alternate}
+#homeDiamondScene:is([data-scene=christmas],[data-scene=newyear]) .diamond-festive-lights{display:block;top:5%;height:75px;left:-5%;right:-5%;background:radial-gradient(circle at 24px 16px,#f5d692 0 3px,#f7c66b55 4px 10px,transparent 15px) 0 0/82px 63px;animation:diamond-scene-lights 7s ease-in-out infinite alternate;opacity:.7}
+#homeDiamondScene[data-scene=newyear]{background:linear-gradient(165deg,#433750,#202b40 65%,#151725)}
+#homeDiamondScene[data-scene=haiti]{background:linear-gradient(155deg,#243c75,#142751 43%,#713747 44%,#281d36 86%)}
+/* A decorative blue-and-red banner with a stylized palm emblem, inspired by the Haitian flag. */
+#homeDiamondScene[data-scene=haiti] .diamond-haiti-banner{display:block;width:clamp(130px,25vw,380px);aspect-ratio:5/3;left:clamp(24px,8vw,180px);top:16%;border-radius:6px;background:linear-gradient(#174a9f 0 50%,#b9324b 50% 100%);box-shadow:0 14px 36px #080d2377;transform:rotate(-5deg);transform-origin:0 0;animation:diamond-scene-banner 11s ease-in-out infinite alternate;opacity:.9}
+#homeDiamondScene .diamond-haiti-banner i{display:block;position:absolute;inset:31% 32%;background:radial-gradient(ellipse at 49% 29%,#286941 0 19%,transparent 20%),linear-gradient(90deg,transparent 46%,#80624c 47% 53%,transparent 54%) 0 0/100% 88% no-repeat,radial-gradient(ellipse at 50% 80%,#356c38 0 32%,transparent 33%),#e9e6dc;border-radius:1px}
+#homeDiamondScene[data-scene=haiti] .diamond-haiti-spark{display:block;inset:-15%;background:radial-gradient(circle at 30px 42px,#b6cfff8a 0 2px,transparent 4px) 0 0/167px 124px,radial-gradient(circle at 82px 24px,#f4adad85 0 2px,transparent 4px) 0 0/123px 156px;animation:diamond-scene-stars 27s linear infinite}
+#homeDiamondScene[data-scene=haiti] .diamond-gem,#homeDiamondScene[data-scene=christmas] .diamond-gem{display:none}
+html[data-theme=light] #homeDiamondScene .diamond-scene-veil{background:linear-gradient(165deg,rgba(250,245,238,.56),rgba(248,242,233,.77) 62%,rgba(244,240,235,.86))}
+html[data-background=live][data-live-background=diamond][data-diamond-scene=news] body.browser-newtab-mode #homeWeatherBackdrop{background:linear-gradient(160deg,#302b32,#171820)!important}
+html[data-background=live][data-live-background=diamond][data-diamond-scene=news] body.browser-newtab-mode #homeWeatherBackdrop::after{content:""!important;inset:0!important;opacity:1!important;z-index:1;background:linear-gradient(180deg,rgba(18,14,19,.60),rgba(17,15,19,.78))!important;animation:none!important}
+html[data-theme=light][data-background=live][data-live-background=diamond][data-diamond-scene=news] body.browser-newtab-mode #homeWeatherBackdrop::after{background:linear-gradient(180deg,rgba(255,251,247,.61),rgba(252,247,242,.82))!important}
+@keyframes diamond-scene-stars{to{background-position:117px 103px,-197px 137px}}
+@keyframes diamond-scene-drift{from{transform:translate(-6%,-3%) rotate(-5deg)}to{transform:translate(7%,5%) rotate(4deg)}}
+@keyframes diamond-scene-gem{from{transform:translateY(-2%) rotate(-5deg)}to{transform:translateY(9%) rotate(9deg)}}
+@keyframes diamond-scene-waves{to{background-position:100px 27px,0 0}}
+@keyframes diamond-scene-snow{to{background-position:48px 166px,-74px 242px}}
+@keyframes diamond-scene-lights{from{opacity:.44}to{opacity:.86}}
+@keyframes diamond-scene-tree{to{filter:brightness(1.19) drop-shadow(0 0 35px #d5b27355)}}
+@keyframes diamond-scene-banner{to{transform:perspective(650px) rotate(-1deg) rotateY(9deg)}}
+@media(prefers-reduced-motion:reduce){#homeDiamondScene,#homeDiamondScene *{animation:none!important}}
+body.diamond-fewer-motion #homeDiamondScene,body.diamond-fewer-motion #homeDiamondScene *,body:not(.browser-newtab-mode) #homeDiamondScene,*[hidden] #homeDiamondScene{animation:none!important}
+@media(max-width:600px){#homeDiamondScene .diamond-gem{left:3%;top:14%;opacity:.17}#homeDiamondScene[data-scene=christmas] .diamond-festive-tree{left:0;opacity:.60}#homeDiamondScene[data-scene=haiti] .diamond-haiti-banner{left:5%;top:18%;opacity:.65}}

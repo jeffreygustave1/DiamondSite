@@ -17,9 +17,9 @@ function readPreference(){try{const value=JSON.parse(localStorage.getItem(prefer
 function forgetPreference(){try{localStorage.removeItem(preferenceKey)}catch{}}
 
 const motionNote=$("homeWeatherMotionNote"),motionPreference=window.matchMedia("(prefers-reduced-motion: reduce)");
-function describeSky(){if(!motionNote)return;const reduced=motionPreference.matches||document.body.classList.contains("diamond-fewer-motion");motionNote.textContent=(weather?"Weather-reactive illustration":"Illustrative sky preview — choose a city for local conditions")+(reduced?" · Motion reduced":" · Animated sky");}
+function describeSky(){if(!motionNote)return;const reduced=motionPreference.matches||document.body.classList.contains("diamond-fewer-motion"),root=document.documentElement,showWeather=root.dataset.background==="live"&&(root.dataset.liveBackground==="weather"||root.dataset.liveBackground==="diamond"&&root.dataset.diamondScene==="weather");motionNote.textContent=showWeather?(weather?"Weather-reactive illustration":"Illustrative sky preview — choose a city for local conditions")+(reduced?" · Motion reduced":" · Animated sky"):(weather?"Local weather card · Separate from decorative background":"Choose a city for local conditions · Location optional");}
 motionPreference.addEventListener?.("change",describeSky);
-new MutationObserver(describeSky).observe(document.body,{attributes:true,attributeFilter:["class"]});
+new MutationObserver(describeSky).observe(document.body,{attributes:true,attributeFilter:["class"]});new MutationObserver(describeSky).observe(document.documentElement,{attributes:true,attributeFilter:["data-background","data-live-background","data-diamond-scene"]});
 const visibleHome=()=>document.body.classList.contains("browser-newtab-mode")&&!document.hidden;
 const rounded=n=>Math.round(Number(n)*10)/10;
 const weatherIcons={clear:"☀",cloud:"☁",rain:"☂",storm:"ϟ",snow:"❄",fog:"≋",neutral:"◇"};
