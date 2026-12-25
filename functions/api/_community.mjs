@@ -44,7 +44,7 @@ async function verifyIssuer(token,fetchImpl){
  if(typeof token!=="string"||!/^[a-zA-Z0-9_-]{24,256}$/.test(token))return {error:"A valid DIAMOND token is required.",status:400};
  let response,profile;
  try{
-  response=await fetchImpl(ISSUER,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7500)});
+  response=await fetchImpl(ISSUER,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(7500)});
   if(response.status===429||response.status>=500)return {error:"DIAMOND identity is temporarily unavailable.",status:503};
   if(!response.ok)return {error:"Sign in with DIAMOND again.",status:401};
   profile=await readBody(response);

@@ -24,6 +24,7 @@ const env={COMMUNITY_ENABLED:"true",COMMUNITY_DB:db,COMMUNITY_GUEST_ENABLED:"tru
 const tokenA="a".repeat(40),tokenB="b".repeat(40);
 const issuer=async(url,opts)=>{
  assert.equal(url,"https://diamondbot.pages.dev/api/auth/oauth2/userinfo");
+ assert.equal(opts.redirect,"manual");
  const a=opts.headers.authorization==="Bearer "+tokenA,b=opts.headers.authorization==="Bearer "+tokenB;
  return a||b?Response.json({sub:a?"browser-test-a":"browser-test-b",preferred_username:a?"member-a":"member-b","https://diamondbot.pages.dev/claims/diamond_account_verified":true}):Response.json({error:"invalid"},{status:401});
 };

@@ -24,7 +24,9 @@ const db=new LocalD1();
 const env={COMMUNITY_ENABLED:"true",COMMUNITY_DB:db};
 const fake=async(url,options)=>{
  assert.equal(url,"https://diamondbot.pages.dev/api/auth/oauth2/userinfo");
+ assert.equal(options.redirect,"manual");
  const t=options.headers.authorization;
+ if(t==="Bearer "+"r".repeat(40))return new Response(null,{status:302,headers:{location:"https://unexpected.example.invalid/"}});
  if(t==="Bearer "+"u".repeat(40))return Response.json({sub:"legacy-unverified",preferred_username:"legacy-member","https://diamondbot.pages.dev/claims/diamond_account_verified":false});
  if(t==="Bearer "+"v".repeat(40))return Response.json({sub:"legacy-unknown",preferred_username:"legacy-unknown"});
  if(t==="Bearer "+"w".repeat(40))return Response.json({sub:"native-conflict",preferred_username:"native-conflict","https://diamondbot.pages.dev/claims/diamond_account_verified":false,"https://diamondbot.pages.dev/claims/diamond_device_verified":true});
@@ -47,6 +49,7 @@ test("real SQL/API contract: verified identities, opt-in discovery, public chat,
  assert.equal((await call("global",{},"",{env:{}})).status,503);
  assert.equal((await call("session",{handle:"forged",account_id:"other"})).status,400);
  assert.equal((await call("session",{accessToken:"x".repeat(40)})).status,401);
+ assert.equal((await call("session",{accessToken:"r".repeat(40)})).status,401);
  assert.equal((await call("session",{accessToken:"u".repeat(40),"https://diamondbot.pages.dev/claims/diamond_account_verified":true})).status,403);
  assert.equal((await call("session",{accessToken:"v".repeat(40)})).status,403);
  assert.equal((await call("session",{accessToken:"w".repeat(40)})).status,401);
