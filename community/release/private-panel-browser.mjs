@@ -24,20 +24,27 @@ async function device(cookie,dims){
  const page=await context.newPage();page.on('dialog',d=>d.accept());await page.goto(SITE+'/',{waitUntil:'domcontentloaded'});const frame=page.frameLocator('#homeGlobalCommunity');await frame.locator('#composer[data-locked=false]').waitFor();return {context,page,frame,operations,mobile:dims.width<600};
 }
 try{
- const a=await device(f.a,{width:1366,height:900}),b=await device(f.b,{width:390,height:844});
- const select=async(d,mode)=>{await d.page.bringToFront();const button=d.page.locator('[data-community-preview-view="'+mode+'"]');if(d.mobile&&process.env.DIAMOND_MOBILE_FRAME_ONLY==="1"){await d.page.evaluate(mode=>document.getElementById("homeGlobalCommunity").contentWindow.postMessage({type:"diamond-community:view",view:mode},location.origin),mode);}else if(d.mobile)await button.tap();else await button.click();await d.frame.locator('#'+mode+'Panel').waitFor();};
+ let a=await device(f.a,{width:1366,height:900}),b;
+ const select=async(d,mode)=>{await d.page.bringToFront();const button=d.page.locator('[data-community-preview-view="'+mode+'"]');
+  if(d.mobile&&process.env.DIAMOND_MOBILE_FRAME_ONLY==="1"){await d.page.evaluate(mode=>document.getElementById("homeGlobalCommunity").contentWindow.postMessage({type:"diamond-community:view",view:mode},location.origin),mode);}
+  else if(d.mobile){await button.scrollIntoViewIfNeeded();await d.page.waitForTimeout(250);const rect=await button.boundingBox();assert.ok(rect);await d.page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);}
+  else await button.click();
+  try{await d.frame.locator('#'+mode+'Panel').waitFor({timeout:10000});}catch(e){console.log('fixture view diagnostic',mode,await d.page.evaluate(()=>({hidden:document.hidden,selected:[...document.querySelectorAll('[data-community-preview-view]')].map(x=>[x.dataset.communityPreviewView,x.getAttribute('aria-selected')])})),await d.frame.locator('#status').textContent(),d.operations);throw e;}
+ };
  await select(a,'members');await a.frame.locator('#directory').waitFor();await a.frame.locator('#prefix').fill('member-beta');await a.frame.locator('#directorySearch button').click();
- await a.frame.getByText('Beta · member-beta@Diamond.com',{exact:true}).waitFor();await a.frame.locator('#memberRows button').click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
- await a.frame.getByText('outgoing request',{exact:true}).waitFor();await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByText('Alpha · member-alpha@Diamond.com · Friend',{exact:true}).waitFor();
- await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
- await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
- await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
+ await a.frame.getByText('Beta · member-beta@Diamond.com',{exact:true}).waitFor();await a.frame.locator('#memberRows .row').filter({hasText:'Beta · member-beta@Diamond.com'}).getByRole('button',{name:'View profile'}).click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
+ await a.frame.getByText('outgoing request',{exact:true}).waitFor();await a.context.close();
+ b=await device(f.b,{width:390,height:844});await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByText('Alpha · member-alpha@Diamond.com · Friend',{exact:true}).waitFor();await b.context.close();
+ a=await device(f.a,{width:1366,height:900});await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
+ await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();await a.context.close();
+ b=await device(f.b,{width:390,height:844});await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
  // Verify no direct call UI exposed before transport/client launch.
  await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows .row').filter({hasText:'Alpha · member-alpha@Diamond.com'}).getByRole('button',{name:'View profile'}).click();
  await b.frame.getByRole('button',{name:'Audio call · not available'}).waitFor();assert.equal(await b.frame.getByRole('button',{name:'Audio call · not available'}).isDisabled(),true);
- await b.frame.getByRole('button',{name:'Block',exact:true}).click();await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
+ await b.frame.getByRole('button',{name:'Block',exact:true}).click();await b.frame.locator('#globalPanel').waitFor();await b.context.close();
+ a=await device(f.a,{width:1366,height:900});await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
  await select(a,'private');await a.frame.getByText('No accepted friends yet.',{exact:true}).waitFor();assert.equal(await a.frame.locator('#privateRows button').count(),0);
  await a.page.evaluate(()=>document.body.classList.add('browser-private-mode'));await a.page.locator('#homeGlobalCommunity').waitFor({state:'detached'});
  console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
- await a.context.close();await b.context.close();
+ await a.context.close();
 }finally{await browser.close();f.db.raw.close();f.account.raw.close();}

@@ -54,7 +54,7 @@
   $("showSettings").hidden=!profile;$("guestSignIn").hidden=true;$("leaveGuest").hidden=!guest;if($("moderationButton"))$("moderationButton").hidden=!((moderator||privateModerator)&&profile);
  }
  function editProfile(){
-  if(guest)return;$("discoverable").closest("label").hidden=!memberPrivate;$("dmAllowed").closest("label").hidden=!memberPrivate;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
+  if(guest)return;if($("privateDataNotice"))$("privateDataNotice").hidden=!memberPrivate;$("discoverable").closest("label").hidden=!memberPrivate;$("dmAllowed").closest("label").hidden=!memberPrivate;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
  }
  async function initialize(){
   if(!active)return;hideAll();note("Connecting to Global…");

@@ -208,17 +208,17 @@ try{
  const sharedEnv={...env,SITEHOME_ACCOUNT_ENABLED:'true',SITEHOME_COMMUNITY_SUBJECT_ENABLED:'true',SITEHOME_ACCOUNT_RATE_SALT:randomBytes(48).toString('hex'),SITEHOME_ACCOUNT_DB:wrap(db),DIAMOND_SITEHOME_ACCOUNT_CLIENT_ID:'b809eca62a276f0850e34a2a4c6c5047d7f950503f27b7014167b9dcd6f9adc5',COMMUNITY_ENABLED:'true',COMMUNITY_PUBLIC_ENABLED:'true',COMMUNITY_GUEST_ENABLED:'true',COMMUNITY_GUEST_PUBLIC_SINCE:String(Math.floor(Date.now()/1000)-1),COMMUNITY_MODERATION_READY:'true',COMMUNITY_MODERATOR_ACCOUNTS:accountId,COMMUNITY_GUEST_RATE_SALT:randomBytes(48).toString('hex'),COMMUNITY_DB:wrap(db)};
  const communityReq=(route,cookie='',body={})=>new Request(site+route,{method:'POST',headers:{origin:site,'x-diamond-community':'regular','content-type':'application/json','cf-connecting-ip':'127.0.0.1',...(cookie?{cookie}:{})},body:JSON.stringify(body)});
  const combinedCookie=(response,names)=>response.headers.getSetCookie().filter(c=>names.some(n=>c.startsWith(n+'='))).map(c=>c.split(';')[0]).join('; ');
- async function beginShared(tamper=false){
+ async function beginShared(tamper=false,issuerSessionCookie=issuerCookie){
   const start=await sharedCommunityStart(communityReq('/api/community-auth/start'),sharedEnv,issuerFetch);assert.equal(start.status,200);
   const url=new URL((await start.json()).authorizationURL);assert.equal(url.searchParams.get('client_id'),'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');assert.equal(url.searchParams.get('scope'),'openid profile profile_photo:write offline_access');
   let pending=combinedCookie(start,['__Host-ds_photo_pending','__Host-ds_photo_context']);assert.match(pending,/__Host-ds_photo_context=[A-Za-z0-9_-]{43}/);
   if(tamper)pending=pending.replace(/__Host-ds_photo_context=[A-Za-z0-9_-]{43}/,'__Host-ds_photo_context='+'A'.repeat(43));
   // Prior consent may legitimately let the issuer return directly.
-  const auth=await call('/api/auth/oauth2/authorize?'+url.searchParams,{headers:{origin,cookie:issuerCookie,accept:'application/json'}});
+  const auth=await call('/api/auth/oauth2/authorize?'+url.searchParams,{headers:{origin,cookie:issuerSessionCookie,accept:'application/json'}});
   let callback=new URL(auth.headers.get('location')||(await auth.json()).url,origin);
   if(callback.pathname==='/consent'){
    const keys=new Set(['sig','ba_param',...callback.searchParams.getAll('ba_param')]),query=new URLSearchParams([...callback.searchParams].filter(([k])=>keys.has(k))).toString();
-   const consent=await call('/api/auth/oauth2/consent',{method:'POST',headers:{origin,cookie:issuerCookie,'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:query})});
+   const consent=await call('/api/auth/oauth2/consent',{method:'POST',headers:{origin,cookie:issuerSessionCookie,'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:query})});
    assert.equal(consent.status,200);callback=new URL((await consent.json()).url);
   }
   const result=await profilePhotoRequest(new Request(callback,{headers:{cookie:pending}}),sharedEnv,issuerFetch);assert.equal(result.status,303);
@@ -238,14 +238,33 @@ try{
  const me=await callCommunity('me');assert.equal(me.status,200);assert.equal((await me.json()).moderator,true);
  assert.equal((await callCommunity('activate',{displayName:'Synthetic Community Member',consent:true,discoverable:false,dmAllowed:false})).status,200);
  assert.equal((await callCommunity('public-moderation-list')).status,200);assert.equal((await callCommunity('send-dm',{text:'unsupported'})).status,404);
- const guest=await callCommunity('guest-session',{},'');assert.equal(guest.status,201);const guestCookie=guest.headers.getSetCookie()[0].split(';')[0];assert.equal((await callCommunity('me',{},guestCookie)).status,200);assert.equal((await callCommunity('public-moderation-list',{},guestCookie)).status,401);
+ // Private features remain independently gated; prove the same renewable,
+ // signed issuer account consent authorizes only the two opted-in participants.
+ Object.assign(sharedEnv,{COMMUNITY_MEMBER_PRIVATE_ENABLED:'true',COMMUNITY_PRIVATE_RETENTION_READY:'true',COMMUNITY_PRIVATE_MODERATION_READY:'true',COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS:'d'.repeat(64)});
+ assert.equal((await (await callCommunity('me')).json()).memberPrivateEnabled,true);
+ assert.equal((await callCommunity('moderation-list')).status,403,'public moderator is not granted selected-DM review');
+ assert.equal((await callCommunity('activate',{displayName:'Synthetic Community Member',consent:true,discoverable:true,dmAllowed:true})).status,200);
+ const friendSignup=await call('/api/auth/sign-up/email',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'Private Fixture Friend',username:'private_fixture_friend',email:'private-friend@example.invalid',password:randomBytes(24).toString('hex')})});
+ assert.equal(friendSignup.status,200);const friendUser=(await friendSignup.json()).user,friendIssuerCookie=friendSignup.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+ sqlite.prepare('UPDATE user SET emailVerified=1 WHERE id=?').run(friendUser.id);
+ const friendShared=await beginShared(false,friendIssuerCookie);
+ assert.notEqual(friendShared,shared);assert.equal((await callCommunity('activate',{displayName:'Private Fixture Friend',consent:true,discoverable:true,dmAllowed:true},friendShared)).status,200);
+ assert.equal((await callCommunity('friend-request',{handle:'private_fixture_friend'})).status,201);
+ assert.equal((await callCommunity('send-dm',{handle:'private_fixture_friend',text:'denied before acceptance'})).status,403);
+ assert.equal((await callCommunity('friend-accept',{handle:'fixture_member'},friendShared)).status,200);
+ assert.equal((await callCommunity('send-dm',{handle:'private_fixture_friend',text:'Renewable private fixture message'})).status,201);
+ const received=await callCommunity('dm',{handle:'fixture_member'},friendShared);assert.equal(received.status,200);assert.equal((await received.json()).messages[0].body,'Renewable private fixture message');
+ assert.equal((await (await callCommunity('global',{},friendShared)).json()).messages.some(x=>x.body==='Renewable private fixture message'),false);
+ assert.equal((await callCommunity('friends',{},sharedPart)).status,401,'shared consent without matching Site cookie cannot reach private');
+
+ const guest=await callCommunity('guest-session',{},'');assert.equal(guest.status,201);const guestCookie=guest.headers.getSetCookie()[0].split(';')[0];assert.equal((await callCommunity('me',{},guestCookie)).status,200);assert.equal((await callCommunity('public-moderation-list',{},guestCookie)).status,401);assert.equal((await callCommunity('friends',{},guestCookie)).status,401);assert.equal((await callCommunity('dm',{handle:'fixture_member'},guestCookie)).status,401);
  const otherContext=await sharedCommunityStart(communityReq('/api/community-auth/start',siteCookie),sharedEnv,issuerFetch);assert.equal(otherContext.status,200);assert.equal((await otherContext.json()).connected,true);assert.match(otherContext.headers.getSetCookie()[0],/Secure; HttpOnly; SameSite=Lax/);
  // The shared cookie survives a real renewal beyond the old 600-second
  // Community limit. Renewed token still refers to precisely the same user.
  globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[RealDate.now()+offset]));}static now(){return RealDate.now()+offset;}};
  const renewBefore=refreshCalls;offset+=610000;assert.deepEqual(await member(),{account_id:accountId,handle:'fixture_member'});assert.equal(refreshCalls-renewBefore,1);
  const status=await sharedCommunityStatus(communityReq('/api/community-auth/status',shared),sharedEnv,issuerFetch);assert.equal(status.status,200);assert.equal((await status.json()).connected,true);
- const localOut=await sharedCommunityLogout(communityReq('/api/community-auth/logout',shared),sharedEnv);assert.equal(localOut.status,200);assert.equal(await member(),null);
+ const localOut=await sharedCommunityLogout(communityReq('/api/community-auth/logout',shared),sharedEnv);assert.equal(localOut.status,200);assert.equal(await member(),null);assert.equal((await callCommunity('friends',{},shared)).status,401);
  const remain=await profilePhotoRequest(new Request(site+'/api/profile-photo/account',{headers:{'x-diamond-profile':'1',cookie:siteCookie}}),sharedEnv,issuerFetch);assert.equal((await remain.json()).authenticated,true);
  // Re-adopt explicitly, then issuer lock/revoke prevents the next member
  // operation and Site logout invalidates the bound Community consent.
@@ -257,6 +276,6 @@ try{
  assert.equal(await member(),null);sqlite.prepare('DELETE FROM identity_locked_session WHERE session_id=?').run(lockedSession);
  const finalShared=await beginShared();shared=finalShared;assert.ok(await member());
  const signOut=await profilePhotoRequest(new Request(site+'/api/profile-photo/logout',{method:'POST',headers:{origin:site,'x-diamond-profile':'1',cookie:shared}}),sharedEnv,issuerFetch);assert.equal(signOut.status,200);assert.equal(await member(),null);
- console.log('PASS exact signed renewable Site-to-Community sign-in/consent, tampered context rejected, same immutable member, guest/mod/private gates, >600s renewal, consent-only logout replay denied, issuer revocation/locked device and Site logout deny');
+ console.log('PASS exact signed renewable Site-to-Community sign-in/consent, tampered context rejected, same immutable member, guest/mod/private gates, actual signed renewable friend and DM delivery, >600s renewal, consent-only logout replay denied, issuer revocation/locked device and Site logout deny');
  console.log('PASS actual signed Better Auth dedicated scope consent, browser local picker/crop, same-origin BFF canonical Cloud save, revoked token and guest/mismatch denied');
 }finally{globalThis.Date=RealDate;await browser?.close();db?.close();sqlite?.close();await rm(dir,{recursive:true,force:true});}
