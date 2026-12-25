@@ -1,5 +1,7 @@
 """Offline licensed metadata discovery catalog; never fetches records or stores queries."""
 import argparse, csv, gzip, hashlib, io, json, os, re, sqlite3, time, zipfile
+from urllib.parse import urlsplit, unquote
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CAP = 1_000_000
@@ -37,7 +39,33 @@ def book_row(row):
     subjects=clean(row.get('Subjects',''),300)
     return ('Project Gutenberg',ident,'https://www.gutenberg.org/ebooks/'+ident,title,' · '.join(filter(None,[subjects,lang,'Project Gutenberg public-domain catalog metadata'])))
 
+SITEMAPS={"roblox-creator-docs.xml":("Roblox Creator Hub","create.roblox.com"),"nasa-pages.xml":("NASA","www.nasa.gov"),"nasa-posts.xml":("NASA","www.nasa.gov")}
+def sitemap_rows(file):
+    source,host=SITEMAPS[file.name]
+    data=file.read_bytes()
+    if len(data)>5*1024**2 or b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():raise ValueError('Unsafe sitemap XML')
+    root=ET.fromstring(data)
+    ns='{http://www.sitemaps.org/schemas/sitemap/0.9}'
+    if root.tag!=ns+'urlset':raise ValueError('Expected public URL list')
+    for item in root.iter(ns+'loc'):
+        u=urlsplit(item.text or '')
+        if u.scheme!='https' or u.netloc!=host or u.query or u.fragment or len(u.path)>400:continue
+        path=u.path.rstrip('/') or '/'
+        if not re.fullmatch(r'/[A-Za-z0-9_/%.-]*',path) or '..' in path or '%' in path:continue
+        if source=='Roblox Creator Hub':
+            if path!='/docs' and not path.startswith('/docs/'):continue
+            if re.match(r'/docs/[a-z]{2}-[a-z]{2}(?:/|$)',path) and not path.startswith('/docs/en-us'):continue
+        if re.search(r'/(?:account|login|private|admin|dashboard|talent|search|wp-admin|wp-json)(?:/|$)',path,re.I):continue
+        slug=path.rsplit('/',1)[-1] or source
+        title=clean(slug.replace('-',' ').replace('_',' '),240)
+        if not title:continue
+        words=clean(path.replace('/',' ').replace('-',' ').replace('_',' '),300)
+        link='https://'+host+path
+        yield (source,link,link,title,source+' public sitemap metadata (title derived from URL) · '+words)
 def source_rows(file):
+    if file.name in SITEMAPS:
+        yield from sitemap_rows(file)
+        return
     if file.name=='pg_catalog.csv.gz':
         with gzip.open(file,'rt',encoding='utf-8-sig',errors='strict',newline='') as f:
             reader=csv.DictReader(f)
@@ -62,6 +90,7 @@ def build(output,files,cap=CAP):
         if file.name=='pg_catalog.csv.gz':
             with file.open('rb') as f:
                 f.seek(-4,2);size+=int.from_bytes(f.read(4),'little')
+        elif file.name in SITEMAPS:size+=file.stat().st_size
         else:
             with zipfile.ZipFile(file) as z:size+=z.getinfo(file.stem+'.txt').file_size
     if size>MAX_INFLATED:raise ValueError('Inflated source budget')
@@ -79,7 +108,7 @@ def build(output,files,cap=CAP):
         for src in files:
             if total>=cap:break
             before=total; batch=[]
-            source='Project Gutenberg' if src.name=='pg_catalog.csv.gz' else 'GeoNames'
+            source='Project Gutenberg' if src.name=='pg_catalog.csv.gz' else SITEMAPS.get(src.name,('GeoNames',))[0]
             with src.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
             def flush():
                 nonlocal total
@@ -106,7 +135,7 @@ def build(output,files,cap=CAP):
         tmp.unlink(missing_ok=True)
         raise
 
-def search(dbfile,query,page=1,limit=20):
+def search(dbfile,query,page=1,limit=20,source=None):
     if not 1<=page<=100 or not 1<=limit<=50 or len(query)>160:raise ValueError('Query bounds')
     tokens=re.findall(r'[^\W_]+',query.casefold(),re.UNICODE)[:8]
     if not tokens:return {'matches':0,'results':[]}
@@ -117,8 +146,10 @@ def search(dbfile,query,page=1,limit=20):
         db.set_progress_handler(lambda:int(time.monotonic()-started>2),10000)
         # count actual FTS matches, never pretend total corpus matches arbitrary searches.
         try:
-            count=db.execute('SELECT count(*) FROM lookup WHERE lookup MATCH ?',(q,)).fetchone()[0]
-            rows=db.execute('SELECT e.source,e.url,e.title,e.info FROM lookup JOIN entries e ON e.id=lookup.rowid WHERE lookup MATCH ? ORDER BY bm25(lookup,5,1),e.id LIMIT ? OFFSET ?',(q,limit,(page-1)*limit)).fetchall()
+            where='WHERE lookup MATCH ?'+(' AND e.source=?' if source else '')
+            args=(q,source) if source else (q,)
+            count=db.execute('SELECT count(*) FROM lookup CROSS JOIN entries e ON e.id=lookup.rowid '+where,args).fetchone()[0]
+            rows=db.execute('SELECT e.source,e.url,e.title,e.info FROM lookup CROSS JOIN entries e ON e.id=lookup.rowid '+where+' ORDER BY bm25(lookup,5,1),e.id LIMIT ? OFFSET ?',(*args,limit,(page-1)*limit)).fetchall()
             return {'matches':count,'exact':True,'revision':rev,'page':page,'hasMore':count>page*limit,'results':[dict(zip(['source','url','title','snippet'],r)) for r in rows]}
         except sqlite3.OperationalError as e:
             if 'interrupted' not in str(e):raise

@@ -33,3 +33,20 @@ results. At two seconds, return unknown/partial rather than invent a count.
 Never market a million total catalog records as a million matches for every
 query. Source diversity, freshness, removal and relevance must pass before live
 aggregation. No production D1 writes, paid provider or API request loops.
+
+The additional source registry supports NASA and Roblox Creator Hub public
+XML URL sitemaps. Both hosts' robots policies were reviewed. The importer
+uses public URLs and slug-derived labels only, never fetches any listed page,
+rejects account/private, numeric URL query parameters, provider mismatch,
+non-English localized duplicates and unsafe XML. It names each source and
+does not claim a page description was scraped.
+
+`merge.py` verifies physical private source shards have no cross-shard URL
+overlap at startup, then combines exact per-catalog FTS match counts within a
+bounded visible candidate window with round-robin publisher diversity. More
+matching records than that window is explicitly marked `windowLimited`.
+`serve.py` provides a local-only anonymous read API at
+`127.0.0.1:<port>/api/discovery/search?q=...`. It does not accept cookies or
+authorization or external origins. The original native web results remain a
+separate section, with exact duplicate display URLs removed from supplemental
+metadata links. No production listener or public relay is enabled here.
