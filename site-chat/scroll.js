@@ -34,12 +34,12 @@ export function createScrollSurface(root){
 }
 export function mountScrollFeed({feed,status,position,prev,next,template,items,preparedVideo=null,explicitStart=false,reducedMotion=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,onStatus=()=>{}}){
  let cards=[],active=-1,observer,disposed=false,manualPause=new Set(),systemPause=new WeakSet(),played=new Set(),attempts=new Map(),explicitPending=new Set();
- const lifetime=new AbortController(),signal=lifetime.signal;let intent=null,touch=null,wheelSum=0,wheelAt=0,wheelLockUntil=0;
+ const lifetime=new AbortController(),signal=lifetime.signal;let intent=null,touch=null,wheelSum=0,wheelAt=0,wheelLockUntil=0,requestedIndex=explicitStart?0:null;
  const notify=text=>{if(!disposed)onStatus(text)};
  function pauseVideo(v){if(!v)return;v.autoplay=false;if(!v.paused){systemPause.add(v);v.pause()}}
  function pause(){cards.forEach(c=>pauseVideo(c.querySelector('video')))}
  function autoStart(i,explicit=false){
-  if(disposed||i<0||i!==active||document.hidden||(!explicit&&reducedMotion())||manualPause.has(i))return;
+  if(disposed||i<0||i!==active||document.hidden||visibleIndex()!==i||(!explicit&&requestedIndex!==i&&reducedMotion())||manualPause.has(i))return;explicit=explicit||requestedIndex===i;
   const v=cards[i]?.querySelector('video');if(!v||v.ended||!v.paused)return;
   const count=attempts.get(i)||0;if(count>=3)return;attempts.set(i,count+1);
   v.muted=true;v.defaultMuted=true;v.setAttribute('muted','');v.autoplay=!reducedMotion()||explicit;v.preload='auto';
@@ -48,8 +48,8 @@ export function mountScrollFeed({feed,status,position,prev,next,template,items,p
  }
  function closestIndex(){const top=feed.getBoundingClientRect().top;let best=0,distance=Infinity;cards.forEach((c,i)=>{const d=Math.abs(c.getBoundingClientRect().top-top);if(d<distance){best=i;distance=d}});return best}
  function visibleIndex(){const r=feed.getBoundingClientRect();let best=-1,ratio=.55;cards.forEach((c,i)=>{const b=c.getBoundingClientRect(),n=Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top))/Math.max(1,b.height);if(n>ratio){ratio=n;best=i}});return best}
- function intentional(i){if(i<0||i>=cards.length)return false;intent={index:i,until:performance.now()+1800};return true}
- function pendingIntent(i){return intent&&intent.index===i&&performance.now()<intent.until}
+ function intentional(i){if(i<0||i>=cards.length)return false;if(requestedIndex!==null&&requestedIndex!==i)explicitPending.delete(requestedIndex);requestedIndex=i;if(!manualPause.has(i))explicitPending.add(i);intent={index:i,until:performance.now()+1800};return true}
+ function pendingIntent(i){return i>=0&&((requestedIndex===i&&!manualPause.has(i))||(intent&&intent.index===i&&performance.now()<intent.until&&!manualPause.has(i)))}
  function go(i,explicit=false){if(i<0||i>=cards.length)return;if(explicit)intentional(i);const a=cards[i].getBoundingClientRect(),b=feed.getBoundingClientRect();feed.scrollTo({top:feed.scrollTop+a.top-b.top,behavior:explicit||reducedMotion()?'instant':'smooth'});if(explicit&&visibleIndex()===i)sync(i,true)}
  function sync(i,explicit=false){if(disposed)return;if(active===i){const v=cards[i]?.querySelector('video');if(explicit&&i>=0&&!manualPause.has(i)&&v?.paused&&!v.ended){explicitPending.add(i);attempts.delete(i);autoStart(i,true)}return}active=i;if(i>=0)attempts.delete(i);cards.forEach((c,n)=>{const v=c.querySelector('video');if(v&&n!==i)pauseVideo(v)});if(explicit&&!manualPause.has(i))explicitPending.add(i);autoStart(i,explicit||explicitPending.has(i));if(i<0)return;position.textContent=i===cards.length-1?'End of feed':(i+1)+' / '+(cards.length-1);prev.disabled=i<=0;next.disabled=i>=cards.length-1;const title=cards[i]?.querySelector('h1')?.textContent||'';notify(i===cards.length-1?'DIAMOND originals · You’re caught up · No repeat':('DIAMOND original · '+title+' · Silent · '+(i+1)+'/'+(cards.length-1)))}
  const currentIndex=()=>active>=0?active:closestIndex();
@@ -61,9 +61,9 @@ export function mountScrollFeed({feed,status,position,prev,next,template,items,p
  feed.addEventListener('touchstart',e=>{if(!e.isTrusted||e.touches.length!==1){touch=null;return}const t=e.touches[0];touch={x:t.clientX,y:t.clientY,start:closestIndex(),target:null}},{passive:true,signal});
  feed.addEventListener('touchmove',e=>{if(!touch||e.touches.length!==1)return;const t=e.touches[0],dy=touch.y-t.clientY,dx=touch.x-t.clientX;if(Math.abs(dy)>22&&Math.abs(dy)>Math.abs(dx)*1.35){if(e.cancelable)e.preventDefault();const i=touch.start+Math.sign(dy);if(intentional(i))touch.target=i}},{passive:false,signal});
  feed.addEventListener('touchend',e=>{if(!touch)return;const t=e.changedTouches[0];const dy=t?touch.y-t.clientY:0,dx=t?touch.x-t.clientX:0;const i=Math.abs(dy)>=35&&Math.abs(dy)>Math.abs(dx)*1.35?touch.start+Math.sign(dy):touch.target;touch=null;if(e.isTrusted&&Number.isInteger(i)){if(e.cancelable)e.preventDefault();go(i,true)}},{passive:false,signal});
- feed.addEventListener('touchcancel',()=>{touch=null},{passive:true,signal});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else autoStart(active,explicitPending.has(active))},{signal});
- const motion=matchMedia('(prefers-reduced-motion:reduce)');motion.addEventListener?.('change',e=>{if(e.matches&&!explicitPending.has(active))pause();else autoStart(active,explicitPending.has(active))},{signal});
+ feed.addEventListener('touchcancel',()=>{if(touch?.target!==null&&touch?.target!==undefined&&active!==touch.target&&requestedIndex===touch.target){explicitPending.delete(requestedIndex);requestedIndex=null;intent=null}touch=null},{passive:true,signal});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){requestedIndex=null;explicitPending.clear();intent=null;pause()}else autoStart(active)},{signal});
+ const motion=matchMedia('(prefers-reduced-motion:reduce)');motion.addEventListener?.('change',e=>{if(e.matches&&requestedIndex!==active&&!explicitPending.has(active))pause();else autoStart(active,explicitPending.has(active)||requestedIndex===active)},{signal});
  if(!Array.isArray(items)||!items.length){status.textContent='No approved originals are available right now. Please try again later.';notify('No approved originals available right now');prev.disabled=next.disabled=true;return {pause,destroy(){disposed=true;lifetime.abort()}}}
  status.remove();
  for(const [i,item] of items.entries()){
@@ -73,11 +73,11 @@ export function mountScrollFeed({feed,status,position,prev,next,template,items,p
   v.addEventListener('canplay',()=>{if(active===i&&!manualPause.has(i)&&v.paused)autoStart(i,explicitPending.has(i))},{signal});
   c.querySelector('h1').textContent=item.title;c.querySelector('p').textContent=item.duration+' seconds · Original 3D scene, not a full episode';
   v.addEventListener('play',()=>{p.textContent='Pause';played.add(i);explicitPending.delete(i);manualPause.delete(i);cards.forEach((other,n)=>{if(n!==i)pauseVideo(other.querySelector('video'))});if(active===i)notify('DIAMOND original · '+item.title+' · Playing muted · '+(i+1)+'/'+items.length)},{signal});
-  v.addEventListener('pause',()=>{p.textContent=v.ended?'Replay':'Play';if(systemPause.has(v))systemPause.delete(v);else if(played.has(i)&&!v.ended&&active===i&&visibleIndex()===i){manualPause.add(i);explicitPending.delete(i);v.autoplay=false}},{signal});
+  v.addEventListener('pause',()=>{p.textContent=v.ended?'Replay':'Play';if(systemPause.has(v))systemPause.delete(v);else if(played.has(i)&&!v.ended&&active===i&&visibleIndex()===i){manualPause.add(i);explicitPending.delete(i);if(requestedIndex===i)requestedIndex=null;v.autoplay=false}},{signal});
   v.addEventListener('error',()=>{c.querySelector('p').textContent='Video temporarily unavailable.';if(active===i)notify('Original video temporarily unavailable')},{signal});
-  p.addEventListener('click',()=>{if(v.paused){if(v.ended)v.currentTime=0;manualPause.delete(i);v.play().catch(()=>{})}else{manualPause.add(i);explicitPending.delete(i);v.autoplay=false;v.pause()}},{signal});
+  p.addEventListener('click',()=>{if(v.paused){if(v.ended)v.currentTime=0;manualPause.delete(i);v.play().catch(()=>{})}else{manualPause.add(i);explicitPending.delete(i);if(requestedIndex===i)requestedIndex=null;v.autoplay=false;v.pause()}},{signal});
   c.querySelector('.fullscreen').addEventListener('click',async()=>{try{if(v.requestFullscreen)await v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}catch{}},{signal});
-  v.addEventListener('ended',()=>{manualPause.add(i);explicitPending.delete(i);v.autoplay=false;if(active===i&&!document.hidden&&!reducedMotion())go(i+1)},{signal});
+  v.addEventListener('ended',()=>{manualPause.add(i);explicitPending.delete(i);if(requestedIndex===i)requestedIndex=null;v.autoplay=false;if(active===i&&!document.hidden&&!reducedMotion())go(i+1)},{signal});
   feed.append(c);cards.push(c);
  }
  const end=document.createElement('article');end.className='end';const h=document.createElement('h1');h.textContent='You’re caught up.';const p=document.createElement('p');p.textContent='More original clips appear after review. Nothing repeats automatically.';end.append(h,p);feed.append(end);cards.push(end);
