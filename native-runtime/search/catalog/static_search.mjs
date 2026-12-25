@@ -1,0 +1,140 @@
+// Browser-ready isolated catalog adapter, no identity, cookies, raw query URL,
+// server query storage, external origin or publication. Existing web results stay first.
+const providers=['Roblox Creator Hub','NASA','Project Gutenberg','GeoNames'];
+const ASSET_LIMIT=25*1024*1024, POSTING_BUDGET=3*1024*1024, DOC_BUDGET=1200*1024;
+const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16;
+function intersect(a,b){
+  if(a==null)return b;
+  const out=[];let i=0,j=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){out.push(a[i]);i++;j++}else if(a[i]<b[j])i++;else j++}
+  return out;
+}
+function tokens(query){
+ if(typeof query!=='string'||query.length>160)throw Error('Invalid discovery query');
+ return [...new Set(query.normalize('NFD').replace(/\p{M}/gu,'').normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])].slice(0,8)
+}
+async function bucket(term,n){
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(term)));
+ return ((hash[0]<<8)+hash[1])%n
+}
+async function decode(bytes,max=MAX_INFLATED){
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const chunks=[];let total=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max)throw Error('Inflated response budget');chunks.push(value)}
+ }finally{await reader.cancel().catch(()=>{})}
+ return JSON.parse(await new Blob(chunks).text());
+}
+function deltaIds(encoded){
+ if(typeof encoded!=='string'||encoded.length>6*MAX_POSTING_IDS)throw Error('Invalid delta posting');
+ const bytes=atob(encoded),out=[];let delta=0,shift=0,previous=0;
+ for(let i=0;i<bytes.length;i++){
+  const n=bytes.charCodeAt(i);delta+=(n&127)*2**shift;
+  if(n&128){shift+=7;if(shift>28)throw Error('Invalid variable-length ID')}
+  else{if(!delta||!Number.isSafeInteger(previous+delta)||out.length>=MAX_POSTING_IDS)throw Error('Posting overflow');previous+=delta;out.push(previous);delta=0;shift=0}
+ }
+ if(shift||delta)throw Error('Incomplete variable-length ID');
+ return out;
+}
+function posting(value,version){if(version===2&&Array.isArray(value)&&value.length===2)value=value.map(deltaIds);
+ if(!Array.isArray(value)||value.length!==2||value.some(a=>!Array.isArray(a)||a.length>MAX_POSTING_IDS))throw Error('Invalid posting block');
+ for(const list of value)for(let i=0;i<list.length;i++)if(!Number.isSafeInteger(list[i])||list[i]<1||(i&&list[i]<=list[i-1]))throw Error('Invalid posting ID');
+ return value
+}
+export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
+ if(![1,2].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>4||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>10||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Invalid manifest or pagination');
+ const terms=tokens(query),idsByProvider=new Map(providers.map(p=>[p,[]])),counts={},postingCache=new Map(),docCache=new Map();
+ let transferredPostings=0,transferredDocs=0,exact=true,matchCount=0,blocks=0;const started=performance.now();
+ async function read(shard,key,name,category){
+  const cache=category==='postings'?postingCache:docCache;
+  const sizes=category==='postings'?shard.termSizes:shard.docSizes;
+  const size=sizes[String(key)];
+  if(size===undefined)return category==='postings'?{}:null;
+  if(!Number.isSafeInteger(size)||size<1||size>ASSET_LIMIT)throw Error('Invalid manifest size');
+  const path=shard.shard+'/'+name;
+  if(cache.has(path))return cache.get(path);
+  if(category==='postings'&&transferredPostings+size>POSTING_BUDGET)throw Error('Posting transfer budget');
+  if(category==='docs'&&(transferredDocs+size>DOC_BUDGET||blocks>=MAX_DOC_BLOCKS))throw Error('Document transfer budget');
+  const bytes=await load(path,size);
+  if(bytes.byteLength!==size)throw Error('Static asset size mismatch');
+  if(category==='postings')transferredPostings+=size;else{transferredDocs+=size;blocks++}
+  const value=await decode(bytes);
+  cache.set(path,value);return value
+ }
+ if(!terms.length)return {matches:0,exact:true,indexedCatalogRecords:manifest.indexedCatalogRecords,results:[]};
+ for(const shard of manifest.shards){
+  try{
+   if(!/^\d{1,2}$/.test(shard.shard)||!Number.isSafeInteger(shard.count)||shard.count<0||!Array.isArray(shard.ranges)||shard.ranges.length>10)throw Error('Invalid shard');
+   let all=null,titles=null;
+   for(const term of terms){
+    const b=await bucket(term,manifest.bucketCount),data=await read(shard,b,'t'+b+'.json.gz','postings');
+    const p=Object.hasOwn(data,term)?posting(data[term],manifest.version):[[],[]];
+    all=intersect(all,p[0]);titles=intersect(titles,p[1]);if(!all.length)break;
+   }
+   const titleSet=new Set(titles||[]);matchCount+=all.length;
+   for(const [first,last,provider] of shard.ranges){
+    if(!providers.includes(provider)||!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||last<first)throw Error('Unrecognized source range');
+    let n=0;const strong=[],weak=[];
+    for(const rid of all)if(rid>=first&&rid<=last){
+     n++;const list=titleSet.has(rid)?strong:weak;if(list.length<80)list.push({shard,rid,provider,strong:titleSet.has(rid)})
+    }
+    counts[provider]=(counts[provider]||0)+n;
+    idsByProvider.get(provider).push([...strong,...weak])
+   }
+  }catch(err){exact=false}
+ }
+ // Multiple shards from the same provider are interleaved, while explicit
+ // title matches come first. No huge geographic collection can crowd out
+ // the small NASA/Roblox/Gutenberg collections with relevant matches.
+ const ordered=new Map();
+ for(const [provider,windows] of idsByProvider){
+  const out=[];
+  for(const strength of [true,false]){
+   const queues=windows.map(w=>w.filter(v=>v.strong===strength));
+   while(queues.some(q=>q.length)&&out.length<80)for(const q of queues)if(q.length&&out.length<80)out.push(q.shift())
+  }
+  ordered.set(provider,out)
+ }
+ const candidates=[];
+ while([...ordered.values()].some(x=>x.length))for(const source of providers){const queue=ordered.get(source);if(queue.length)candidates.push(queue.shift())}
+ const results=[];let displayLimited=false;
+ for(const candidate of candidates.slice((page-1)*limit,page*limit)){
+  try{
+   const key=Math.floor(candidate.rid/manifest.blockSize),data=await read(candidate.shard,key,'d'+key+'.json.gz','docs');
+   const row=data?.[String(candidate.rid)];
+   if(!Array.isArray(row)||row.length!==4||row[0]!==candidate.provider||!/^https:\/\//.test(row[2]))throw Error('Invalid metadata record');
+   results.push({source:row[0],title:row[1],url:row[2],snippet:row[3]})
+  }catch{displayLimited=true}
+ }
+ return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started)}
+}
+export function sameOriginStaticLoader(baseUrl){
+ const base=new URL(baseUrl,location.href);
+ if(base.origin!==location.origin||!base.pathname.endsWith('/'))throw Error('Same-origin catalog required');
+ return async(path,size)=>{
+  if(!/^\d{1,2}\/[td]\d{1,5}\.json\.gz$/.test(path))throw Error('Unexpected static path');
+  const response=await fetch(new URL(path,base),{credentials:'omit',referrerPolicy:'no-referrer',cache:'force-cache',redirect:'error',signal:AbortSignal.timeout(4000)});
+  if(!response.ok)throw Error('Discovery data unavailable');
+  // Read streamed bytes, not unbounded arrayBuffer on a malformed response.
+  const reader=response.body.getReader(),parts=[];let n=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>size)throw Error('Asset exceeds expected length');parts.push(value)}}finally{await reader.cancel().catch(()=>{})}
+  if(n!==size)throw Error('Incomplete asset');
+  return new Uint8Array(await new Blob(parts).arrayBuffer())
+ }
+}
+
+// Integration contract: native web output stays authoritative and unchanged.
+// Metadata is a separately labelled supplemental collection, not an estimate
+// of the web query total. Do not invoke in InPrivate unless product privacy
+// rules explicitly permit the same-origin asset requests.
+export function supplementWebResults(webResponse,discovery){
+ const key=raw=>{try{const u=new URL(raw);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)return '';u.hash='';return u.hostname.toLowerCase().replace(/^www\./,'')+(u.port?':'+u.port:'')+(u.pathname.replace(/\/+$/,'')||'/')+u.search}catch{return ''}};
+ const urls=new Set((webResponse?.results||[]).map(row=>key(row?.url)).filter(Boolean));
+ const supplemental=[];
+ for(const item of discovery?.results||[]){
+  const k=key(item?.url);
+  if(!k||urls.has(k))continue;
+  urls.add(k);supplemental.push({...item,collection:'Licensed public metadata discovery'});
+ }
+ return {web:webResponse,discovery:{...discovery,results:supplemental,notice:'Exact matches in the independent metadata catalog only; live web results are separate.'}};
+}

@@ -65,3 +65,42 @@ Avoid posting full query strings to a new gateway; static asset access patterns
 may still reveal likely searched terms to the hosting network, even with hashed
 bucket IDs. Do not promise anonymous traffic from this proof or activate an
 unreviewed relay, add paid infrastructure, or replace original web search.
+
+## Full static prototype and release preparation
+
+Measured private static build of three zero-overlap source shards:
+1,198,908 unique records; 2,710 files, 27,495,134 gzip payload bytes plus
+30,699-byte manifest, largest asset 138,896 bytes. Delta-varint postings are
+gzip-compressed; each browser search loads bounded hashed token buckets and
+document blocks, not the whole catalog. Plain static paths never contain the
+raw query; asset access can still reveal likely search terms to the hosting
+network. No cookies, referrers or external request origin are needed for the
+catalog. InPrivate is excluded. Unsupported browsers or failed/partial static
+loads leave the existing ordinary web results untouched.
+
+The exact source and artifact are separate: **do not put SQLite, source
+archives, complete static corpus, checksums of private user files or keys into
+public Git**. The checked artifact manifest hash is
+`26cd9958bf31b538314b65f7e22420f7cde8fface65aeca51e295a070956f0ee`;
+the sorted per-file SHA256 list digest is
+`6b46bdd6e3feb21b8a80803efa63b84e0d0a02b2954d26e4495ef46731c60ff0`.
+Use `package-release.sh REPO COMMIT PRIVATE_ARTIFACT CHECKSUM_LIST NEW_STAGE`
+to produce a fresh package (public/ assets and original functions/). This step
+is local, not a deployment. A reviewed production step would then use the
+existing authorized DiamondSite Pages project deploy mechanism and its exact
+current production branch/Functions bindings; validate project and branch
+before upload, don't create a paid project or change D1. A native build must
+package only these exact assets. Validate all 2,710 hash receipts, original
+production identity and Community Chat sessions, Christmas assets, and actual
+public web + catalog browser results before declaring live. Roll back to the
+current prior production deployment on failed verification. No production
+upload performed. Source snapshots must be refreshed and removal/takedown
+requests honored; the catalog is licensed public metadata not a whole-Web
+index or a promise of a million matches per arbitrary search.
+
+Testing: actual Chromium desktop and simulated 390×844 4G verified lazy
+opt-in, exact counts, original web first, publisher/source labels, next-page
+uniqueness, no raw query/cookies/referrers on static assets, and no panel overflow.
+Desktop Roblox Luau 126,013 bytes / 338 ms; simulated-mobile Haiti 542,360
+bytes / 3.23 s at 90 ms latency, 10 Mbps. These are local isolated tests, not
+physical network or production measurements.
