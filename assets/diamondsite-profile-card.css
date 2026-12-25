@@ -33,3 +33,15 @@ body #browserShell #diamondSiteProfilePictureActions .site-profile-action{margin
 #diamondSiteProfileViewClose:focus-visible{outline:2px solid #e4bf8a;outline-offset:2px}
 html[data-theme="light"] #diamondSiteProfileViewDialog[open]{background:linear-gradient(145deg,#fffaf4,#e9dfd5);color:#47362b}
 @media(max-width:900px){body #browserShell #diamondSiteProfilePicture{width:86px!important;height:86px!important;min-width:86px!important;min-height:86px!important;max-width:86px!important;max-height:86px!important;flex-basis:86px!important}}
+#diamondSiteCrop:not([open]){display:none!important}
+#diamondSiteCrop[open]{position:fixed;inset:0;margin:auto;display:flex;flex-direction:column;align-items:center;gap:9px;width:min(390px,calc(100vw - 24px));max-height:calc(100dvh - 28px);padding:18px;overflow:auto;border:1px solid rgba(190,139,96,.7);border-radius:18px;box-sizing:border-box;background:linear-gradient(145deg,#2a231c,#15120f);color:#f4e2cd;text-align:center;box-shadow:0 16px 80px #0008}
+#diamondSiteCrop::backdrop{background:#0009;backdrop-filter:blur(3px)}
+#diamondSiteCrop h2{font-size:19px;margin:0 0 2px;color:inherit}
+#diamondSiteCrop canvas{width:min(230px,100%);height:auto;aspect-ratio:1;border-radius:50%;border:1px solid #be8b60;touch-action:none;cursor:grab}
+#diamondSiteCrop label{display:flex;width:100%;align-items:center;gap:8px;text-align:left}
+#diamondSiteCrop label input{min-width:0;flex:1;accent-color:#be8b60}
+#diamondSiteCropStatus{min-height:1.4em;margin:0;color:inherit;font-size:12px}
+#diamondSiteCrop .site-crop-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#diamondSiteCrop button{min-height:36px;padding:7px 12px;border:1px solid rgba(190,139,96,.62);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#diamondSiteCrop :focus-visible{outline:2px solid #e4bf8a;outline-offset:2px}
+html[data-theme="light"] #diamondSiteCrop[open]{background:linear-gradient(145deg,#fffaf4,#e9dfd5);color:#47362b}
