@@ -14,3 +14,12 @@ jobs:
           node-version: 24
       - run: node --test community/test/oauth-bff.test.mjs community/test/member-chat.test.mjs
       - run: node --check community/member-chat.js && python community/build-standalone-panel.py
+      - run: npm install --no-save --no-package-lock playwright@1.66.0 && npx playwright install chromium
+      - uses: actions/checkout@v4
+        with:
+          repository: jeffreygustave1/DIAMONDAI
+          ref: 58abda3ec997cd4fa603d7f197d37e486fd1e3c8
+          path: .canonical-composer-fixture
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/community-fixture.key -out /tmp/community-fixture.crt -days 1 -subj /CN=synthetic.invalid
+          FIXTURE_TLS_KEY=/tmp/community-fixture.key FIXTURE_TLS_CERT=/tmp/community-fixture.crt node --test community/test/oauth-browser.test.mjs

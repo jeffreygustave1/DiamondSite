@@ -20,7 +20,7 @@ const err=(message,status=400,cookies=[])=>json({error:message},status,cookies);
 const clearPending=()=>cookie(PENDING,"",0,"Lax");
 const redirect=(cookies)=>{const h=headers();h.set("location","/community.html");for(const c of cookies)h.append("set-cookie",c);return new Response(null,{status:303,headers:h});};
 const query=(db,sql,...args)=>db.prepare(sql).bind(...args);
-function enabled(env){return env.COMMUNITY_ENABLED==="true"&&env.COMMUNITY_OAUTH_ENABLED==="true"&&env.COMMUNITY_DB&&typeof env.DIAMOND_COMMUNITY_CLIENT_ID==="string"&&/^[A-Za-z0-9_-]{16,128}$/.test(env.DIAMOND_COMMUNITY_CLIENT_ID);}
+function enabled(env){return env.COMMUNITY_ENABLED==="true"&&env.COMMUNITY_OAUTH_ENABLED==="true"&&env.COMMUNITY_DB&&typeof env.COMMUNITY_OAUTH_RATE_SALT==="string"&&env.COMMUNITY_OAUTH_RATE_SALT.length>=32&&typeof env.DIAMOND_COMMUNITY_CLIENT_ID==="string"&&/^[A-Za-z0-9_-]{16,128}$/.test(env.DIAMOND_COMMUNITY_CLIENT_ID);}
 const sameOrigin=r=>r.headers.get("origin")===ORIGIN&&r.headers.get("x-diamond-community")==="regular"&&(!r.headers.has("sec-fetch-site")||r.headers.get("sec-fetch-site")==="same-origin")&&r.headers.get("content-type")==="application/json";
 async function limitedJson(response,max=32768){
  if(!response.ok)throw Object.assign(Error("upstream"),{status:response.status>=500||response.status===429?503:401});
@@ -51,6 +51,19 @@ export async function verifyIDToken(token,jwks,clientID,nonce,t=now()){
  if(claims?.iss!==ISSUER||!Array.isArray(aud)||!aud.length||aud.some(x=>typeof x!=="string")||new Set(aud).size!==aud.length||!aud.includes(clientID)||(aud.length>1&&claims.azp!==clientID)||(claims.azp!==undefined&&claims.azp!==clientID)||claims.nonce!==nonce||typeof claims.sub!=="string"||!claims.sub||claims.sub.length>256||!date(claims.exp)||!date(claims.iat)||claims.exp<=t||claims.iat>t+30||claims.iat<t-600||claims.exp<=claims.iat||claims.exp-claims.iat>3600||(claims.nbf!==undefined&&(!date(claims.nbf)||claims.nbf>t+30)))throw Error("claims");
  return claims;
 }
+// Bounded rate budget: rotating keyed IP digest, no raw IP stored, global ceiling.
+async function startBudget(db,env,request,t){
+ const ip=request.headers.get("CF-Connecting-IP")||"";
+ if(!/^[0-9a-f:.]{3,64}$/i.test(ip))return false;
+ const key=await crypto.subtle.importKey("raw",encoder.encode(env.COMMUNITY_OAUTH_RATE_SALT),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const bucket=Math.floor(t/600),minute=Math.floor(t/60);
+ const digest=b64(await crypto.subtle.sign("HMAC",key,encoder.encode("oauth-start\0"+bucket+"\0"+ip)));
+ // Exact-key constraints provide atomic limits; expired data removed in bounded batches.
+ const allowed=await query(db,"INSERT INTO community_oauth_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<5 RETURNING count",digest,(bucket+1)*600).first();
+ if(!allowed)return false;
+ const global=await query(db,"INSERT INTO community_oauth_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<60 RETURNING count","global:"+minute,(minute+1)*60).first();
+ return Boolean(global);
+}
 async function start(request,env){
  if(request.method!=="POST"||!sameOrigin(request))return err("Same-origin sign-in required.",403);
  // Body is exactly an empty object; no redirect/client/identity values accepted.
@@ -58,7 +71,8 @@ async function start(request,env){
  try{const body=await limitedJson(new Response(request.body),32);if(Object.keys(body).length!==0)return err("Invalid request.");}catch{return err("Invalid request.");}
  const db=env.COMMUNITY_DB,state=rand(),verifier=rand(),nonce=rand(),browser=rand(),old=cookieValue(request,PENDING),member=cookieValue(request,MEMBER);
  try{
-  const commands=[query(db,"DELETE FROM community_oauth_pending WHERE token_hash IN (SELECT token_hash FROM community_oauth_pending WHERE expires_at<=?1 LIMIT 20)",now()),query(db,"INSERT INTO community_oauth_pending(token_hash,state_hash,verifier,nonce,expires_at) VALUES(?1,?2,?3,?4,?5)",await sha(browser),await sha(state),verifier,nonce,now()+TTL)];
+  if(!await startBudget(db,env,request,now()))return err("Too many sign-in requests. Try again later.",429);
+  const commands=[query(db,"DELETE FROM community_oauth_ingress WHERE digest IN (SELECT digest FROM community_oauth_ingress WHERE expires_at<=?1 LIMIT 40)",now()),query(db,"DELETE FROM community_sessions WHERE token_hash IN (SELECT token_hash FROM community_sessions WHERE expires_at<=?1 LIMIT 25)",now()),query(db,"DELETE FROM community_oauth_pending WHERE token_hash IN (SELECT token_hash FROM community_oauth_pending WHERE expires_at<=?1 LIMIT 20)",now()),query(db,"INSERT INTO community_oauth_pending(token_hash,state_hash,verifier,nonce,expires_at) VALUES(?1,?2,?3,?4,?5)",await sha(browser),await sha(state),verifier,nonce,now()+TTL)];
   if(old&&/^[A-Za-z0-9_-]{43}$/.test(old))commands.unshift(query(db,"DELETE FROM community_oauth_pending WHERE token_hash=?1",await sha(old)));
   if(member&&/^[0-9a-f]{64}$/.test(member))commands.unshift(query(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hexsha(member)));
   // End guest session independently, without linking guest identity to member or pending state.
