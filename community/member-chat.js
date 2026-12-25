@@ -229,7 +229,8 @@
   if(event.data.type==="diamond-community:active"){
    const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
    if(!active){active=true;initialize();}
-  }else if(event.data.type==="diamond-community:global"&&active&&entitled())switchView("global").catch(handleError);
+  }else if(event.data.type==="diamond-community:account-menu"&&active){if($("accountMenu")?.hidden)$("accountToggle")?.click();}
+  else if(event.data.type==="diamond-community:global"&&active&&entitled())switchView("global").catch(handleError);
   else if(event.data.type==="diamond-community:auth"&&active)initialize();
   else if(event.data.type==="diamond-community:signedout")showAccess();
   else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
