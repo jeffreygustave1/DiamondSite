@@ -11,6 +11,16 @@ function localCategoryStatus(env,page){return !env?.DB?'disabled':page>0?'first-
 function localIndexFailure(error){if(isD1QuotaError(error))webIndexBlockedUntil=nextUtcReset();const unavailable=[];unavailable.indexError=isD1QuotaError(error)?'quota-paused':'unavailable';return unavailable}
 function nextUtcReset(now=Date.now()){const d=new Date(now);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+1)}
 function isD1QuotaError(error){return /daily row read limit|daily.*(?:read|rows).*limit|D1.*(?:quota|exceeded).*read/i.test(String(error?.message||error||''))}
+// Respect explicit provider access/rate restrictions. This is a best-effort
+// per-isolate cooldown, not a cross-account rate-limit workaround. No retries.
+const providerCooldown=new Map();
+function providerCheck(name){if(Date.now()<(providerCooldown.get(name)||0))throw Error(name+" temporarily unavailable (provider cooldown)")}
+function providerRestriction(name,response){if([403,429].includes(response.status)){
+ const raw=response.headers.get("retry-after"),seconds=/^\d+$/.test(raw||"")?Number(raw)*1000:Date.parse(raw||"")-Date.now();
+ const duration=Number.isFinite(seconds)&&seconds>0?Math.max(60000,seconds):300000;
+ providerCooldown.set(name,Date.now()+duration);const e=Error(name+" provider access restricted");e.providerRestricted=true;throw e;
+}}
+function duckChallenge(html){return /anomaly-modal|challenge-form|bots use DuckDuckGo too/i.test(html||"")}
 function searchSignal(ms,signal){return signal&&typeof AbortSignal.any==='function'?AbortSignal.any([signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms)}
 async function boundedSearchText(response,limit=1572864){
  if(Number(response.headers.get('content-length')||0)>limit)throw Error('Provider response too large');
@@ -81,24 +91,33 @@ function webURLKey(item){
     url.hash="";
     for(const key of [...url.searchParams.keys()])if(/^(?:utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|_hsenc|_hsmi)$/i.test(key))url.searchParams.delete(key);
     url.searchParams.sort();
-    let path=url.pathname.replace(/\/+$/,"")||"/";
+    let path=(url.pathname.replace(/\/+$/,"")||"/").replace(/%([0-9a-f]{2})/gi,(m,h)=>{const c=String.fromCharCode(parseInt(h,16));return /[a-z0-9_.~-]/i.test(c)?c:"%"+h.toUpperCase()});
     if(/(^|\.)wikipedia\.org$/.test(host)&&path.startsWith("/wiki/"))try{path=decodeURIComponent(path).replace(/ /g,"_")}catch{}
     return host+(url.port?":"+url.port:"")+path+url.search;
   }catch{return ""}
 }
-function webTerms(value){return [...new Set(String(value||"").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])]}
+// Fold Latin accents for matching only; preserve original display text and URLs.
+function webFold(value){return String(value||"").normalize("NFKD").replace(/(\p{Script=Latin})\p{M}+/gu,"$1").normalize("NFC").toLowerCase().replace(/œ/g,"oe").replace(/æ/g,"ae")}
+function webTerms(value){return [...new Set(webFold(value).match(/[\p{L}\p{N}]+/gu)||[])]}
+const WEB_SCOPE_PATTERN=/(?:^|\s)(-?)(site|inurl|intitle|filetype):(?:"([^"]{1,160})"|([^\s"]{1,160}))/gi;
+function webScopeFilters(query){return [...String(query||"").matchAll(WEB_SCOPE_PATTERN)].map(m=>({negative:m[1]==="-",type:m[2].toLowerCase(),value:m[3]||m[4]}))}
+function webTopicText(query){return String(query||"").replace(WEB_SCOPE_PATTERN," ").replace(/\b(?:NOT|OR|AND)\b/g," ").trim()}
+const HAITI_TERM=new Set(["haiti","haitian","haitians","haitien","haitienne","haitiens","haitiennes","ayiti","ayisyen","ayisyens","ayisyen"]);
+// Explicit multilingual aliases for the country/demonym; no general fuzzy synonym expansion.
+
 function webQueryTerms(query){
-  const q=String(query||"").replace(/(?:^|\s)-?(?:site|inurl|intitle|filetype):[^\s]+/gi," ").replace(/\b(?:NOT|OR|AND)\b/g," ");
+  const q=webTopicText(query);
   return webTerms(q).filter(term=>!WEB_STOP_WORDS.has(term)&&!((wikiRequested(query)||wikiExcluded(query))&&["wikipedia","org","wiki"].includes(term))).slice(0,12);
 }
 function webWordMatches(words,term){
   if(words.has(term))return true;
+  if(HAITI_TERM.has(term)&&[...HAITI_TERM].some(t=>words.has(t)))return true;
   if(term.length<4||/^\d+$/.test(term))return false;
   if(words.has(term+"s")||(term.endsWith("s")&&words.has(term.slice(0,-1))))return true;
-  return term.endsWith("ies")&&words.has(term.slice(0,-3)+"y");
+  return (term.endsWith("ies")&&words.has(term.slice(0,-3)+"y"))||(term.endsWith("y")&&words.has(term.slice(0,-1)+"ies"));
 }
 function webMatch(item,query){
-  const terms=webQueryTerms(query),title=cleanText(item?.title||"").normalize("NFKC").toLowerCase(),snippet=cleanText(item?.snippet||"").normalize("NFKC").toLowerCase();
+  const terms=webQueryTerms(query),title=webFold(cleanText(item?.title||"")),snippet=webFold(cleanText(item?.snippet||""));
   let path="";try{path=decodeURIComponent(new URL(item.url).pathname)}catch{}
   const titleWords=new Set(webTerms(title)),snippetWords=new Set(webTerms(snippet)),hostWords=new Set(webTerms(webHost(item))),pathWords=new Set(webTerms(path));
   const titleHits=terms.filter(t=>webWordMatches(titleWords,t)).length,hostHits=terms.filter(t=>webWordMatches(hostWords,t)).length,snippetHits=terms.filter(t=>webWordMatches(snippetWords,t)).length,pathHits=terms.filter(t=>webWordMatches(pathWords,t)).length;
@@ -146,9 +165,26 @@ function isDirectWebResult(item){
   }catch{return false}
 }
 function matchesSiteOperator(item,query){
- const scopes=[...String(query||"").matchAll(/(?:^|\s)(-?)site:([A-Za-z0-9.-]+)(\/[^\s]*)?/gi)].map(m=>({negative:m[1]==='-',host:m[2].toLowerCase().replace(/^www\./,''),path:m[3]||''}));
- if(!scopes.length)return true;
- try{const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,''),matches=x=>(host===x.host||host.endsWith('.'+x.host))&&(!x.path||u.pathname===x.path||u.pathname.startsWith(x.path.endsWith('/')?x.path:x.path+'/'));return !scopes.some(x=>x.negative&&matches(x))&&(!scopes.some(x=>!x.negative)||scopes.some(x=>!x.negative&&matches(x)))}catch{return false}
+ const filters=webScopeFilters(query);if(!filters.length)return true;
+ try{
+  const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,"");
+  let decodedPath=u.pathname;try{decodedPath=decodeURIComponent(u.pathname)}catch{}
+  const title=webFold(cleanText(item.title||"")),urlText=webFold(host+decodedPath+u.search);
+  const matches=f=>{
+   if(f.type==="site"){
+    const m=f.value.match(/^([A-Za-z0-9.-]+)(\/.*)?$/);if(!m)return false;
+    const h=m[1].toLowerCase().replace(/^www\./,""),p=m[2]||"";
+    return (host===h||host.endsWith("."+h))&&(!p||u.pathname===p||u.pathname.startsWith(p.endsWith("/")?p:p+"/"));
+   }
+   if(f.type==="filetype"){
+    const ext=f.value.toLowerCase().replace(/^\./,"");return /^[a-z0-9]{1,8}$/.test(ext)&&decodedPath.toLowerCase().endsWith("."+ext);
+   }
+   const value=webFold(f.value);return !!value&&(f.type==="intitle"?title.includes(value):f.type==="inurl"?urlText.includes(value):false);
+  };
+  if(filters.some(f=>f.negative&&matches(f)))return false;
+  const sites=filters.filter(f=>!f.negative&&f.type==="site");
+  return (!sites.length||sites.some(matches))&&filters.filter(f=>!f.negative&&f.type!=="site").every(matches);
+ }catch{return false}
 }
 // Small, explicitly editorial links from previously verified homepage discovery
 // sources. This is not a general web index or recent-news feed; never pad unrelated queries.
@@ -331,7 +367,7 @@ function curatedWebResults(query){
   if(wikiRequested(query)||wikiExcluded(query)&&!webQueryTerms(query).length)return [];
   const terms=webQueryTerms(query);if(!terms.length)return [];
   return WEB_EDITORIAL.filter(item=>{
-    if(terms.length===1&&!item.one.includes(terms[0]))return false;
+    if(terms.length===1&&!item.one.some(t=>webWordMatches(new Set([webFold(t)]),terms[0])))return false;
     const m=webMatch(item,query);return m.coverage===1&&(m.titleHits>0||m.hostHits>0)&&matchesSiteOperator(item,query);
   }).map(({one,...item})=>({...item,displayUrl:new URL(item.url).hostname,source:"DiamondSite Editorial",editorial:true,verifiedOn:"2026-12-24",publishedAt:null})).slice(0,8);
 }
@@ -393,6 +429,8 @@ function diversifyByDomain(items, perDomain = 3) {
 function cleanText(value = "") {
   return String(value)
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#(?:x([0-9a-f]{1,6})|([0-9]{1,7}));/gi,(m,hex,dec)=>{const n=parseInt(hex||dec,hex?16:10);return n>0&&n<=0x10ffff&&!(n>=0xd800&&n<=0xdfff)&&!(n<32&&n!==9&&n!==10&&n!==13)?String.fromCodePoint(n):m})
+    .replace(/&(eacute|egrave|ecirc|euml|aacute|agrave|acirc|auml|iacute|iuml|icirc|oacute|ocirc|ouml|uacute|ugrave|ucirc|uuml|ccedil|ntilde|oelig|aelig);/gi,(m,name)=>{const keys={eacute:"é",egrave:"è",ecirc:"ê",euml:"ë",aacute:"á",agrave:"à",acirc:"â",auml:"ä",iacute:"í",iuml:"ï",icirc:"î",oacute:"ó",ocirc:"ô",ouml:"ö",uacute:"ú",ugrave:"ù",ucirc:"û",uuml:"ü",ccedil:"ç",ntilde:"ñ",oelig:"œ",aelig:"æ"};const c=keys[name.toLowerCase()];return name[0]===name[0].toUpperCase()?c.toUpperCase():c})
     .replace(/&#0*39;|&#x27;/gi, "'").replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&middot;/g, "·").replace(/&mdash;/g, "—")
@@ -675,7 +713,7 @@ async function fetchWikipediaSearch(query,limit=12,timeoutMs=3500){
   url.search=new URLSearchParams({action:"query",generator:"search",gsrsearch:topic,gsrlimit:String(count),prop:"info|extracts",inprop:"url",exintro:"1",explaintext:"1",exchars:"400",exlimit:String(count),format:"json",origin:"*"}).toString();
   const response=await fetch(url,{headers:{"User-Agent":"DiamondSite/1.0 (+https://diamondsite.pages.dev; public reference search)","Accept":"application/json"},signal:AbortSignal.timeout(timeoutMs)});
   if(!response.ok)throw new Error("Wikipedia search returned "+response.status);
-  const data=await response.json();
+  const data=JSON.parse(await boundedSearchText(response,524288));
   return Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0)).map(page=>({title:cleanText(page.title),url:safeHttpUrl(page.fullurl)||"https://en.wikipedia.org/wiki/"+encodeURIComponent(String(page.title||"").replace(/ /g,"_")),displayUrl:"Wikipedia",snippet:cleanText(page.extract||"").slice(0,400),source:"Wikipedia"})).filter(item=>item.title&&item.url&&isWikipedia(item));
 }
 
@@ -710,6 +748,7 @@ function parseDuckDuckGoLite(html, source) {
 }
 
 async function fetchDuckDuckGo(query, kind, page=0, signal=null) {
+  providerCheck("duckduckgo");
   const source = kind === "news" ? "DuckDuckGo News" : "DuckDuckGo";
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
@@ -724,8 +763,9 @@ async function fetchDuckDuckGo(query, kind, page=0, signal=null) {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/1.0; +https://diamondsite.pages.dev)", "Accept": "text/html" },
       signal: searchSignal(6500,signal)
     });
-    if (response.ok) htmlResults = parseDuckDuckGo(await boundedSearchText(response), source);
-  } catch {}
+    providerRestriction("duckduckgo",response);
+    if (response.ok){const html=await boundedSearchText(response);if(duckChallenge(html)){providerCooldown.set("duckduckgo",Date.now()+300000);const e=Error("DuckDuckGo challenge; search unavailable");e.providerRestricted=true;throw e}htmlResults=parseDuckDuckGo(html,source)}
+  } catch(error){if(error?.providerRestricted)throw error;}
   if (htmlResults.length || kind === "news" || signal?.aborted) return htmlResults;
   const liteUrl = new URL("https://lite.duckduckgo.com/lite/");
   liteUrl.searchParams.set("q", query);
@@ -738,8 +778,10 @@ async function fetchDuckDuckGo(query, kind, page=0, signal=null) {
     },
     signal: searchSignal(6500,signal)
   });
+  providerRestriction("duckduckgo",liteResponse);
   if (!liteResponse.ok) throw new Error("DuckDuckGo HTML and Lite search returned " + liteResponse.status);
-  return parseDuckDuckGoLite(await boundedSearchText(liteResponse), source);
+  const html=await boundedSearchText(liteResponse);if(duckChallenge(html)){providerCooldown.set("duckduckgo",Date.now()+300000);throw Error("DuckDuckGo challenge; search unavailable")}
+  return parseDuckDuckGoLite(html, source);
 }
 
 
@@ -750,6 +792,7 @@ function xmlValue(block, tag) {
 }
 
 async function fetchBing(query, kind, page=0, signal=null) {
+  providerCheck("bing");
   const endpoint = kind === "news" ? "https://www.bing.com/news/search"
     : kind === "videos" ? "https://www.bing.com/videos/search"
     : "https://www.bing.com/search";
@@ -761,6 +804,7 @@ async function fetchBing(query, kind, page=0, signal=null) {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; DiamondSite/0.1; +https://diamondsite.pages.dev)", "Accept": "application/rss+xml, application/xml, text/xml" },
     signal: searchSignal(7000,signal)
   });
+  providerRestriction("bing",response);
   if (!response.ok) throw new Error("Bing search returned " + response.status);
   const xml = await boundedSearchText(response);
   const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
@@ -795,6 +839,7 @@ async function fetchBing(query, kind, page=0, signal=null) {
 
 
 async function fetchMojeekSearch(query, page=0, signal=null) {
+  providerCheck("mojeek");
   const url = new URL("https://www.mojeek.com/search");
   url.searchParams.set("q", query);
   url.searchParams.set("s", String(page * 10));
@@ -805,6 +850,7 @@ async function fetchMojeekSearch(query, page=0, signal=null) {
     },
     signal: searchSignal(7000,signal)
   });
+  providerRestriction("mojeek",response);
   if (!response.ok) throw new Error("Mojeek Search returned " + response.status);
   const html = await boundedSearchText(response);
   const blocks=[...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].filter(m=>/\bclass=["'][^"']*\bob\b[^"']*["']/i.test(m[1]));
@@ -1040,13 +1086,14 @@ async function fetchBingImages(query, page=0, filters={}) {
 async function fetchLocalIndex(env, query, page=0) {
   if (!env?.DB) return [];
   const stopWords = new Set(["a","an","and","are","as","at","be","but","by","for","from","how","i","in","is","it","of","on","or","the","to","was","what","when","where","who","why","with"]);
-  const allTerms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
+  const topic=webTopicText(query);
+  const allTerms = [...new Set(topic.toLowerCase().match(/[\p{L}\p{N}_-]+/gu) || [])];
   const terms = (allTerms.filter(term => !stopWords.has(term.toLowerCase())).length
     ? allTerms.filter(term => !stopWords.has(term.toLowerCase()))
     : allTerms).slice(0, 10);
   if (!terms.length) return [];
   const matchQuery = terms.map(term => '"' + term.replace(/"/g, '""') + '"').join(" AND ");
-  const phrase = "%" + query.toLowerCase().replace(/[%_]/g, "") + "%";
+  const phrase = "%" + topic.toLowerCase().replace(/[%_]/g, "") + "%";
   // Narrow the local FTS scan: never pad a phone search with unrelated pages that only match a version number.
   const localLimit=LOCAL_WEB_LIMIT;
   try {
