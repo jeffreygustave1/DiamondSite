@@ -1,0 +1,8 @@
+(()=>{"use strict";
+const status=document.querySelector("#status"),connect=document.querySelector("#connect"),logout=document.querySelector("#logout");
+const call=async action=>{const r=await fetch("/api/identity/account-"+action,{method:"POST",mode:"same-origin",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Diamond-Community":"regular"},body:"{}"});if(!r.ok)throw Error("DIAMOND account connection is unavailable.");return r.json();};
+async function refresh(){try{const result=await call("status");const verified=result.connected===true&&typeof result.diamondId==="string"&&/^[A-Za-z0-9._-]{3,32}@Diamond\.com$/.test(result.diamondId);status.textContent=verified?"Connected as "+result.diamondId:"Connect your existing DIAMOND ID or create one through DIAMOND Cloud.";connect.hidden=verified;logout.hidden=!verified;}catch{status.textContent="DIAMOND account connection is not enabled.";connect.hidden=logout.hidden=true;}}
+connect.onclick=async()=>{connect.disabled=true;try{const result=await call("start"),u=new URL(result.authorizationURL);if(u.origin!=="https://diamondcloud.pages.dev"||u.pathname!=="/identity/authorize")throw Error();location.assign(u.href);}catch{status.textContent="Could not open DIAMOND sign-in. Try again.";connect.disabled=false;}};
+logout.onclick=async()=>{logout.disabled=true;try{await call("logout");await refresh();}catch{status.textContent="Sign-out temporarily unavailable. This Site Chat session expires shortly.";}finally{logout.disabled=false;}};
+refresh();
+})();

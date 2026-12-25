@@ -3,3 +3,13 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Permissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=()
+
+/account.html
+  Cache-Control: no-store
+/account.js
+  Cache-Control: no-store
+/account.css
+  Cache-Control: no-store
+/.well-known/diamond-identity-verification.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store

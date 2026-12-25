@@ -1,0 +1,1 @@
+{"version":1,"include":["/api/identity/account-start","/api/identity/account-callback","/api/identity/account-status","/api/identity/account-logout"],"exclude":[]}

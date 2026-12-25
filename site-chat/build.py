@@ -6,8 +6,10 @@ out=root/'site-chat'/'dist'
 if out.exists():shutil.rmtree(out)
 out.mkdir()
 base=root/'site-chat'
-for name in ['index.html','scroll.html','scroll.css','scroll.js','shorts.css','app.css','app.js','manifest.webmanifest','sw.js','_headers']:
+for name in ['index.html','scroll.html','scroll.css','scroll.js','shorts.css','app.css','app.js','manifest.webmanifest','sw.js','_headers','_routes.json','account.html','account.js','account.css']:
  shutil.copyfile(base/name,out/name)
+(out/'.well-known').mkdir()
+shutil.copyfile(base/'.well-known'/'diamond-identity-verification.txt',out/'.well-known'/'diamond-identity-verification.txt')
 paths=['assets/cinema-catalog.json','assets/diamondsite-tab.gif','assets/ai-cinema/sealed-letter/preview.mp4','assets/ai-cinema/sealed-letter/continuation.mp4']
 for path in paths:
  target=out/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/path,target)
