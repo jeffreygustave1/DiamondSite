@@ -41,5 +41,6 @@ const result=url.searchParams.get('diamond_profile');
 if(result){url.searchParams.delete('diamond_profile');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
 refresh(true).then(()=>{if(result==='not-connected'){const popover=document.getElementById('profilePopover');if(popover?.hidden)document.getElementById('memberAvatar')?.click();const label=document.getElementById('diamondSiteIdentityStatus');if(label){label.hidden=false;label.textContent='DIAMOND sign-in could not be verified. Ensure cookies are allowed and retry.';}}});
 window.addEventListener('focus',()=>refresh());window.addEventListener('pageshow',()=>refresh());
-window.addEventListener('diamond:signedout',()=>{signOut().catch(()=>{});});
+// A legacy SDK sign-out is not authority to revoke the independent Site
+// account. Explicit Site logout calls signOut() directly.
 })();

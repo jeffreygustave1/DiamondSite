@@ -19,12 +19,12 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise((r,j)=>server.listen(0,'127.0.0.1',r).once('error',j));
 const base='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({headless:true});
+const binary=process.env.DIAMOND_CHROMIUM_MODULE?(await import(process.env.DIAMOND_CHROMIUM_MODULE)).default:null;const browser=await chromium.launch({headless:true,...(binary?{executablePath:await binary.executablePath(),args:binary.args.filter(a=>!['--disable-web-security','--allow-running-insecure-content','--disable-site-isolation-trials'].includes(a))}:{})});
 const fixtureScript=`window.fixtureIdentity=null;window.fixtureVerified=false;window.fixtureSignIn=0;window.DiamondIdentity={isSignedIn:()=>!!window.fixtureIdentity&&window.fixtureIdentity.expiresAt>Date.now(),hasVerifiedAccount:()=>window.fixtureVerified&&window.DiamondIdentity.isSignedIn(),getIdentity:()=>window.DiamondIdentity.isSignedIn()?window.fixtureIdentity:null,formatId:x=>x+'@Diamond.com',signIn:async()=>{window.fixtureSignIn++},signOut:()=>{window.fixtureIdentity=null;window.fixtureVerified=false;window.dispatchEvent(new Event('diamond:signedout'))}};`;
 const fixturePhoto='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=';
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
- const page=await context.newPage();const external=[];
+ const page=await context.newPage();const external=[];let scopedLogoutRequests=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/api/profile-photo/logout')scopedLogoutRequests++;});
  await page.route('**/*',route=>{
    const u=new URL(route.request().url());
    if(u.origin===base)return route.continue();
@@ -53,11 +53,12 @@ try{
  }
  await picture.click();assert(await actions.isVisible());await button.click();await menu.waitFor({state:'hidden'});await button.click();assert(await actions.isHidden());
  await setIdentity(false);assert.equal(await card.getAttribute('data-account-state'),'connected');assert(await upload.isHidden());assert(await view.isHidden());assert(await picture.isEnabled());assert(await reconnect.isVisible());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await page.locator('#diamondSiteProfileName').textContent(),'Fixture Member');assert.equal(await fullId.textContent(),'Fixture.Member@Diamond.com');assert(await fullId.isVisible());assert(await page.locator('#diamondSiteIdentityStatus').isHidden());
+ assert.equal(await action.textContent(),'Sign-in/up');await action.click();await page.locator('#diamondIdProviderChooser[open]').waitFor();assert.equal(await page.locator('#diamondIdContinue').textContent(),'Continue with DIAMOND');const cachedConnect=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/profile-photo/connect');await page.locator('#diamondIdContinue').click();const connectRequest=await cachedConnect;assert.equal(connectRequest.postDataJSON().expectedSub,'synthetic-subject');assert.equal(await page.evaluate(()=>window.fixtureSignIn),0);await page.keyboard.press('Escape');if(await menu.isHidden())await button.click();
  await setIdentity(true,'https://untrusted.test/nonpublic-photo.png');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert(!external.some(x=>x.includes('nonpublic-photo')));await picture.click();assert(await upload.isVisible());await view.click();await viewDialog.waitFor();assert.match(await viewPhoto.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);await page.locator('#diamondSiteProfileViewClose').click();if(await menu.isHidden())await button.click();
  await setIdentity(true,'data:image/svg+xml;base64,PHN2Zz4=');assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
  await setIdentity(true,fixturePhoto,Date.now()+4000);await picture.click();await view.click();await viewDialog.waitFor();await page.waitForFunction(()=>document.getElementById('diamondSiteAccountPreview').dataset.accountState==='guest');await viewDialog.waitFor({state:'hidden'});assert(await upload.isHidden());assert(await reconnect.isHidden());assert(await fullId.isHidden());assert.match(await photo.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.match(await viewPhoto.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.equal(await action.textContent(),'Sign-in/up');
  await setIdentity(true);if(await menu.isHidden())await button.click();await picture.click();await view.click();await viewDialog.waitFor();await page.evaluate(()=>window.DiamondIdentity.signOut());await viewDialog.waitFor({state:'hidden'});assert.equal(await card.getAttribute('data-account-state'),'guest');assert(await upload.isHidden());assert.match(await icon.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);assert.match(await viewPhoto.getAttribute('src'),/^\/assets\/diamondsite-tab\.gif/);
- assert(await page.locator('#profilePopover [data-browser-action="history"]').count());
+ assert(await page.locator('#profilePopover [data-browser-action="history"]').count());assert.equal(scopedLogoutRequests,0,'legacy SDK signout must not revoke separate scoped session');
  console.log('Exact Sign-in/up label, guest DIAMOND ID, verified full ID, member-only picture actions, enlarged own picture/fallback, revoked image on logout/expiry, local crop action, preserved browser menu PASS.');
  await context.close();
  if(process.argv[2]){
