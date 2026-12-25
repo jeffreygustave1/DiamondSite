@@ -79,7 +79,7 @@
    $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
    const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
    // Never render an older Global or private thread response into a different view.
-   if(generation!==epoch||mode!==view||target!==peer||!active)return;
+   if(generation!==epoch||mode!==view||target!==peer||!active||read!==controller)return;
    const elements=response.messages.map(m=>renderMessage(m,mode));
    if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
    else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
@@ -187,7 +187,7 @@
   const text=$("message").value.trim(),mode=view,target=peer,generation=epoch;
   closeComposerPopovers();sending=true;refreshComposerActions();try{
    await api(mode==="private"?"send-dm":"send-global",{text,...(mode==="private"?{handle:target}:{}),...(guest?{consent:true}:{})});
-   if(generation===epoch&&mode===view&&target===peer){$("message").value="";await loadMessages();}
+   if(generation===epoch&&mode===view&&target===peer){$("message").value="";if(read){read.abort();read=null;}await loadMessages();}
   }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;refreshComposerActions();}
  }
  function chooseEmoji(){
