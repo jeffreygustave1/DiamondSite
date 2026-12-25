@@ -31,7 +31,7 @@ function render(){
  else if(playing)status("Playing · Winter Lanterns, original DIAMOND instrumental");
  else if(otherTab)status("Music is active in another DiamondSite tab.");
  else if(prefs.behavior==="home"&&!home())status("Paused while browsing. Returns on the homepage.");
- else if(blocked)status("Tap Play music to start. Your browser requires permission to play.");
+ else if(blocked)status("Tap Play music to start (browser autoplay protection).");
  else if(claiming)status("Preparing music…");
  else status("Original Christmas instrumental · Loop");
 }
