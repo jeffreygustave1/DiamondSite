@@ -3,18 +3,16 @@
  * or loaded cross-site. Nothing here grants authorization or stores photos. */
 (()=>{
   'use strict';
-  const card=document.getElementById('diamondSiteAccountPreview');
-  const trigger=document.getElementById('memberAvatar');
-  const profileName=document.getElementById('diamondSiteProfileName');
-  const identityStatus=document.getElementById('diamondSiteIdentityStatus');
-  const mainButton=document.getElementById('diamondIdMainButton');
-  const upload=document.getElementById('diamondSiteProfilePhotoEditor');
-  const note=document.getElementById('diamondSiteProfilePhotoNote');
-  const reconnect=document.getElementById('diamondSiteProfileReconnect');
-  if(!card||!trigger||!profileName||!identityStatus||!mainButton||!upload||!note||!reconnect)return;
+  const byId=id=>document.getElementById(id);
+  const card=byId('diamondSiteAccountPreview'),trigger=byId('memberAvatar'),profilePopover=byId('profilePopover');
+  const profileName=byId('diamondSiteProfileName'),profileId=byId('diamondSiteProfileId'),identityStatus=byId('diamondSiteIdentityStatus');
+  const mainButton=byId('diamondIdMainButton'),picture=byId('diamondSiteProfilePicture'),actions=byId('diamondSiteProfilePictureActions');
+  const upload=byId('diamondSiteProfilePhotoEditor'),view=byId('diamondSiteProfileView'),reconnect=byId('diamondSiteProfileReconnect');
+  const dialog=byId('diamondSiteProfileViewDialog'),viewPhoto=byId('diamondSiteProfileViewPhoto'),viewName=byId('diamondSiteProfileViewName'),viewId=byId('diamondSiteProfileViewId'),viewClose=byId('diamondSiteProfileViewClose');
+  if([card,trigger,profilePopover,profileName,profileId,identityStatus,mainButton,picture,actions,upload,view,reconnect,dialog,viewPhoto,viewName,viewId,viewClose].some(x=>!x))return;
   const photos=[...document.querySelectorAll('#memberAvatar .site-profile-photo,#diamondSiteAccountPreview .site-profile-photo')];
   const fallback='/assets/diamondsite-tab.gif?v=full-fit-20261222b';
-  let expiryTimer=null;
+  let expiryTimer=null,memberSubject='';
   // A verified UserInfo picture is optional. Avoid arbitrary external URLs,
   // SVG, credentials, cookies, tracking parameters and unsafe/oversized data.
   function supportedPicture(value){
@@ -27,6 +25,7 @@
     }catch{}
     return '';
   }
+  function fullId(value){const short=typeof value==='string'?value.replace(/@diamond\.com$/i,''):'';return /^[A-Za-z0-9._-]{3,32}$/.test(short)?short+'@Diamond.com':'';}
   function display(photo,source){
     const displayed=source||fallback;
     if(photo.getAttribute('src')===displayed){photo.classList.toggle('custom',!!source);return;}
@@ -34,7 +33,10 @@
     if(source?.startsWith('https:'))photo.crossOrigin='anonymous';else photo.removeAttribute('crossorigin');
     photo.src=displayed;
   }
-  for(const photo of photos)photo.addEventListener('error',()=>{if(photo.classList.contains('custom'))display(photo,'');});
+  for(const photo of [...photos,viewPhoto])photo.addEventListener('error',()=>{if(photo.classList.contains('custom'))display(photo,'');});
+  function setActions(open){actions.hidden=!open;picture.setAttribute('aria-expanded',String(open));}
+  function clearView(){display(viewPhoto,'');viewName.textContent='';viewId.textContent='';}
+  function closeView(){if(dialog.open)dialog.close();clearView();}
   function sync(){
     clearTimeout(expiryTimer);
     let identity=null,connected=false,verified=false;
@@ -42,17 +44,38 @@
       const sdk=window.DiamondIdentity;
       connected=sdk?.isSignedIn?.()===true;
       if(connected)identity=sdk.getIdentity?.()||null;
-      verified=!!identity&&sdk?.hasVerifiedAccount?.()===true&&typeof identity.sub==='string'&&!!identity.sub&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
+      verified=!!identity&&sdk?.hasVerifiedAccount?.()===true&&typeof identity.sub==='string'&&!!identity.sub&&!!fullId(identity.diamondId)&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
     }catch{identity=null;connected=false;verified=false;}
+    const subject=verified?identity.sub:'';
+    if(!subject||subject!==memberSubject){setActions(false);closeView();}
+    memberSubject=subject;
     card.dataset.accountState=verified?'member':connected?'connected':'guest';
     const name=verified&&typeof identity.name==='string'?identity.name.trim().slice(0,120):'';
-    profileName.textContent=name||'DIAMOND account';
-    if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign in, sign up';}
+    const full=verified?fullId(identity.diamondId):'';
+    profileName.textContent=name||'DIAMOND ID';
+    profileId.textContent=full;profileId.hidden=!verified;
+    identityStatus.hidden=verified;
+    if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign-in/up';}
     const source=verified?supportedPicture(identity.picture):'';
     for(const photo of photos)display(photo,source);
-    upload.hidden=!verified;note.hidden=!verified;reconnect.hidden=!connected||verified;
+    picture.disabled=!verified;reconnect.hidden=!connected||verified;
+    if(dialog.open&&verified){display(viewPhoto,source);viewName.textContent=name||'DIAMOND ID';viewId.textContent=full;}
     if(identity&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now())expiryTimer=setTimeout(sync,Math.min(identity.expiresAt-Date.now()+1,2147483647));
+    return verified;
   }
+  picture.addEventListener('click',()=>{if(sync())setActions(actions.hidden);});
+  upload.addEventListener('click',event=>{if(!sync()){event.preventDefault();return;}setActions(false);});
+  view.addEventListener('click',()=>{
+    if(!sync()||profilePopover.hidden||dialog.open||typeof dialog.showModal!=='function')return;
+    setActions(false);dialog.showModal();sync();viewClose.focus({preventScroll:true});
+  });
+  viewClose.addEventListener('click',closeView);
+  dialog.addEventListener('cancel',event=>{event.preventDefault();closeView();});
+  dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeView();});
+  dialog.addEventListener('close',()=>{if(dialog.open)return;clearView();if(!profilePopover.hidden&&!picture.disabled)picture.focus({preventScroll:true});else trigger.focus({preventScroll:true});});
+  // Closing the browser-owned account menu must not leave its nested actions
+  // exposed the next time it is opened; no listener touches browser navigation.
+  new MutationObserver(()=>{if(profilePopover.hidden)setActions(false);}).observe(profilePopover,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('diamond:authenticated',sync);
   window.addEventListener('diamond:signedout',sync);
   trigger.addEventListener('click',sync);
