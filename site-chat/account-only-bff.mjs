@@ -14,6 +14,18 @@ const sha=async str=>b64(await crypto.subtle.digest("SHA-256",encoder.encode(str
 const hexsha=async str=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(str))),v=>v.toString(16).padStart(2,"0")).join("");
 const cookie=(name,value,age,sameSite)=>name+"="+value+"; Path=/; Secure; HttpOnly; SameSite="+sameSite+"; Max-Age="+age;
 const cookieValue=(r,name)=>{const values=(r.headers.get("cookie")||"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(name+"="));return values.length===1?values[0].slice(name.length+1):null;};
+const signingKey=env=>crypto.subtle.importKey("raw",encoder.encode(env.SITECHAT_ACCOUNT_RATE_SALT),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+async function sealedCookie(env,name,value,expires){
+ const base=value+"."+expires;
+ const mac=b64(await crypto.subtle.sign("HMAC",await signingKey(env),encoder.encode(name+"\0"+base)));
+ return base+"."+mac;
+}
+async function openCookie(request,env,name,format){
+ const raw=cookieValue(request,name);if(!raw||raw.length>160)return null;
+ const parts=raw.split("."),[value,expiry,mac]=parts;
+ if(parts.length!==3||!format.test(value)||!/^\d{10}$/.test(expiry)||Number(expiry)<=now()||Number(expiry)>now()+SESSION_TTL||!/^[A-Za-z0-9_-]{43}$/.test(mac))return null;
+ try{return await crypto.subtle.verify("HMAC",await signingKey(env),unb64(mac),encoder.encode(name+"\0"+value+"."+expiry))?value:null;}catch{return null;}
+}
 const headers=()=>new Headers({"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"});
 const json=(value,status=200,cookies=[])=>{const h=headers();for(const c of cookies)h.append("set-cookie",c);return Response.json(value,{status,headers:h});};
 const err=(message,status=400,cookies=[])=>json({error:message},status,cookies);
@@ -55,21 +67,24 @@ export async function verifyIDToken(token,jwks,clientID,nonce,t=now()){
 async function startBudget(db,env,request,t){
  const ip=request.headers.get("CF-Connecting-IP")||"";
  if(!/^[0-9a-f:.]{3,64}$/i.test(ip))return false;
- const key=await crypto.subtle.importKey("raw",encoder.encode(env.SITECHAT_ACCOUNT_RATE_SALT),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const key=await signingKey(env);
  const bucket=Math.floor(t/600),minute=Math.floor(t/60);
  const digest=b64(await crypto.subtle.sign("HMAC",key,encoder.encode("oauth-start\0"+bucket+"\0"+ip)));
- // Exact-key constraints provide atomic limits; expired data removed in bounded batches.
+ // Reserve the global daily/minute budget BEFORE allocating any per-IP rows.
+ const day=Math.floor(t/86400);
+ const daily=await query(db,"INSERT INTO sitechat_account_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<60 RETURNING count","day:"+day,(day+1)*86400).first();
+ if(!daily)return false;
+ const global=await query(db,"INSERT INTO sitechat_account_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<10 RETURNING count","global:"+minute,(minute+1)*60).first();
+ if(!global)return false;
  const allowed=await query(db,"INSERT INTO sitechat_account_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<5 RETURNING count",digest,(bucket+1)*600).first();
- if(!allowed)return false;
- const global=await query(db,"INSERT INTO sitechat_account_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<60 RETURNING count","global:"+minute,(minute+1)*60).first();
- return Boolean(global);
+ return Boolean(allowed);
 }
 async function start(request,env){
  if(request.method!=="POST"||!sameOrigin(request))return err("Same-origin sign-in required.",403);
  // Body is exactly an empty object; no redirect/client/identity values accepted.
  if(Number(request.headers.get("content-length")||0)>32)return err("Invalid request.");
  try{const body=await limitedJson(new Response(request.body),32);if(Object.keys(body).length!==0)return err("Invalid request.");}catch{return err("Invalid request.");}
- const db=env.SITECHAT_ACCOUNT_DB,state=rand(),verifier=rand(),nonce=rand(),browser=rand(),old=cookieValue(request,PENDING),member=cookieValue(request,MEMBER);
+ const db=env.SITECHAT_ACCOUNT_DB,state=rand(),verifier=rand(),nonce=rand(),browser=rand(),old=await openCookie(request,env,PENDING,/^[A-Za-z0-9_-]{43}$/),member=await openCookie(request,env,MEMBER,/^[a-f0-9]{64}$/);
  try{
   if(!await startBudget(db,env,request,now()))return err("Too many sign-in requests. Try again later.",429);
   const commands=[query(db,"DELETE FROM sitechat_account_ingress WHERE digest IN (SELECT digest FROM sitechat_account_ingress WHERE expires_at<=?1 LIMIT 40)",now()),query(db,"DELETE FROM sitechat_account_sessions WHERE token_hash IN (SELECT token_hash FROM sitechat_account_sessions WHERE expires_at<=?1 LIMIT 25)",now()),query(db,"DELETE FROM sitechat_account_pending WHERE token_hash IN (SELECT token_hash FROM sitechat_account_pending WHERE expires_at<=?1 LIMIT 20)",now()),query(db,"INSERT INTO sitechat_account_pending(token_hash,state_hash,verifier,nonce,expires_at) VALUES(?1,?2,?3,?4,?5)",await sha(browser),await sha(state),verifier,nonce,now()+TTL)];
@@ -77,12 +92,12 @@ async function start(request,env){
   if(member&&/^[0-9a-f]{64}$/.test(member))commands.unshift(query(db,"DELETE FROM sitechat_account_sessions WHERE token_hash=?1",await hexsha(member)));
   await db.batch(commands);
   const url=new URL(AUTH);url.search=new URLSearchParams({client_id:env.DIAMOND_SITECHAT_ACCOUNT_CLIENT_ID,redirect_uri:CALLBACK,response_type:"code",scope:"openid profile",state,nonce,code_challenge:await sha(verifier),code_challenge_method:"S256"});
-  return json({authorizationURL:url.href},200,[cookie(PENDING,browser,TTL,"Lax"),cookie(MEMBER,"",0,"Strict")]);
+  return json({authorizationURL:url.href},200,[cookie(PENDING,await sealedCookie(env,PENDING,browser,now()+TTL),TTL,"Lax"),cookie(MEMBER,"",0,"Strict")]);
  }catch{return err("Sign-in is temporarily unavailable.",503);}
 }
 async function callback(request,env,fetchImpl){
  if(request.method!=="GET")return err("Invalid callback.",405);
- const url=new URL(request.url),state=url.searchParams.get("state"),code=url.searchParams.get("code"),browser=cookieValue(request,PENDING);
+ const url=new URL(request.url),state=url.searchParams.get("state"),code=url.searchParams.get("code"),browser=await openCookie(request,env,PENDING,/^[A-Za-z0-9_-]{43}$/);
  if(url.searchParams.getAll("diamond_auth_callback").length!==1||url.searchParams.get("diamond_auth_callback")!=="1"||url.searchParams.getAll("state").length!==1||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||!browser||!/^[A-Za-z0-9_-]{43}$/.test(browser))return err("Start sign-in again.",401,[clearPending()]);
  try{
   // Atomic one-time state+browser proof; consume even on issuer error to block replay.
@@ -100,7 +115,7 @@ async function callback(request,env,fetchImpl){
   if(claims[VERIFIED]!==true||profile[VERIFIED]!==true||typeof claimHandle!=="string"||!/^[A-Za-z0-9._-]{3,32}$/.test(claimHandle)||typeof profileHandle!=="string"||claimHandle.toLowerCase()!==profileHandle.toLowerCase()||claims.at_hash!==tokenHash)return err("Verified DIAMOND account proof required.",401,[clearPending()]);
   const session=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,"0")).join("");
   await query(env.SITECHAT_ACCOUNT_DB,"INSERT INTO sitechat_account_sessions(token_hash,handle,expires_at) VALUES(?1,?2,?3)",await hexsha(session),claimHandle.toLowerCase(),now()+SESSION_TTL).run();
-  return redirect([cookie(MEMBER,session,SESSION_TTL,"Strict"),clearPending()]);
+  return redirect([cookie(MEMBER,await sealedCookie(env,MEMBER,session,now()+SESSION_TTL),SESSION_TTL,"Strict"),clearPending()]);
  }catch(e){return err(e?.status===401?"Sign in with DIAMOND again.":"Sign-in is temporarily unavailable.",e?.status===401?401:503,[clearPending()]);}
 }
 export async function accountRequest(request,env,fetchImpl=fetch){
@@ -112,7 +127,7 @@ export async function accountRequest(request,env,fetchImpl=fetch){
  if(request.method!=="POST"||!sameOrigin(request))return err("Same-origin account request required.",403);
  try{
    const body=await limitedJson(new Response(request.body),32);if(Object.keys(body).length)return err("Invalid request.");
-   const token=cookieValue(request,MEMBER);
+   const token=await openCookie(request,env,MEMBER,/^[a-f0-9]{64}$/);
    if(!token||!/^[a-f0-9]{64}$/.test(token))return json({connected:false});
    const digest=await hexsha(token),db=env.SITECHAT_ACCOUNT_DB;
    if(url.pathname.endsWith("logout")){
