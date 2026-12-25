@@ -9,9 +9,20 @@
  function sync(){if(!frame){if(autoOpen&&permitted()){autoOpen=false;open();}return;}const active=wanted&&permitted();frame.hidden=!active;send("diamond-community:active",{active});if(active&&ready&&sentView!==requestedView){send("diamond-community:view",{view:requestedView});sentView=requestedView;}if(!active)sentView=null;if(!permitted()&&document.body.classList.contains("browser-private-mode")){wanted=false;clearAccount();frame.remove();frame=null;ready=false;composer.hidden=true;stage.hidden=false;}}
  function close(){autoOpen=false;wanted=false;clearAccount();send("diamond-community:active",{active:false});if(frame)frame.hidden=true;composer.hidden=true;stage.hidden=false;openButton.textContent="Open Community Chat";openButton.setAttribute("aria-expanded","false");}
  function open(view=requestedView){if(!permitted()){if(typeof browserNotice==="function")browserNotice("Open Community Chat in a regular DiamondSite tab.");return;}requestedView=Object.hasOwn({global:1,members:1,private:1},view)?view:"global";wanted=true;stage.hidden=true;composer.hidden=true;openButton.textContent="Close Community Chat";openButton.setAttribute("aria-expanded","true");if(!frame){frame=document.createElement("iframe");frame.title="DiamondSite Community Chat";frame.id="homeGlobalCommunity";frame.src="/community.html";frame.referrerPolicy="no-referrer";frame.setAttribute("sandbox","allow-same-origin allow-scripts allow-forms allow-modals");frame.setAttribute("allow","camera 'none'; microphone 'none'; display-capture 'none'; geolocation 'none'");stage.after(frame);}sync();}
- document.getElementById("homeCommunityAccountLogo")?.addEventListener("click",()=>{clearAccount();accountWanted=true;open();requestAccount();});
- openButton.addEventListener("click",()=>wanted?close():open("global"));composer.addEventListener("click",()=>open("global"));
- card.addEventListener("click",e=>{const button=e.target.closest?.("[data-community-preview-view]");if(!button)return;open(button.dataset.communityPreviewView);});
+ // A touch can end on the intended control while the mobile page reflows;
+ // the synthesized click may then land on an unrelated ancestor. Handle a
+ // stationary native tap on these explicit buttons, but never a swipe.
+ function bindTap(button,action){
+  if(!button)return;let touch=null,lastTap=0;
+  button.addEventListener("touchstart",e=>{const t=e.touches.length===1&&e.touches[0];touch=t?{id:t.identifier,x:t.clientX,y:t.clientY}:null;},{passive:true});
+  button.addEventListener("touchmove",e=>{if(!touch)return;const t=Array.from(e.touches).find(t=>t.identifier===touch.id);if(!t||Math.hypot(t.clientX-touch.x,t.clientY-touch.y)>12)touch=null;},{passive:true});
+  button.addEventListener("touchcancel",()=>{touch=null;},{passive:true});
+  button.addEventListener("touchend",e=>{if(!touch)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===touch.id),start=touch;touch=null;if(!t||Math.hypot(t.clientX-start.x,t.clientY-start.y)>12)return;if(e.cancelable)e.preventDefault();lastTap=Date.now();action();},{passive:false});
+  button.addEventListener("click",e=>{if(e.detail&&Date.now()-lastTap<500)return;action();});
+ }
+ bindTap(document.getElementById("homeCommunityAccountLogo"),()=>{clearAccount();accountWanted=true;open();requestAccount();});
+ bindTap(openButton,()=>wanted?close():open("global"));bindTap(composer,()=>open("global"));
+ for(const button of card.querySelectorAll("[data-community-preview-view]"))bindTap(button,()=>open(button.dataset.communityPreviewView));
  async function signIn(){
   if(!wanted||!permitted())return;
   try{const r=await fetch("/api/community-auth/start",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:"{}",cache:"no-store"});const body=await r.json();
