@@ -1924,7 +1924,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       const coverage=data?.partial===true?' · Partial coverage: some sources are unavailable or still incomplete.':'';
       statusEl.textContent=shown.length?shown.length+' results shown · '+publishers.size+' website domains · '+(sources.length?'Sources: '+sources.slice(0,5).join(', ')+(sources.length>5?' + '+(sources.length-5)+' more':''):'No source labels')+coverage+(tail?' · '+tail:''):(data?.notice||'No matching public results were returned.')+coverage+(tail?' · '+tail:'');
     }
-    const PAGED_SEARCH_SOURCES={all:['duckduckgo','bing','brave','mojeek'],web:['duckduckgo','bing','brave','mojeek'],news:['duckduckgo','bing','brave','yahoo','google-news'],images:['commons','nasa','bing-images','archive'],videos:['bing-video','brave-video'],shopping:['bh']};
+    const PAGED_SEARCH_SOURCES={all:['duckduckgo','bing','brave','mojeek','index'],web:['duckduckgo','bing','brave','mojeek','index'],news:['duckduckgo','bing','brave','yahoo','google-news'],images:['commons','nasa','bing-images','archive'],videos:['bing-video','brave-video'],shopping:['bh']};
     const pagedSelectors={all:'[data-search-result]',web:'[data-search-result]',news:'[data-search-result]',images:'.image-card',videos:'.video-card',shopping:'.shopping-card'};
     function updateCategoryStatus(category,data,tail=''){
       if(['all','web','news'].includes(category)){updateWebResultStatus(data,tail);return}
