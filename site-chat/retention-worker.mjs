@@ -1,0 +1,12 @@
+export async function purgeExpired(db,now){
+ if(!db||!Number.isSafeInteger(now)||now<=0)throw Error("Invalid retention binding");
+ await db.batch([
+  db.prepare("DELETE FROM sitechat_account_pending WHERE token_hash IN (SELECT token_hash FROM sitechat_account_pending WHERE expires_at<=?1 ORDER BY expires_at LIMIT 100)").bind(now),
+  db.prepare("DELETE FROM sitechat_account_sessions WHERE token_hash IN (SELECT token_hash FROM sitechat_account_sessions WHERE expires_at<=?1 ORDER BY expires_at LIMIT 100)").bind(now),
+  db.prepare("DELETE FROM sitechat_account_ingress WHERE digest IN (SELECT digest FROM sitechat_account_ingress WHERE expires_at<=?1 ORDER BY expires_at LIMIT 100)").bind(now)
+ ]);
+}
+export default {
+ async scheduled(_event,env){await purgeExpired(env.SITECHAT_ACCOUNT_DB,Math.floor(Date.now()/1000));},
+ fetch(){return new Response(null,{status:404,headers:{"cache-control":"no-store"}});}
+};
