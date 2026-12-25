@@ -22,4 +22,4 @@ jobs:
           path: .canonical-composer-fixture
       - run: |
           openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/community-fixture.key -out /tmp/community-fixture.crt -days 1 -subj /CN=synthetic.invalid
-          FIXTURE_TLS_KEY=/tmp/community-fixture.key FIXTURE_TLS_CERT=/tmp/community-fixture.crt node --test community/test/oauth-browser.test.mjs
+          FIXTURE_TLS_KEY=/tmp/community-fixture.key FIXTURE_TLS_CERT=/tmp/community-fixture.crt node --test community/test/oauth-browser.test.mjs community/test/account-only-browser.test.mjs
