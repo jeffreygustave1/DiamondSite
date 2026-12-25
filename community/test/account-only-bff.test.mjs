@@ -21,7 +21,7 @@ async function begin(env){const r=await accountRequest(startReq(),env);assert.eq
 function issuer(a,options={}){let requests=[];const f=async(url,opts)=>{requests.push(url);assert.equal(opts.redirect,"manual");assert.equal(opts.cache,"no-store");if(url===GATEWAY+"/token"){const p=opts.body;assert.equal(p.get("client_id"),CLIENT);assert.equal(p.get("redirect_uri"),CALLBACK);assert.equal(p.get("code"),"synthetic-code");assert.equal(b64(await crypto.subtle.digest("SHA-256",enc.encode(p.get("code_verifier")))),a.searchParams.get("code_challenge"));if(options.outage)return Response.json({}, {status:503});return Response.json({access_token:"synthetic_access_token_1234567890",token_type:"Bearer",id_token:await signed({nonce:a.searchParams.get("nonce"),preferred_username:"fixture-member","https://diamondbot.pages.dev/claims/diamond_account_verified":true,at_hash:b64((await crypto.subtle.digest("SHA-512",enc.encode("synthetic_access_token_1234567890"))).slice(0,32)),...options.claims})});}if(url===GATEWAY+"/keys")return Response.json(jwks);if(url===GATEWAY+"/userinfo"){assert.equal(opts.headers.authorization,"Bearer synthetic_access_token_1234567890");return Response.json({sub:options.sub??"fixture-subject",preferred_username:"fixture-member","https://diamondbot.pages.dev/claims/diamond_account_verified":options.verified!==false,email:"private@example.invalid"});}throw Error("unexpected URL");};return {f,requests};}
 function accountPath(path,cookie="",extra={}){return new Request(ORIGIN+"/api/identity/account-"+path,{method:"POST",headers:{...common,cookie,...extra},body:"{}"});}
 test("Cloud-only signed account session; no member/messaging grant, no tokens returned",async()=>{
- const e=local(),{a,cookie}=await begin(e),i=issuer(a),r=await accountRequest(callback(a,cookie),e,i.f);
+ const e=local(),{a,cookie}=await begin(e),i=issuer(a,{claims:{iat:now(),exp:now()+36000}}),r=await accountRequest(callback(a,cookie),e,i.f);
  assert.equal(r.status,303);assert.equal(r.headers.get("location"),"/account.html");
  const member=cookieFrom(r,memberName);assert.ok(member);assert.match(r.headers.getSetCookie()[0],/Secure; HttpOnly; SameSite=Strict/);
  assert.equal((await accountRequest(callback(a,cookie),e,i.f)).status,401);
@@ -44,7 +44,7 @@ test("Cloud-only signed account session; no member/messaging grant, no tokens re
 });
 test("disabled, invalid verified claims, nonce/audience/subject mismatch, hash mismatch fail closed",async()=>{
  assert.equal((await accountRequest(startReq(),{})).status,503);
- for(const opt of [{verified:false},{sub:"other"},{claims:{aud:"wrong"}},{claims:{nonce:"wrong"}},{claims:{at_hash:"wrong"}},{claims:{"https://diamondbot.pages.dev/claims/diamond_account_verified":false}},{claims:{preferred_username:"other-member"}}]){
+ for(const opt of [{verified:false},{sub:"other"},{claims:{exp:now()+36001}},{claims:{aud:"wrong"}},{claims:{nonce:"wrong"}},{claims:{at_hash:"wrong"}},{claims:{"https://diamondbot.pages.dev/claims/diamond_account_verified":false}},{claims:{preferred_username:"other-member"}}]){
   const e=local(),{a,cookie}=await begin(e),i=issuer(a,opt),r=await accountRequest(callback(a,cookie),e,i.f);
   assert.equal(r.status,401,JSON.stringify(opt));assert.equal(e.SITECHAT_ACCOUNT_DB.raw.prepare("SELECT count(*) n FROM sitechat_account_sessions").get().n,0);
  }
