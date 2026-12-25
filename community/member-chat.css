@@ -61,3 +61,25 @@ html:not([data-sitechat-standalone]) #conversation{padding:0}
 html:not([data-sitechat-standalone]) #conversationTitle,html:not([data-sitechat-standalone]) #conversationNote{display:none}
 html:not([data-sitechat-standalone]) .community-account-menu{top:0;left:0;z-index:100}
 html:not([data-sitechat-standalone]) #workspace>.member-composer{margin-top:6px}
+
+
+/* Message actions: unobtrusive, accessible champagne glass, never inline reporting clutter. */
+html,body{color:#e8decd}
+#messages .community-message{position:relative;padding:9px 5px;border-bottom:1px solid rgba(220,184,133,.20);color:#e8decd}
+.community-message-heading{display:flex;align-items:center;gap:6px;min-width:0}
+.community-message-heading strong{min-width:0;overflow-wrap:anywhere;color:#e6ccaa;font-weight:650}
+.community-message-heading time{font-size:11px;margin-left:0;color:#c5b7a4;flex:none}
+#messages .community-message p{color:#f0e6d7}
+#messages .community-message-options{margin-left:auto;flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;padding:0;font-size:18px;line-height:1;background:rgba(216,183,137,.055);color:#e8d3b0;border:1px solid rgba(220,184,133,.36);border-radius:10px}
+#messages .community-message-options:hover,#messages .community-message-options[aria-expanded=true]{background:rgba(216,183,137,.15);border-color:rgba(220,184,133,.68)}
+.community-message-menu{margin:5px 0 0 auto;width:min(224px,100%);padding:10px;border:1px solid rgba(220,184,133,.55);border-radius:13px;background:rgba(48,39,29,.91);box-shadow:0 8px 26px #0004;backdrop-filter:blur(18px);color:#e9dbc5;position:relative;z-index:10}
+.community-message-menu fieldset{min-width:0;border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:5px}
+.community-message-menu legend{font-size:12px;color:#d9c3a0;margin-bottom:6px}
+.community-message-menu label{position:relative;display:block;margin:0;cursor:pointer}
+.community-message-menu label input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.community-message-menu label span{display:block;padding:6px 8px;font-size:12px;line-height:1.2;border:1px solid rgba(220,184,133,.27);border-radius:8px;color:#e8decd;background:rgba(216,183,137,.06)}
+.community-message-menu label input:checked+span{border-color:#e1c49a;background:rgba(216,183,137,.22);color:#fff1d8}
+.community-message-menu label input:focus-visible+span{outline:2px solid #e1c49a;outline-offset:2px}
+.community-message-actions{display:flex;gap:6px;margin-top:9px}
+#messages .community-message-actions button{flex:1;min-height:32px;border-radius:9px;background:rgba(216,183,137,.10);border:1px solid rgba(220,184,133,.4);color:#ead7b5;font-size:12px}
+#messages .community-message-actions button:disabled{opacity:.45;cursor:default}
