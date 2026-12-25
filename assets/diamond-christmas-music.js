@@ -9,7 +9,7 @@ const KEY="diamondsite-christmas-music-v1",LEASE="diamondsite-christmas-audio-ow
 const defaults={volume:10,muted:false,behavior:"continue",lastBehavior:"continue"};
 const safeRead=(key)=>{try{return JSON.parse(localStorage.getItem(key)||"null")}catch{return null}};
 function read(){const r=safeRead(KEY)||{};return {volume:Number.isFinite(r.volume)?Math.round(Math.min(100,Math.max(0,r.volume))):10,muted:r.muted===true,behavior:["continue","home","off"].includes(r.behavior)?r.behavior:"continue",lastBehavior:r.lastBehavior==="home"?"home":"continue"};}
-let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false,bufferSource=null,decodedBuffer=null;
+let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false,bufferSource=null,decodedBuffer=null,autoAttempted=false,buttonIntent=null;
 const owner=globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(prefs))}catch{}render()}
 function seasonal(){const d=new Date(),root=document.documentElement.dataset;return d.getMonth()===11&&d.getDate()===25&&root.background==="live"&&root.liveBackground==="diamond"&&!document.body.classList.contains("browser-private-mode")}
@@ -118,6 +118,8 @@ function claim(){
 function tryStart(gesture=false){
  if(gesture)requested=true;
  if(!canStart()||claiming)return;
+ if(!gesture&&!started&&autoAttempted)return;
+ if(!gesture&&!started)autoAttempted=true;
  if(release){if(gesture&&ctx?.state!=="running")ctx.resume().then(render).catch(()=>{blocked=true;render()});return}
  if(!createAudio())return;
  if(ctx.state==="running"){blocked=false;claim();return}
@@ -138,8 +140,15 @@ function sync(){
  lastVisibleHome=active&&home()&&!document.hidden;
  render();
 }
+// Preserve the action the member saw when they began the click. A
+// browser can unlock audio at pointer/keyboard activation and emit a late
+// play event before click; that must not convert Play into a mute action.
+button.addEventListener("pointerdown",()=>{buttonIntent=button.getAttribute("aria-pressed")==="true"?"mute":"play"});
+button.addEventListener("pointercancel",()=>{buttonIntent=null});
+button.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")buttonIntent=button.getAttribute("aria-pressed")==="true"?"mute":"play"});
 button.addEventListener("click",()=>{
- if(isPlaying()){prefs.muted=true;save();stop();return}
+ const intent=buttonIntent||(button.getAttribute("aria-pressed")==="true"?"mute":"play");buttonIntent=null;
+ if(intent==="mute"){prefs.muted=true;save();stop();return}
  prefs.muted=false;if(prefs.behavior==="off")prefs.behavior=prefs.lastBehavior;if(prefs.volume===0)prefs.volume=10;
  save();blocked=false;otherTab=false;tryStart(true);
 });
