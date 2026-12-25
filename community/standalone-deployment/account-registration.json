@@ -1,0 +1,20 @@
+{
+  "status": "REVIEW_ONLY_NOT_REGISTERED",
+  "officialProduct": "Diamond Site Chat",
+  "origin": "https://diamondsitechat.pages.dev",
+  "redirectUri": "https://diamondsitechat.pages.dev/api/identity/account-callback?diamond_auth_callback=1",
+  "authorizationEndpoint": "https://diamondcloud.pages.dev/identity/authorize",
+  "tokenEndpoint": "https://diamondcloud.pages.dev/identity/token",
+  "jwksEndpoint": "https://diamondcloud.pages.dev/identity/keys",
+  "userinfoEndpoint": "https://diamondcloud.pages.dev/identity/userinfo",
+  "expectedSignedIssuer": "https://diamondbot.pages.dev/api/auth",
+  "clientId": "GENERATE_UNIQUE_PUBLIC_ID_VIA_CLOUD_REVIEWED_REGISTRATION",
+  "scopes": ["openid", "profile"],
+  "requirePkce": "S256",
+  "consent": "explicit",
+  "grantTypes": ["authorization_code"],
+  "responseTypes": ["code"],
+  "tokenEndpointAuthMethod": "none",
+  "communityPosting": false,
+  "accountBinding": "SITECHAT_ACCOUNT_DB"
+}

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test community/test/oauth-bff.test.mjs community/test/member-chat.test.mjs
+      - run: node --test community/test/oauth-bff.test.mjs community/test/member-chat.test.mjs community/test/account-only-bff.test.mjs
       - run: node --check community/member-chat.js && python community/build-standalone-panel.py
       - run: npm install --no-save --no-package-lock playwright@1.66.0 && npx playwright install chromium
       - uses: actions/checkout@v4
