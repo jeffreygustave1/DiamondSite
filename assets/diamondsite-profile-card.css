@@ -10,6 +10,26 @@ body #browserShell #diamondSiteIdentityStatus{font-size:12px!important;text-alig
 body #browserShell #diamondSiteAccountPreview :is(button.diamond-id-button,.site-profile-action){display:block!important;box-sizing:border-box;width:100%!important;min-width:0;min-height:36px!important;height:auto!important;flex:none!important;padding:8px 10px!important;border:1px solid rgba(190,139,96,.62);border-radius:10px!important;background:transparent;white-space:normal!important;overflow-wrap:anywhere;text-align:center!important;font:inherit;font-size:12px!important;font-weight:650;color:inherit!important;cursor:pointer;text-decoration:none!important;margin:2px 0 0!important}
 body #browserShell #diamondSiteAccountPreview :is(button.diamond-id-button,.site-profile-action):focus-visible{outline:2px solid #e4bf8a;outline-offset:2px}
 body #browserShell #diamondSiteAccountPreview :is(button.diamond-id-button,a.site-profile-action,small)[hidden]{display:none!important}
-body #browserShell #diamondSiteProfilePhotoNote{max-width:100%;font-size:11px;line-height:1.4;color:inherit;opacity:.8;text-align:center}
 @media(max-width:900px){body #browserShell #memberAvatar{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;flex-basis:40px!important}.site-account-picture{width:86px!important;height:86px!important}}
 @media(max-width:360px){body #browserShell #memberAvatar{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;max-width:36px!important;flex-basis:36px!important}}
+/* The circular profile is the action trigger, just like Cloud. */
+body #browserShell #diamondSiteProfilePicture{width:96px!important;height:96px!important;min-width:96px!important;min-height:96px!important;max-width:96px!important;max-height:96px!important;padding:0!important;flex:0 0 96px!important;cursor:pointer}
+body #browserShell #diamondSiteProfilePicture:disabled{cursor:default;opacity:1!important}
+body #browserShell #diamondSiteProfilePicture:focus-visible{outline:2px solid #e4bf8a!important;outline-offset:3px}
+body #browserShell #diamondSiteProfileId{font-size:10px!important;line-height:1.35;max-width:100%;overflow-wrap:anywhere;color:inherit;opacity:.82;text-align:center}
+body #browserShell #diamondSiteAccountPreview :is(#diamondSiteProfileId,#diamondSiteIdentityStatus,#diamondSiteProfilePictureActions)[hidden]{display:none!important}
+body #browserShell #diamondSiteProfilePictureActions{display:grid;gap:5px;align-items:stretch;width:100%;min-width:0;margin:4px 0 0;padding:5px 0}
+body #browserShell #diamondSiteProfilePictureActions .site-profile-action{margin:0!important}
+#diamondSiteProfileViewDialog:not([open]){display:none!important}
+#diamondSiteProfileViewDialog[open]{position:fixed;inset:0;margin:auto;display:flex;flex-direction:column;align-items:center;gap:9px;width:min(340px,calc(100vw - 24px));max-height:calc(100dvh - 28px);padding:18px;overflow:auto;border:1px solid rgba(190,139,96,.7);border-radius:18px;box-sizing:border-box;background:linear-gradient(145deg,#2a231c,#15120f);color:#f4e2cd;text-align:center;box-shadow:0 16px 80px #0008}
+#diamondSiteProfileViewDialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+#diamondSiteProfileViewTitle{font-size:19px;margin:0 0 2px;color:inherit}
+#diamondSiteProfileViewDialog .site-profile-view-picture{position:relative;width:min(236px,100%);aspect-ratio:1;flex:none;overflow:hidden;border-radius:50%;border:1px solid rgba(190,139,96,.72);background:rgba(255,255,255,.04);box-sizing:border-box}
+#diamondSiteProfileViewPhoto{position:absolute;inset:12%;width:76%;height:76%;border-radius:50%;object-fit:contain;pointer-events:none}
+#diamondSiteProfileViewPhoto.custom{inset:0;width:100%;height:100%;object-fit:cover}
+#diamondSiteProfileViewName,#diamondSiteProfileViewId{max-width:100%;overflow-wrap:anywhere;color:inherit}
+#diamondSiteProfileViewId{font-size:11px;opacity:.82}
+#diamondSiteProfileViewClose{min-height:36px;padding:7px 20px;border:1px solid rgba(190,139,96,.62);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#diamondSiteProfileViewClose:focus-visible{outline:2px solid #e4bf8a;outline-offset:2px}
+html[data-theme="light"] #diamondSiteProfileViewDialog[open]{background:linear-gradient(145deg,#fffaf4,#e9dfd5);color:#47362b}
+@media(max-width:900px){body #browserShell #diamondSiteProfilePicture{width:86px!important;height:86px!important;min-width:86px!important;min-height:86px!important;max-width:86px!important;max-height:86px!important;flex-basis:86px!important}}
