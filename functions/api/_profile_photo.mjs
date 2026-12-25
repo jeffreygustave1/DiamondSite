@@ -20,7 +20,16 @@ const same=(r,get=false)=>r.headers.get('x-diamond-profile')==='1'&&(!r.headers.
 const exactScope=v=>{const a=String(v||'').split(/ +/);return a.length===3&&new Set(a).size===3&&SCOPE.split(' ').every(x=>a.includes(x));};
 async function readBounded(response,max){const r=response.body?.getReader();if(!r)throw Error();let n=0,parts=[];try{for(;;){const x=await r.read();if(x.done)break;n+=x.value.byteLength;if(n>max)throw Error();parts.push(x.value);}}finally{try{await r.cancel()}catch{}}const b=new Uint8Array(n);let off=0;for(const p of parts){b.set(p,off);off+=p.length;}return b;}
 async function object(r,max=32768){if(!r.ok)throw Error();const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBounded(r,max)));if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}
-const outbound=(fetchImpl,url,options={})=>fetchImpl(url,{...options,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+// Worker subrequests do not support redirect:'error' on all runtimes.
+ // Explicitly forbid every redirect without opting into automatic follow.
+ const outbound=async(fetchImpl,url,options={})=>{
+  const target=new URL(url);
+  if(target.origin!==new URL(UPSTREAM).origin||target.search||target.hash||target.username||target.password||!['/api/auth/oauth2/userinfo','/api/auth/oauth2/token','/api/auth/jwks','/api/identity/scoped-profile-photo'].includes(target.pathname))throw Error('Invalid issuer route');
+  const headers=new Headers(options.headers);headers.set('cache-control','no-store');headers.set('pragma','no-cache');
+  const response=await fetchImpl(target.href,{...options,headers,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
+  if(response.status>=300&&response.status<400)throw Error('Unexpected issuer redirect');
+  return response;
+ };
 const key=async env=>crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('site-profile-authority\0'+env.SITEPROFILE_AUTH_SECRET)),{name:'AES-GCM'},false,['encrypt','decrypt']);
 async function seal(env,digest,token){const iv=crypto.getRandomValues(new Uint8Array(12)),v=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(digest)},await key(env),enc.encode(token));return b64(iv)+'.'+b64(v);}
 async function open(env,digest,body){const [iv,c,...rest]=String(body).split('.');if(rest.length||!iv||!c)throw Error();return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:enc.encode(digest)},await key(env),unb64(c)));}
@@ -89,8 +98,12 @@ async function photo(req,env,fetchImpl){
  if(response.headers.get('content-type')!=='image/jpeg')return err(503,'PHOTO_UNAVAILABLE');
  const data=await readBounded(response,MAX);if(!data.length)return err(503,'PHOTO_UNAVAILABLE');const h=header();h.set('content-type','image/jpeg');h.set('x-diamond-sub',row.subject);return new Response(data,{headers:h});
 }
-export async function profilePhotoRequest(req,env,fetchImpl=fetch){
+export async function profilePhotoRequest(req,env,fetchImpl=null){
  const url=new URL(req.url);if(url.origin!==ORIGIN||!enabled(env))return err(503,'PROFILE_SERVICE_UNAVAILABLE');
+ // Production must use the same-account private service binding. No fallback
+ // to a public network route. An injected transport exists only for isolated
+ // tests of the exact issuer functions and signed synthetic sessions.
+ if(!fetchImpl){if(!env.SITEPROFILE_ISSUER?.fetch)return err(503,'PROFILE_SERVICE_UNAVAILABLE');fetchImpl=(target,options)=>env.SITEPROFILE_ISSUER.fetch(target,options);}
  try{
   if(url.pathname==='/api/profile-photo/callback')return await callback(req,env,fetchImpl);
   if(url.search)return err(400,'INVALID_REQUEST');
