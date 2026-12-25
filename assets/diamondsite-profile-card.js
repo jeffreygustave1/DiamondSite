@@ -12,9 +12,9 @@
   if([card,trigger,profilePopover,profileName,profileId,identityStatus,mainButton,picture,actions,upload,view,reconnect,dialog,viewPhoto,viewName,viewId,viewClose].some(x=>!x))return;
   const photos=[...document.querySelectorAll('#memberAvatar .site-profile-photo,#diamondSiteAccountPreview .site-profile-photo')];
   const fallback='/assets/diamondsite-tab.gif?v=full-fit-20261222b';
-  let expiryTimer=null,memberSubject='',canonicalPhoto='';
+  let expiryTimer=null,memberSubject='',displaySubject='',canonicalPhoto='';
   function clearCanonical(){if(canonicalPhoto)URL.revokeObjectURL(canonicalPhoto);canonicalPhoto='';}
-  window.DiamondSiteProfileCrop?.bind({account:()=>memberSubject,onSaved:(subject,blob)=>{if(subject!==memberSubject)return;clearCanonical();canonicalPhoto=URL.createObjectURL(blob);sync();}});
+  window.DiamondSiteProfileCrop?.bind({account:()=>displaySubject,proof:()=>memberSubject===displaySubject?window.DiamondIdentity?.getAccessToken?.():null,onSaved:(subject,blob)=>{if(subject!==displaySubject)return;clearCanonical();canonicalPhoto=URL.createObjectURL(blob);sync();}});
   // A verified UserInfo picture is optional. Avoid arbitrary external URLs,
   // SVG, credentials, cookies, tracking parameters and unsafe/oversized data.
   function supportedPicture(value){
@@ -49,9 +49,9 @@
       displayIdentity=!!identity&&typeof identity.sub==='string'&&identity.sub.length>0&&identity.sub.length<=256&&!!fullId(identity.diamondId)&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
       verified=displayIdentity&&sdk?.hasVerifiedAccount?.()===true;
     }catch{identity=null;connected=false;verified=false;displayIdentity=false;}
-    const subject=verified?identity.sub:'';
-    if(!subject||subject!==memberSubject){setActions(false);closeView();clearCanonical();window.DiamondSiteProfileCrop?.clear();}
-    memberSubject=subject;
+    const subject=verified?identity.sub:'',displayed=displayIdentity?identity.sub:'';
+    if(displayed!==displaySubject||!displayed){setActions(false);closeView();clearCanonical();window.DiamondSiteProfileCrop?.clear();}
+    displaySubject=displayed;memberSubject=subject;
     card.dataset.accountState=verified?'member':connected?'connected':'guest';
     const name=displayIdentity&&typeof identity.name==='string'&&!/[\x00-\x1f\x7f]/.test(identity.name)?identity.name.trim().slice(0,120):'';
     const full=displayIdentity?fullId(identity.diamondId):'';
@@ -61,15 +61,15 @@
     profileId.textContent=full;profileId.hidden=!displayIdentity;
     identityStatus.hidden=displayIdentity;
     if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign-in/up';}
-    const source=verified?(canonicalPhoto||supportedPicture(identity.picture)):'';
+    const source=displayIdentity?(canonicalPhoto||(verified?supportedPicture(identity.picture):'')):'';
     for(const photo of photos)display(photo,source);
-    picture.disabled=!verified;reconnect.hidden=!connected||verified;
-    if(dialog.open&&verified){display(viewPhoto,source);viewName.textContent=name||'DIAMOND ID';viewId.textContent=full;}
+    picture.disabled=!displayIdentity;reconnect.hidden=!connected||verified;
+    if(dialog.open&&displayIdentity){display(viewPhoto,source);viewName.textContent=name||'DIAMOND ID';viewId.textContent=full;byId('diamondSiteProfileViewStatus').hidden=!!source||verified;}
     if(identity&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now())expiryTimer=setTimeout(sync,Math.min(identity.expiresAt-Date.now()+1,2147483647));
-    return verified;
+    return displayIdentity;
   }
   picture.addEventListener('click',()=>{if(sync())setActions(actions.hidden);});
-  upload.addEventListener('click',event=>{event.preventDefault();if(!sync())return;setActions(false);window.DiamondSiteProfileCrop?.choose(memberSubject);});
+  upload.addEventListener('click',event=>{event.preventDefault();if(!sync())return;setActions(false);window.DiamondSiteProfileCrop?.choose(displaySubject);});
   view.addEventListener('click',()=>{
     if(!sync()||profilePopover.hidden||dialog.open||typeof dialog.showModal!=='function')return;
     setActions(false);dialog.showModal();sync();viewClose.focus({preventScroll:true});
@@ -82,8 +82,13 @@
   // exposed the next time it is opened; no listener touches browser navigation.
   new MutationObserver(()=>{if(profilePopover.hidden)setActions(false);}).observe(profilePopover,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('diamond:authenticated',sync);
-  window.addEventListener('diamond:signedout',sync);
-  trigger.addEventListener('click',sync);
+  window.addEventListener('diamond:signedout',()=>{sync();fetch('/api/profile-photo/logout',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Diamond-Profile':'1'}}).catch(()=>{});});
+  trigger.addEventListener('click',async()=>{if(!sync()||profilePopover.hidden||!displaySubject)return;const expected=displaySubject;
+    try{const r=await fetch('/api/profile-photo',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Diamond-Profile':'1','X-Diamond-Expected-Sub':expected,accept:'image/jpeg'}});
+      if(expected!==displaySubject)return;if(!r.ok||r.headers.get('content-type')!=='image/jpeg'||r.headers.get('x-diamond-sub')!==expected){clearCanonical();sync();return;}
+      const b=await r.blob();if(expected!==displaySubject||!b.size||b.size>131072)return;clearCanonical();canonicalPhoto=URL.createObjectURL(b);sync();
+    }catch{if(expected===displaySubject){clearCanonical();sync();}}
+  });
   window.addEventListener('pageshow',sync);
   window.addEventListener('focus',sync);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync();});

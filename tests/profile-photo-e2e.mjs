@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {randomBytes,createHash} from 'node:crypto';
+import {mkdtemp,readFile,writeFile,readdir,rm,symlink,mkdir,stat} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,extname} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+import {createRequire} from 'node:module';
+import {profilePhotoRequest} from '../functions/api/_profile_photo.mjs';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const bot=resolve(process.argv[2]),root=resolve(new URL('..',import.meta.url).pathname),dir=await mkdtemp(join(tmpdir(),'diamond-site-profile-e2e-'));
+const origin='https://diamondbot.pages.dev',site='https://diamondsite.pages.dev',cloud='https://diamondcloud.pages.dev',verified=origin+'/claims/diamond_account_verified';
+let sqlite,db,browser;
+function wrap(native){const stmt=(sql,params=[])=>{const s=native.prepare(sql);return {bind(...a){return stmt(sql,a)},first(){return s.get(...params)??null},all(){return {results:s.all(...params)}},run(){return {meta:{changes:Number(s.run(...params).changes)}}}};};return {native,prepare:stmt,batch(statements){native.exec('BEGIN IMMEDIATE');try{const r=statements.map(s=>s.run());native.exec('COMMIT');return r;}catch(e){native.exec('ROLLBACK');throw e;}}};}
+try{
+ await symlink(join(bot,'node_modules'),join(dir,'node_modules'),'dir');await mkdir(join(dir,'src'));
+ for(const f of await readdir(join(bot,'worker/src')))await writeFile(join(dir,'src',f),await readFile(join(bot,'worker/src',f)));
+ const entry=join(dir,'src/index.ts');await writeFile(entry,(await readFile(entry,'utf8')).replace('database: env.DB,','database: env.DB.native,'));
+ const bundle=join(dir,'worker.mjs');execFileSync(join(bot,'node_modules/.bin/esbuild'),[entry,'--bundle','--platform=node','--format=esm','--packages=external','--outfile='+bundle],{stdio:'ignore'});
+ const {default:worker}=await import(bundle);sqlite=new DatabaseSync(join(dir,'issuer.sqlite'));sqlite.exec('PRAGMA foreign_keys=ON');for(const f of (await readdir(join(bot,'worker/migrations'))).filter(f=>f.endsWith('.sql')).sort())sqlite.exec(await readFile(join(bot,'worker/migrations',f),'utf8'));
+ const issuerEnv={DB:wrap(sqlite),APP_ORIGIN:origin,BETTER_AUTH_SECRET:randomBytes(48).toString('hex'),DIAMOND_SITE_PROFILE_SCOPE_ENABLED:'1'};
+ const call=(path,options={})=>worker.fetch(new Request(origin+path,options),issuerEnv);
+ const password=randomBytes(24).toString('hex');
+ const signup=await call('/api/auth/sign-up/email',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'Fixture Member',username:'fixture_member',email:'fixture@example.invalid',password})});assert.equal(signup.status,200);
+ const user=(await signup.json()).user,issuerCookie=signup.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+ sqlite.prepare('UPDATE user SET emailVerified=1 WHERE id=?').run(user.id);
+ async function approve(url){
+  const u=new URL(url);const res=await call('/api/auth/oauth2/authorize?'+u.searchParams,{headers:{origin,cookie:issuerCookie,accept:'application/json'}});
+  const consent=new URL(res.headers.get('location')||(await res.json()).url,origin);assert.equal(consent.pathname,'/consent');
+  const signed=new Set(['sig','ba_param',...consent.searchParams.getAll('ba_param')]),query=new URLSearchParams([...consent.searchParams].filter(([k])=>signed.has(k))).toString();
+  const decision=await call('/api/auth/oauth2/consent',{method:'POST',headers:{origin,cookie:issuerCookie,'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:query})});
+  assert.equal(decision.status,200);return new URL((await decision.json()).url);
+ }
+ const verifier=randomBytes(32).toString('base64url'),callback=site+'/?diamond_auth_callback=1',client='xmc1CgdM5IByyuwAOFKOLPmvH6eBiyhc';const auth=new URL(cloud+'/identity/authorize');auth.search=new URLSearchParams({client_id:client,redirect_uri:callback,response_type:'code',scope:'openid profile',state:randomBytes(32).toString('base64url'),nonce:randomBytes(32).toString('base64url'),code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
+ const ordinary=await approve(auth),normal=await call('/api/auth/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:client,redirect_uri:callback,code:ordinary.searchParams.get('code'),code_verifier:verifier})});assert.equal(normal.status,200);const regular=await normal.json();
+ db=new DatabaseSync(join(dir,'site.sqlite'));db.exec(await readFile(join(root,'profile-photo/migrations/0001_scope_bff.sql'),'utf8'));
+ const env={SITEPROFILE_AUTH_ENABLED:'true',SITEPROFILE_AUTH_SECRET:randomBytes(48).toString('hex'),SITEPROFILE_AUTH_DB:wrap(db),COMMUNITY_EDGE_GUARD:{fetch:async()=>new Response(null,{status:204})}};
+ const issuerFetch=(url,options={})=>{
+  const u=new URL(url);
+  const routes={'/identity/token':'/api/auth/oauth2/token','/identity/userinfo':'/api/auth/oauth2/userinfo','/identity/keys':'/api/auth/jwks','/api/identity/scoped-profile-photo':'/api/identity/scoped-profile-photo'};
+  assert.ok(routes[u.pathname]);return call(routes[u.pathname],options);
+ };
+ const bff=(url,options={})=>profilePhotoRequest(new Request(url,options),env,issuerFetch);
+ const start=await bff(site+'/api/profile-photo/start',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','content-type':'application/json','cf-connecting-ip':'127.0.0.1'},body:JSON.stringify({sub:user.id,accessToken:regular.access_token})});assert.equal(start.status,200);
+ const pending=start.headers.getSetCookie()[0].split(';')[0],authorizationURL=(await start.json()).authorizationURL;
+ const returned=await approve(authorizationURL),authorized=await bff(returned,{headers:{cookie:pending}});
+ assert.equal(authorized.status,200);const authority=authorized.headers.getSetCookie().find(v=>v.startsWith('__Host-ds_photo_authority=')).split(';')[0];assert.ok(authority);
+ assert.equal((await bff(returned,{headers:{cookie:pending}})).status,400);
+ const unauthorized=await bff(site+'/api/profile-photo',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','x-diamond-expected-sub':user.id,'content-type':'image/jpeg'},body:new Uint8Array([1,2])});assert.equal(unauthorized.status,401);
+ const mismatch=await bff(site+'/api/profile-photo',{headers:{cookie:authority,'x-diamond-profile':'1','x-diamond-expected-sub':'other-subject'}});assert.equal(mismatch.status,401);
+ browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await context.newPage();
+ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
+ const fixture='window.DiamondIdentity={isSignedIn:()=>true,hasVerifiedAccount:()=>true,getIdentity:()=>('+JSON.stringify({sub:user.id,diamondId:'fixture_member',name:'Fixture Member',expiresAt:Date.now()+60000})+'),getAccessToken:()=>'+JSON.stringify(regular.access_token)+'};';
+ await context.addCookies([{name:authority.split('=')[0],value:authority.split('=')[1],domain:'diamondsite.pages.dev',path:'/',secure:true,httpOnly:true,sameSite:'Strict'}]);
+ let uploadCount=0;
+ await page.route('**/*',async route=>{
+  const r=route.request(),u=new URL(r.url());
+  if(u.origin===cloud&&u.pathname==='/diamond-identity.js')return route.fulfill({body:fixture,contentType:'text/javascript'});
+  if(u.origin!==site)return route.abort();
+  if(u.pathname.startsWith('/api/profile-photo')){
+   const headers=await r.allHeaders();
+   if(r.method()==='POST')headers.origin=site;
+   const body=r.postDataBuffer();
+   if(u.pathname==='/api/profile-photo'&&r.method()==='POST')uploadCount++;
+   const result=await bff(u,{method:r.method(),headers,...(body?{body}:{})});
+   return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:Buffer.from(await result.arrayBuffer())});
+  }
+  if(u.pathname.startsWith('/api/'))return route.fulfill({body:'{}',contentType:'application/json'});
+  try{const f=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!f.startsWith(root+'/')||!(await stat(f)).isFile())throw Error();return route.fulfill({body:await readFile(f),contentType:types[extname(f)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}
+ });
+ await page.goto(site,{waitUntil:'domcontentloaded'});await page.locator('#memberAvatar').click();await page.locator('#diamondSiteProfilePicture').click();
+ assert.deepEqual(await page.locator('#diamondSiteProfilePictureActions button').allTextContents(),['Upload my profile picture','View my profile picture']);
+ const chooserPromise=page.waitForEvent('filechooser');await page.locator('#diamondSiteProfilePhotoEditor').click();const picker=await chooserPromise;
+ const png=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=400;c.height=200;const x=c.getContext('2d');x.fillStyle='#c6772f';x.fillRect(0,0,200,200);x.fillStyle='#283e71';x.fillRect(200,0,200,200);return c.toDataURL('image/png').split(',')[1];}),'base64');
+ await picker.setFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});await page.locator('#diamondSiteCrop[open]').waitFor();
+ assert.equal(new URL(page.url()).origin,site);assert.equal(uploadCount,0);
+ await page.locator('#diamondSiteCropZoom').fill('2');await page.locator('#diamondSiteCropX').fill('750');await page.locator('#diamondSiteCropY').fill('250');
+ await page.waitForFunction(()=>document.getElementById('diamondSiteCropStatus').textContent.startsWith('Ready'));
+ await page.locator('#diamondSiteCropSave').click();await page.locator('#diamondSiteCrop').waitFor({state:'hidden'});assert.equal(uploadCount,1);
+ assert.match(await page.locator('#diamondSiteProfilePicture img').getAttribute('src'),/^blob:/);
+ const fromCloud=await call('/api/identity/profile-photo',{headers:{origin,cookie:issuerCookie}});assert.equal(fromCloud.status,200);const saved=new Uint8Array(await fromCloud.arrayBuffer());assert.ok(saved.length>100&&saved.length<=131072);
+ sqlite.prepare("UPDATE oauthAccessToken SET revoked=datetime('now') WHERE userId=? AND clientId=?").run(user.id,'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');
+ const revoked=await bff(site+'/api/profile-photo',{headers:{cookie:authority,'x-diamond-profile':'1','x-diamond-expected-sub':user.id}});assert.equal(revoked.status,401);
+ await context.close();console.log('PASS actual signed Better Auth dedicated scope consent, browser local picker/crop, same-origin BFF canonical Cloud save, revoked token and guest/mismatch denied');
+}finally{await browser?.close();db?.close();sqlite?.close();await rm(dir,{recursive:true,force:true});}

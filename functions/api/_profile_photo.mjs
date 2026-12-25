@@ -1,0 +1,90 @@
+import {verifyIDToken} from './_community_account.mjs';
+// Dedicated owner-profile BFF. Ordinary SDK access token proves the current
+// subject only during start; it is never stored or forwarded as write authority.
+const ORIGIN='https://diamondsite.pages.dev',GATEWAY='https://diamondcloud.pages.dev/identity',UPSTREAM='https://diamond-bot-api.jeffreygustave1.workers.dev/api/identity/scoped-profile-photo';
+const CLIENT='AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU',SCOPE='openid profile profile_photo:write',CALLBACK=ORIGIN+'/api/profile-photo/callback?diamond_auth_callback=1';
+const VERIFIED='https://diamondbot.pages.dev/claims/diamond_account_verified',PP='__Host-ds_photo_pending',PS='__Host-ds_photo_authority',TTL=300,MAX=131072,enc=new TextEncoder();
+const now=()=>Math.floor(Date.now()/1000),rand=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
+const b64=v=>btoa(String.fromCharCode(...new Uint8Array(v))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const sha=async s=>b64(await crypto.subtle.digest('SHA-256',enc.encode(s)));
+const header=()=>new Headers({'cache-control':'private, no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
+const json=(body,status=200,cookies=[])=>{const h=header();for(const c of cookies)h.append('set-cookie',c);return Response.json(body,{status,headers:h});};
+const err=(status,error)=>json({error},status);
+const cookie=(name,value,age,site='Strict')=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite='+site+'; Max-Age='+age;
+const readCookie=(req,name)=>{const a=(req.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(name+'='));return a.length===1&&/^[A-Za-z0-9_-]{43}$/.test(a[0].slice(name.length+1))?a[0].slice(name.length+1):null;};
+const enabled=e=>e.SITEPROFILE_AUTH_ENABLED==='true'&&e.SITEPROFILE_AUTH_DB&&typeof e.SITEPROFILE_AUTH_SECRET==='string'&&e.SITEPROFILE_AUTH_SECRET.length>=64&&e.COMMUNITY_EDGE_GUARD?.fetch;
+const q=(db,sql,...args)=>db.prepare(sql).bind(...args);
+const subject=v=>typeof v==='string'&&v.length>0&&v.length<=200&&!/[\x00-\x1f\x7f]/.test(v);
+const same=(r,get=false)=>r.headers.get('x-diamond-profile')==='1'&&(!r.headers.has('sec-fetch-site')||r.headers.get('sec-fetch-site')==='same-origin')&&(get?!r.headers.has('origin')||r.headers.get('origin')===ORIGIN:r.headers.get('origin')===ORIGIN);
+const exactScope=v=>{const a=String(v||'').split(/ +/);return a.length===3&&new Set(a).size===3&&SCOPE.split(' ').every(x=>a.includes(x));};
+async function readBounded(response,max){const r=response.body?.getReader();if(!r)throw Error();let n=0,parts=[];try{for(;;){const x=await r.read();if(x.done)break;n+=x.value.byteLength;if(n>max)throw Error();parts.push(x.value);}}finally{try{await r.cancel()}catch{}}const b=new Uint8Array(n);let off=0;for(const p of parts){b.set(p,off);off+=p.length;}return b;}
+async function object(r,max=32768){if(!r.ok)throw Error();const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBounded(r,max)));if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}
+const outbound=(fetchImpl,url,options={})=>fetchImpl(url,{...options,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+const key=async env=>crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('site-profile-authority\0'+env.SITEPROFILE_AUTH_SECRET)),{name:'AES-GCM'},false,['encrypt','decrypt']);
+async function seal(env,digest,token){const iv=crypto.getRandomValues(new Uint8Array(12)),v=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(digest)},await key(env),enc.encode(token));return b64(iv)+'.'+b64(v);}
+async function open(env,digest,body){const [iv,c,...rest]=String(body).split('.');if(rest.length||!iv||!c)throw Error();return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:enc.encode(digest)},await key(env),unb64(c)));}
+async function session(req,env){const token=readCookie(req,PS);if(!token)return null;const digest=await sha(token);const row=await q(env.SITEPROFILE_AUTH_DB,'SELECT subject,sealed,expires_at FROM siteprofile_session WHERE digest=? AND expires_at>?',digest,now()).first();return row?{...row,digest}:null;}
+async function guard(req,env){const ip=req.headers.get('CF-Connecting-IP')||'';if(!/^[0-9a-f:.]{3,64}$/i.test(ip))return false;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(env.SITEPROFILE_AUTH_SECRET+'\0profile\0'+Math.floor(now()/86400)+'\0'+ip))),n=>n.toString(16).padStart(2,'0')).join('');const result=await env.COMMUNITY_EDGE_GUARD.fetch('https://community-edge.internal/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({digest,action:'me'})});return result.status===204;}
+async function start(req,env,fetchImpl){
+ if(req.method!=='POST'||!same(req)||req.headers.get('content-type')!=='application/json')return err(403,'FORBIDDEN');
+ if(!await guard(req,env))return err(429,'TRY_LATER');
+ const body=await object(new Response(req.body),3000);if(Object.keys(body).length!==2||!subject(body.sub)||typeof body.accessToken!=='string'||!/^[A-Za-z0-9_-]{24,2048}$/.test(body.accessToken))return err(401,'VERIFIED_SESSION_REQUIRED');
+ const profile=await object(await outbound(fetchImpl,GATEWAY+'/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+body.accessToken}}));
+ if(profile.sub!==body.sub||profile[VERIFIED]!==true)return err(401,'VERIFIED_SESSION_REQUIRED');
+ const state=rand(),nonce=rand(),verifier=rand(),browser=rand(),db=env.SITEPROFILE_AUTH_DB,t=now();
+ const old=readCookie(req,PP),prior=readCookie(req,PS);
+ const batch=[q(db,'DELETE FROM siteprofile_pending WHERE digest IN (SELECT digest FROM siteprofile_pending WHERE expires_at<=? LIMIT 20)',t),q(db,'DELETE FROM siteprofile_session WHERE digest IN (SELECT digest FROM siteprofile_session WHERE expires_at<=? LIMIT 20)',t),q(db,'INSERT INTO siteprofile_pending(digest,state_hash,verifier,nonce,subject,expires_at) VALUES(?,?,?,?,?,?)',await sha(browser),await sha(state),verifier,nonce,body.sub,t+TTL)];
+ if(old)batch.unshift(q(db,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(old)));if(prior)batch.unshift(q(db,'DELETE FROM siteprofile_session WHERE digest=?',await sha(prior)));
+ await db.batch(batch);
+ const url=new URL(GATEWAY+'/authorize');url.search=new URLSearchParams({client_id:CLIENT,redirect_uri:CALLBACK,response_type:'code',scope:SCOPE,state,nonce,code_challenge:await sha(verifier),code_challenge_method:'S256'});
+ return json({authorizationURL:url.href},200,[cookie(PP,browser,TTL,'Lax'),cookie(PS,'',0)]);
+}
+function popupResult(success,cookies=[]){const h=header();h.set('content-type','text/html; charset=utf-8');h.set('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");for(const c of cookies)h.append('set-cookie',c);return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIAMOND profile picture</title><body style="background:#171412;color:#f0ddc5;font:16px system-ui;padding:24px"><h1>'+ (success?'Profile picture update authorized':'Profile picture authorization not completed')+'</h1><p>'+ (success?'Return to DiamondSite to save your cropped picture.':'Close this window and retry from DiamondSite.')+'</p></body></html>',{status:success?200:400,headers:h});}
+async function callback(req,env,fetchImpl){
+ const url=new URL(req.url),p=url.searchParams,browser=readCookie(req,PP),state=p.get('state'),code=p.get('code'),clear=[cookie(PP,'',0,'Lax')];
+ if(req.method!=='GET'||!browser||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||p.get('diamond_auth_callback')!=='1'||['state','diamond_auth_callback','code','error','iss','error_description','error_uri'].some(k=>p.getAll(k).length>1))return popupResult(false,clear);
+ const db=env.SITEPROFILE_AUTH_DB,pending=await q(db,'DELETE FROM siteprofile_pending WHERE digest=? AND state_hash=? AND expires_at>? RETURNING nonce,verifier,subject',await sha(browser),await sha(state),now()).first();
+ if(!pending||p.has('error')||!code||code.length>2048||/[\x00-\x1f\x7f]/.test(code))return popupResult(false,clear);
+ const tokens=await object(await outbound(fetchImpl,GATEWAY+'/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',accept:'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,code,redirect_uri:CALLBACK,code_verifier:pending.verifier})}));
+ if(!exactScope(tokens.scope)||String(tokens.token_type).toLowerCase()!=='bearer'||!/^[A-Za-z]{32}$/.test(tokens.access_token)||typeof tokens.id_token!=='string'||!Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<1||tokens.expires_in>600)return popupResult(false,clear);
+ const jwks=await object(await outbound(fetchImpl,GATEWAY+'/keys',{headers:{accept:'application/json'}})),claims=await verifyIDToken(tokens.id_token,jwks,CLIENT,pending.nonce);
+ const profile=await object(await outbound(fetchImpl,GATEWAY+'/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+tokens.access_token}}));
+ const atHash=b64((await crypto.subtle.digest('SHA-512',enc.encode(tokens.access_token))).slice(0,32));
+ if(claims.sub!==pending.subject||profile.sub!==pending.subject||claims[VERIFIED]!==true||profile[VERIFIED]!==true||claims.at_hash!==atHash)return popupResult(false,clear);
+ const secret=rand(),digest=await sha(secret),ttl=Math.min(tokens.expires_in,TTL),expires=now()+ttl;
+ await q(db,'INSERT INTO siteprofile_session(digest,subject,sealed,expires_at) VALUES(?,?,?,?)',digest,pending.subject,await seal(env,digest,tokens.access_token),expires).run();
+ return popupResult(true,[...clear,cookie(PS,secret,ttl)]);
+}
+async function photo(req,env,fetchImpl){
+ if(!['GET','POST'].includes(req.method)||!same(req,req.method==='GET'))return err(403,'FORBIDDEN');
+ const row=await session(req,env),expected=req.headers.get('x-diamond-expected-sub');
+ if(!row||!subject(expected)||row.subject!==expected)return err(401,'PROFILE_AUTHORIZATION_REQUIRED');
+ const token=await open(env,row.digest,row.sealed);
+ let body;const headers={origin:ORIGIN,authorization:'Bearer '+token,accept:req.method==='GET'?'image/jpeg':'application/json'};
+ if(req.method==='POST'){if(req.headers.get('content-type')!=='image/jpeg')return err(415,'JPEG_REQUIRED');try{body=await readBounded(req,MAX);}catch{return err(413,'PHOTO_TOO_LARGE');}if(!body.length)return err(415,'JPEG_REQUIRED');headers['content-type']='image/jpeg';}
+ const response=await outbound(fetchImpl,UPSTREAM,{method:req.method,headers,...(body?{body}:{})});
+ if(!response.ok)return err([401,403,404,413,415,429].includes(response.status)?response.status:503,'PROFILE_REQUEST_UNAVAILABLE');
+ // The authority returns its own verified immutable subject; expected-sub is
+ // merely a mismatch guard, never a grant or owner lookup.
+ if(response.headers.get('x-diamond-sub')!==row.subject)return err(403,'SUBJECT_MISMATCH');
+ if(req.method==='POST'){const ack=await object(response,256);if(ack.ok!==true)return err(503,'SAVE_UNCONFIRMED');return json({ok:true,sub:row.subject});}
+ if(response.headers.get('content-type')!=='image/jpeg')return err(503,'PHOTO_UNAVAILABLE');
+ const data=await readBounded(response,MAX);if(!data.length)return err(503,'PHOTO_UNAVAILABLE');const h=header();h.set('content-type','image/jpeg');h.set('x-diamond-sub',row.subject);return new Response(data,{headers:h});
+}
+export async function profilePhotoRequest(req,env,fetchImpl=fetch){
+ const url=new URL(req.url);if(url.origin!==ORIGIN||!enabled(env))return err(503,'PROFILE_SERVICE_UNAVAILABLE');
+ try{
+  if(url.pathname==='/api/profile-photo/callback')return await callback(req,env,fetchImpl);
+  if(url.search)return err(400,'INVALID_REQUEST');
+  if(url.pathname==='/api/profile-photo/start')return await start(req,env,fetchImpl);
+  if(url.pathname==='/api/profile-photo/status'&&req.method==='GET'&&same(req,true)){const row=await session(req,env);if(!row||row.subject!==req.headers.get('x-diamond-expected-sub'))return json({authorized:false});
+   const token=await open(env,row.digest,row.sealed);
+   const upstream=await outbound(fetchImpl,GATEWAY+'/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+token}});
+   if(!upstream.ok)return json({authorized:false});
+   const profile=await object(upstream);return json({authorized:profile.sub===row.subject&&profile[VERIFIED]===true});}
+  if(url.pathname==='/api/profile-photo/logout'&&req.method==='POST'&&same(req)){const row=await session(req,env);if(row)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_session WHERE digest=?',row.digest).run();const pending=readCookie(req,PP);if(pending)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(pending)).run();return json({ok:true},200,[cookie(PS,'',0),cookie(PP,'',0,'Lax')]);}
+  if(url.pathname==='/api/profile-photo')return await photo(req,env,fetchImpl);
+  return err(404,'NOT_FOUND');
+ }catch{return url.pathname==='/api/profile-photo/callback'?popupResult(false,[cookie(PP,'',0,'Lax')]):err(503,'PROFILE_SERVICE_UNAVAILABLE');}
+}
