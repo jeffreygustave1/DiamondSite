@@ -2491,7 +2491,7 @@ function installDiamondTabOrder(strip,reorder){
   window.addEventListener('diamond:authenticated',updateIdentityButton);window.addEventListener('diamond:signedout',updateIdentityButton);updateIdentityButton();
   // Presentation only: immutable issuer username remains short in the SDK/backend.
   function displayDiamondId(value){const short=typeof value==='string'?value.replace(/@diamond\.com$/i,''):'';if(!/^[A-Za-z0-9._-]{3,32}$/.test(short))return '';const expected=short+'@Diamond.com';const canonical=window.DiamondIdentity?.formatId?.(short);return canonical===expected?canonical:expected;}
-  function renderIdentityLabel(value){const full=displayDiamondId(value);if(!full)return;const mainStatus=document.getElementById('diamondSiteIdentityStatus'),legacyButton=document.getElementById('diamondIdButton');if(status)status.textContent='Connected as '+full;if(mainStatus)mainStatus.textContent='Connected as '+full;if(legacyButton){legacyButton.textContent=full;legacyButton.setAttribute('aria-label','Signed in with DIAMOND ID '+full)}}
+  function renderIdentityLabel(value){const full=displayDiamondId(value);if(!full)return;const mainStatus=document.getElementById('diamondSiteIdentityStatus'),legacyButton=document.getElementById('diamondIdButton');if(status)status.textContent=full;if(legacyButton){legacyButton.textContent=full;legacyButton.setAttribute('aria-label','Signed in with DIAMOND ID '+full)}}
   window.addEventListener('diamond:authenticated',event=>{renderIdentityLabel(event.detail?.diamondId);refresh()});
   window.addEventListener('diamond:signedout',()=>{if(status)status.textContent='';const mainStatus=document.getElementById('diamondSiteIdentityStatus'),legacyButton=document.getElementById('diamondIdButton');if(mainStatus)mainStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';if(legacyButton){legacyButton.textContent='Continue with DIAMOND';legacyButton.setAttribute('aria-label','Continue with DIAMOND')}refresh()});
   window.addEventListener('diamond:identity-clicked',event=>{const full=displayDiamondId(event.detail?.diamondId);if(status&&full)status.textContent='DIAMOND ID: '+full});
@@ -2500,7 +2500,7 @@ function installDiamondTabOrder(strip,reorder){
 })();
 </script>
 <dialog id="diamondSiteProfileViewDialog" aria-labelledby="diamondSiteProfileViewTitle"><h2 id="diamondSiteProfileViewTitle">View profile</h2><div class="site-profile-view-picture"><img id="diamondSiteProfileViewPhoto" class="site-profile-view-photo" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Your profile picture" referrerpolicy="no-referrer"></div><strong id="diamondSiteProfileViewName"></strong><small id="diamondSiteProfileViewId"></small><button id="diamondSiteProfileViewClose" type="button">Close</button></dialog>
-<script src="/assets/diamondsite-profile-card.js?v=20261225.2"></script>
+<script src="/assets/diamondsite-profile-card.js?v=20261225.2a"></script>
 <section id="cinemaViewer" class="cinema-viewer" data-cinema-viewer role="dialog" aria-modal="true" aria-labelledby="cinemaViewerTitle" hidden>
   <div class="cinema-viewer-heading"><div><h2 id="cinemaViewerTitle" data-viewer-title>DiamondSite Cinema</h2><p data-viewer-meta></p></div><button type="button" data-viewer-close aria-label="Close full-size movie">✕ Close</button></div>
   <div class="cinema-viewer-stage" data-cinema-stage data-cinema-gesture aria-label="Full-size movie viewing area"></div>
