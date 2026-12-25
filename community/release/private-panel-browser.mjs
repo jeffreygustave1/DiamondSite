@@ -5,6 +5,7 @@ import {privateFixture} from './member-private.test.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
 const f=await privateFixture(),SITE='https://diamondsite.pages.dev',root=resolve(new URL('../..',import.meta.url).pathname),canonical=process.env.DIAMOND_CANONICAL_ASSETS;
+f.db.raw.exec(readFileSync(root+"/community/release/fixtures/0006_community_erasure.sql","utf8"));Object.assign(f.env,{COMMUNITY_ERASURE_SCHEMA_READY:"true",COMMUNITY_ERASURE_READY:"true"});
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg'};
 async function device(cookie,dims){
  const context=await browser.newContext({viewport:dims,isMobile:dims.width<600,hasTouch:dims.width<600,reducedMotion:'reduce'}),operations=[];
@@ -49,7 +50,19 @@ try{
  await b.frame.getByRole('button',{name:'Block',exact:true}).click();await b.frame.locator('#globalPanel').waitFor();await b.context.close();
  a=await device(f.a,{width:1366,height:900});await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
  await select(a,'private');await a.frame.getByText('No accepted friends yet.',{exact:true}).waitFor();assert.equal(await a.frame.locator('#privateRows button').count(),0);
+ await select(a,'global');
+ await a.page.locator('#homeCommunityAccountLogo').click();
+ await a.frame.locator('#showPrivacy').click();await a.frame.locator('#privacyPanel').waitFor();await a.frame.locator('#privacyPreview').click();await a.frame.locator('#privacyConfirmForm').waitFor();
+ assert.ok((await a.frame.locator('#privacyCounts').textContent()).includes('Nothing is removed'));
+ assert.equal((await f.call('me',{},f.a)).status,200);
+ await a.frame.locator('#privacyClose').click();
+ await a.page.locator('#homeCommunityAccountLogo').click();
+ await a.frame.locator('#showPrivacy').click();await a.frame.locator('#privacyPreview').click();await a.frame.locator('#privacyConfirmForm').waitFor();
+ await a.frame.locator('#privacyConfirmText').fill('WRONG');await a.frame.locator('#privacyConfirmForm button').click();assert.equal((await f.call('me',{},f.a)).status,200);
+ await a.frame.locator('#privacyConfirmText').fill('ERASE COMMUNITY');await a.frame.locator('#privacyConfirmForm button').click();
+ await a.frame.getByText('Removal accepted.',{exact:false}).waitFor();assert.equal((await f.call('me',{},f.a)).status,410);
+
  await a.page.evaluate(()=>document.body.classList.add('browser-private-mode'));await a.page.locator('#homeGlobalCommunity').waitFor({state:'detached'});
- console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, selected local export, author-only removal, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
+ console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, selected local export, author-only removal, owner-only Community erasure preview/confirm, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
  await a.context.close();
 }finally{await browser.close();f.db.raw.close();f.account.raw.close();}

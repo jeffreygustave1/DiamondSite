@@ -106,3 +106,66 @@ if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('private local export and auth
   assert.equal((await(await call('export-dm',{handle:'member-beta',consent:true},a)).json()).messages.length,1);
  }finally{db.raw.close();f.account.raw.close();}
 });
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('Community erasure preview and confirmed owner tombstone, bounded retry, peer content/report evidence retained',async()=>{
+ const f=await privateFixture(),{call,a,b,c,env,db}=f;
+ const {purgeErasure}=await import("../../functions/api/_community_erasure.mjs");
+ try{
+  db.raw.exec(readFileSync(new URL("./fixtures/0006_community_erasure.sql",import.meta.url),'utf8'));
+  assert.equal((await call('privacy-preview',{},a)).status,404);
+  Object.assign(env,{COMMUNITY_ERASURE_SCHEMA_READY:'true',COMMUNITY_ERASURE_READY:'true'});
+  assert.equal((await call('privacy-preview',{},'')).status,401);
+  assert.equal((await call('friend-request',{handle:'member-beta'},a)).status,201);
+  assert.equal((await call('friend-accept',{handle:'member-alpha'},b)).status,200);
+  const authored=await(await call('send-dm',{handle:'member-beta',text:'Own authored report evidence'},a)).json();
+  const peer=await(await call('send-dm',{handle:'member-alpha',text:'Peer authored retained'},b)).json();
+  assert.equal((await call('report',{messageId:authored.id,reason:'spam',consent:true},b)).status,201);
+  const pub=await(await call('send-global',{text:'Own public erased'},a)).json();assert.ok(pub.id);
+  const uid=db.raw.prepare("SELECT account_id FROM community_members WHERE handle='member-alpha'").get().account_id,other=db.raw.prepare("SELECT account_id FROM community_members WHERE handle='member-beta'").get().account_id;
+  const stamp=Math.floor(Date.now()/1000);
+  const ins=db.raw.prepare("INSERT INTO community_messages(sender,recipient,body,created_at) VALUES(?,?,?,?)");
+  for(let i=0;i<105;i++)ins.run(uid,other,'Synthetic authored batch '+i,stamp);
+  const firstPreview=await(await call('privacy-preview',{},a)).json();assert.equal(firstPreview.state,'preview');assert.equal(firstPreview.counts.authoredMessages,101);
+  assert.equal(db.raw.prepare("SELECT display_name FROM community_members WHERE account_id=?").get(uid).display_name,'Alpha');
+  const second=await(await call('privacy-preview',{},a)).json();
+  assert.equal((await call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:firstPreview.confirmationToken},a)).status,409);
+  assert.equal((await call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:second.confirmationToken},c)).status,409);
+  assert.equal((await call('privacy-confirm',{confirm:'wrong',confirmationToken:second.confirmationToken},a)).status,400);
+  db.raw.prepare('UPDATE community_erasure_requests SET preview_expires_at=? WHERE account_id=?').run(stamp-1,uid);
+  assert.equal((await call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:second.confirmationToken},a)).status,409);
+  const last=await(await call('privacy-preview',{},a)).json();
+  const tries=await Promise.all([call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:last.confirmationToken},a),call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:last.confirmationToken},a)]);
+  assert.ok(tries.some(x=>x.status===202));assert.ok(tries.every(x=>[200,202].includes(x.status)));
+  assert.equal((await call('me',{},a)).status,410);
+  assert.equal((await call('activate',{displayName:'Recreate',consent:true,discoverable:true,dmAllowed:true},a)).status,410);
+  assert.equal((await call('send-global',{text:'Denied'},a)).status,410);
+  assert.equal((await call('dm',{handle:'member-alpha'},b)).status,404);
+  assert.equal((await(await call('global',{},b)).json()).messages.some(x=>x.body==='Own public erased'),false);
+  assert.equal((await(await call('friends',{},b)).json()).friends.length,0);
+  assert.throws(()=>ins.run(uid,other,'stale writer',stamp),/Community account erased/);
+  assert.throws(()=>ins.run(other,uid,'stale peer writer',stamp),/Community account erased/);
+  assert.equal(db.raw.prepare("SELECT display_name FROM community_members WHERE account_id=?").get(uid).display_name,'Removed member');
+  assert.equal((await(await call('privacy-status',{},a)).json()).state,'pending');
+  const day=Math.floor(Date.now()/86400000);
+  db.raw.prepare("UPDATE community_guest_ingress SET count=1200 WHERE digest=?").run("private-day:"+day);
+  assert.equal((await call('friends',{},b)).status,429);
+  assert.equal((await call('privacy-status',{},a)).status,200);
+  db.raw.prepare("UPDATE community_guest_ingress SET count=1 WHERE digest=?").run("private-day:"+day);
+  await purgeErasure(db,stamp);assert.equal((await(await call('privacy-status',{},a)).json()).state,'pending');
+  assert.ok(db.raw.prepare('SELECT count(*) n FROM community_messages WHERE sender=?').get(uid).n>1);
+  await purgeErasure(db,stamp);await purgeErasure(db,stamp);
+  assert.equal((await(await call('privacy-status',{},a)).json()).state,'complete');
+  assert.equal(db.raw.prepare('SELECT count(*) n FROM community_messages WHERE sender=?').get(uid).n,1);
+  assert.equal(db.raw.prepare('SELECT body FROM community_messages WHERE id=?').get(peer.id).body,'Peer authored retained');
+  assert.equal(db.raw.prepare('SELECT count(*) n FROM community_reports WHERE message_id=?').get(authored.id).n,1);
+  const privateMod=await f.signIn('private-mod-sub','private-reviewer');
+  assert.equal((await call('activate',{displayName:'Private reviewer',consent:true,discoverable:false,dmAllowed:false},privateMod)).status,200);
+  const reported=(await(await call('moderation-list',{},privateMod)).json()).reports;
+  assert.equal(reported.some(x=>x.body==='Own authored report evidence'),true);
+  assert.equal((await call('moderation-list',{},b)).status,403);
+  assert.equal(db.raw.prepare('SELECT token_hash FROM community_erasure_requests WHERE account_id=?').get(uid).token_hash,null);
+  assert.equal((await call('privacy-status',{},a,ORIGIN,{...env,COMMUNITY_ERASURE_READY:'false'})).status,200);
+  assert.equal((await(await call('privacy-status',{},c)).json()).state,'none');
+  assert.equal((await call('me',{},c)).status,200);
+ }finally{db.raw.close();f.account.raw.close();}
+});

@@ -1,3 +1,4 @@
+import {schemaReady} from "./_community_erasure.mjs";
 const COOKIE="__Host-ds_public_guest",TTL=1800,POST_TTL=86400;
 const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff",...extra}});
 const fail=(error,status=400)=>json({error},status);
@@ -70,7 +71,7 @@ export async function publicGuestMe(request,db,env){
  return guest?{authenticated:false,guest:true,displayName:"Guest",profile:null,expiresAt:guest.expires_at}:null;
 }
 export async function handlePublic({request,env,db,body,auth,self}){
- const action=body.action,t=now(),guestEnabled=env.COMMUNITY_GUEST_ENABLED==="true",visible=guestEnabled?VISIBLE:MEMBER_VISIBLE,cutoff=Number(env.COMMUNITY_GUEST_PUBLIC_SINCE)||Number.MAX_SAFE_INTEGER;
+ const action=body.action,t=now(),guestEnabled=env.COMMUNITY_GUEST_ENABLED==="true",visible=(guestEnabled?VISIBLE:MEMBER_VISIBLE).replace("m.hidden=0",schemaReady(env)?"m.hidden=0 AND NOT EXISTS(SELECT 1 FROM community_erasure_requests e WHERE e.account_id=m.sender AND e.state!='preview')":"m.hidden=0"),cutoff=Number(env.COMMUNITY_GUEST_PUBLIC_SINCE)||Number.MAX_SAFE_INTEGER;
  if(action==="guest-session"){
   if(auth)return fail("Use your verified member profile.",403);
   if(!guestEnabled)return fail("Guest public chat is unavailable.",503);

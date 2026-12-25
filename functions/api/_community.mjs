@@ -1,5 +1,6 @@
 import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
 import {privateAction,privateCallReady,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
+import {ERASURE_ACTIONS,schemaReady,erasureReady,tombstone,privacyAction} from "./_community_erasure.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
 const ACCOUNT_VERIFIED="https://diamondbot.pages.dev/claims/diamond_account_verified";
@@ -99,14 +100,19 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    return json({ok:true},200,{"set-cookie":cookie("",0)});
   }
   const auth=publicOnly?(memberSession?await memberSession(request,env):null):await authSession(request,db), self=auth?await profileSelf(db,auth.account_id):null;
+  if(auth&&publicOnly&&schemaReady(env)){
+   if(ERASURE_ACTIONS.has(action))return await privacyAction({db,env,uid:auth.account_id,body,action});
+   if(await tombstone(db,auth.account_id))return fail("Your Community profile was removed. Your DIAMOND ID is unchanged.",410);
+  }
   if(action==="me"&&!auth){const guest=await publicGuestMe(request,db,env);return guest?json(guest):fail("Join Global as Guest or sign in with DIAMOND.",401);}
   if(isPublicAction(action))return await handlePublic({request,env,db,body,auth,self});
   if(!auth)return fail("Verified DIAMOND membership required for this feature.",401);
   const uid=auth.account_id;
+  const notBlockedWithErasure=(a,b)=>notBlocked(a,b)+(schemaReady(env)?" AND NOT EXISTS(SELECT 1 FROM community_erasure_requests e WHERE e.state!='preview' AND e.account_id IN ("+a+","+b+"))":"");
   if(publicOnly&&privateAction(action)&&(!memberPrivate||(CALL_ACTIONS.has(action)&&!privateCallReady(env))))return fail("Verified member feature is not available.",404);
   if(action==="me"){
    if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
-   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
+   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,communityErasureEnabled:erasureReady(env),privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
   }
   if(action==="activate"){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
@@ -122,11 +128,11 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    const prefix=typeof body.prefix==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.prefix)?body.prefix.toLowerCase():"";
    const after=typeof body.after==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.after)?body.after.toLowerCase():"";
    const like=prefix.replace(/[_%\\]/g,c=>"\\"+c)+"%";
-   const members=await all(db,"SELECT handle,display_name FROM community_members m WHERE discoverable=1 AND account_id<>?1 AND handle>?2 COLLATE NOCASE AND handle LIKE ?3 ESCAPE '\\' AND "+notBlocked("?1","m.account_id")+" ORDER BY handle COLLATE NOCASE LIMIT 26",uid,after,like);
+   const members=await all(db,"SELECT handle,display_name FROM community_members m WHERE discoverable=1 AND account_id<>?1 AND handle>?2 COLLATE NOCASE AND handle LIKE ?3 ESCAPE '\\' AND "+notBlockedWithErasure("?1","m.account_id")+" ORDER BY handle COLLATE NOCASE LIMIT 26",uid,after,like);
    return json({members:members.slice(0,25),next:members.length>25?members[24].handle:null});
   }
   if(action==="friends"){
-   const rows=await all(db,"SELECT m.handle,m.display_name,f.status,CASE WHEN f.requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships f JOIN community_members m ON m.account_id=CASE WHEN f.lo=?1 THEN f.hi ELSE f.lo END WHERE (f.lo=?1 OR f.hi=?1) AND "+notBlocked("?1","m.account_id")+" ORDER BY f.at DESC LIMIT 50",uid);
+   const rows=await all(db,"SELECT m.handle,m.display_name,f.status,CASE WHEN f.requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships f JOIN community_members m ON m.account_id=CASE WHEN f.lo=?1 THEN f.hi ELSE f.lo END WHERE (f.lo=?1 OR f.hi=?1) AND "+notBlockedWithErasure("?1","m.account_id")+" ORDER BY f.at DESC LIMIT 50",uid);
    return json({friends:rows});
   }
   if(action==="blocks"){
@@ -142,7 +148,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(action==="report"){
    if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||!REASONS.has(body.reason)||(publicOnly&&body.consent!==true))return fail("Choose a valid report reason.");
    if(!await rate(db,uid,"report",5))return fail("Report rate limit reached.",429);
-   const row=await first(db,"INSERT INTO community_reports(message_id,reporter,reason,created_at) SELECT m.id,?1,?2,?3 FROM community_messages m WHERE m.id=?4 AND m.hidden=0 AND m.sender<>?1 AND "+notBlocked("?1","m.sender")+" AND "+(publicOnly?"m.recipient=?1 AND m.created_at>"+(now()-86400*30):"(m.recipient IS NULL OR m.recipient=?1)")+" ON CONFLICT(message_id,reporter) DO NOTHING RETURNING id",uid,body.reason,now(),body.messageId);
+   const row=await first(db,"INSERT INTO community_reports(message_id,reporter,reason,created_at) SELECT m.id,?1,?2,?3 FROM community_messages m WHERE m.id=?4 AND m.hidden=0 AND m.sender<>?1 AND "+notBlockedWithErasure("?1","m.sender")+" AND "+(publicOnly?"m.recipient=?1 AND m.created_at>"+(now()-86400*30):"(m.recipient IS NULL OR m.recipient=?1)")+" ON CONFLICT(message_id,reporter) DO NOTHING RETURNING id",uid,body.reason,now(),body.messageId);
    return row?json({ok:true},201):fail("Message unavailable or already reported.",404);
   }
   if(action==="moderation-list"||action==="moderation-hide"||action==="moderation-review"){
@@ -173,8 +179,8 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    if(callFeatureEnabled(env))await revokePeerCalls(db,uid,peer);
    return json({ok:true});
   }
-  const relation=await first(db,"SELECT status,CASE WHEN requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships WHERE lo=?2 AND hi=?3 AND "+notBlocked("?1","?4"),uid,lo,hi,peer);
-  const unblocked=Boolean(await first(db,"SELECT 1 WHERE "+notBlocked("?1","?2"),uid,peer));
+  const relation=await first(db,"SELECT status,CASE WHEN requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships WHERE lo=?2 AND hi=?3 AND "+notBlockedWithErasure("?1","?4"),uid,lo,hi,peer);
+  const unblocked=Boolean(await first(db,"SELECT 1 WHERE "+notBlockedWithErasure("?1","?2"),uid,peer));
   if(!unblocked||(!target.discoverable&&!relation))return fail("Member unavailable.",404);
   if(action==="profile"){
    if(!target.discoverable&&!relation)return fail("Member unavailable.",404);
@@ -183,12 +189,12 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(action==="friend-request"){
    if(!target.discoverable)return fail("Member unavailable.",404);
    if(!await rate(db,uid,"relationship",15))return fail("Too many relationship changes.",429);
-   const row=await first(db,"INSERT INTO community_friendships(lo,hi,requester,status,at) SELECT ?1,?2,?3,'pending',?4 WHERE "+notBlocked("?3","?5")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?5 AND discoverable=1) ON CONFLICT(lo,hi) DO NOTHING RETURNING status",lo,hi,uid,now(),peer);
+   const row=await first(db,"INSERT INTO community_friendships(lo,hi,requester,status,at) SELECT ?1,?2,?3,'pending',?4 WHERE "+notBlockedWithErasure("?3","?5")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?5 AND discoverable=1) ON CONFLICT(lo,hi) DO NOTHING RETURNING status",lo,hi,uid,now(),peer);
    return row?json({status:"pending"},201):fail("A request or friendship already exists, or the member is unavailable.",409);
   }
   if(action==="friend-accept"){
    if(!await rate(db,uid,"relationship",15))return fail("Too many relationship changes.",429);
-   const row=await first(db,"UPDATE community_friendships SET status='accepted',at=?1 WHERE lo=?2 AND hi=?3 AND requester=?4 AND status='pending' AND "+notBlocked("?5","?4")+" RETURNING status",now(),lo,hi,peer,uid);
+   const row=await first(db,"UPDATE community_friendships SET status='accepted',at=?1 WHERE lo=?2 AND hi=?3 AND requester=?4 AND status='pending' AND "+notBlockedWithErasure("?5","?4")+" RETURNING status",now(),lo,hi,peer,uid);
    return row?json({status:"accepted"}):fail("No incoming request to accept.",404);
   }
   if(action==="friend-remove"){
@@ -200,10 +206,10 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    if(action==="send-dm"){
     if(typeof body.text!=="string"||!body.text.trim()||body.text.trim().length>2000)return fail("Write 1–2,000 characters.");
     if(!await rate(db,uid,"message",10))return fail("Message rate limit reached. Try again in a minute.",429);
-    const row=await first(db,"INSERT INTO community_messages(sender,recipient,body,created_at) SELECT ?1,?2,?3,?4 WHERE "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) RETURNING id",uid,peer,body.text.trim(),now());
+    const row=await first(db,"INSERT INTO community_messages(sender,recipient,body,created_at) SELECT ?1,?2,?3,?4 WHERE "+notBlockedWithErasure("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) RETURNING id",uid,peer,body.text.trim(),now());
     return row?json({id:row.id},201):fail("Private messages are not available.",403);
    }
-   const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE ((m.sender=?1 AND m.recipient=?2) OR (m.sender=?2 AND m.recipient=?1)) AND m.hidden=0 AND m.id<?3 AND m.created_at>"+(now()-86400*30)+" AND "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) ORDER BY m.id DESC LIMIT 51",uid,peer,capBefore(body.before));
+   const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE ((m.sender=?1 AND m.recipient=?2) OR (m.sender=?2 AND m.recipient=?1)) AND m.hidden=0 AND m.id<?3 AND m.created_at>"+(now()-86400*30)+" AND "+notBlockedWithErasure("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) ORDER BY m.id DESC LIMIT 51",uid,peer,capBefore(body.before));
    if(action==="export-dm")return json({messages:rows.slice(0,50).reverse().map(({body,created_at,handle,display_name,own})=>({body,created_at,handle,display_name,own:Boolean(own)})),next:rows.length>50?rows[49].id:null,retentionDays:30});
    return json({messages:rows.slice(0,50).reverse(),next:rows.length>50?rows[49].id:null});
   }
