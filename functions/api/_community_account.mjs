@@ -79,6 +79,17 @@ async function startBudget(db,env,request,t){
  const allowed=await query(db,"INSERT INTO sitehome_account_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<5 RETURNING count",digest,(bucket+1)*600).first();
  return Boolean(allowed);
 }
+// Shared Site handoff consumes the same old homepage OAuth budget;
+// it must not create an unbounded alternate ingress.
+export async function reserveHomeAccountStart(request,env){
+ if(!enabled(env)||!sameOrigin(request))return 403;
+ const ip=request.headers.get("CF-Connecting-IP")||"";
+ if(!/^[0-9a-f:.]{3,64}$/i.test(ip)||!env.COMMUNITY_EDGE_GUARD?.fetch)return 503;
+ const edgeDigest=Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",await signingKey(env),encoder.encode("home-oauth-edge\0"+Math.floor(now()/86400)+"\0"+ip))),v=>v.toString(16).padStart(2,"0")).join("");
+ const guard=await env.COMMUNITY_EDGE_GUARD.fetch("https://community-edge.internal/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({digest:edgeDigest,action:"me"})});
+ if(guard.status!==204)return guard.status===429?429:503;
+ return await startBudget(env.SITEHOME_ACCOUNT_DB,env,request,now())?204:429;
+}
 async function start(request,env){
  if(request.method!=="POST"||!sameOrigin(request))return err("Same-origin sign-in required.",403);
  // Body is exactly an empty object; no redirect/client/identity values accepted.
@@ -86,12 +97,8 @@ async function start(request,env){
  try{const body=await limitedJson(new Response(request.body),32);if(Object.keys(body).length!==0)return err("Invalid request.");}catch{return err("Invalid request.");}
  const db=env.SITEHOME_ACCOUNT_DB,state=rand(),verifier=rand(),nonce=rand(),browser=rand(),old=await openCookie(request,env,PENDING,/^[A-Za-z0-9_-]{43}$/),member=await openCookie(request,env,MEMBER,/^[a-f0-9]{64}$/);
  try{
-  const ip=request.headers.get("CF-Connecting-IP")||"";
-  if(!/^[0-9a-f:.]{3,64}$/i.test(ip)||!env.COMMUNITY_EDGE_GUARD?.fetch)return err("Sign-in is temporarily unavailable.",503);
-  const edgeDigest=Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",await signingKey(env),encoder.encode("home-oauth-edge\0"+Math.floor(now()/86400)+"\0"+ip))),v=>v.toString(16).padStart(2,"0")).join("");
-  const guard=await env.COMMUNITY_EDGE_GUARD.fetch("https://community-edge.internal/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({digest:edgeDigest,action:"me"})});
-  if(guard.status!==204)return err(guard.status===429?"Too many sign-in requests. Try again later.":"Sign-in temporarily unavailable.",guard.status===429?429:503);
-  if(!await startBudget(db,env,request,now()))return err("Too many sign-in requests. Try again later.",429);
+  const budget=await reserveHomeAccountStart(request,env);
+  if(budget!==204)return err(budget===429?"Too many sign-in requests. Try again later.":"Sign-in temporarily unavailable.",budget);
   const commands=[query(db,"DELETE FROM sitehome_account_ingress WHERE digest IN (SELECT digest FROM sitehome_account_ingress WHERE expires_at<=?1 LIMIT 40)",now()),query(db,"DELETE FROM sitehome_account_sessions WHERE token_hash IN (SELECT token_hash FROM sitehome_account_sessions WHERE expires_at<=?1 LIMIT 25)",now()),query(db,"DELETE FROM sitehome_account_pending WHERE token_hash IN (SELECT token_hash FROM sitehome_account_pending WHERE expires_at<=?1 LIMIT 20)",now()),query(db,"INSERT INTO sitehome_account_pending(token_hash,state_hash,verifier,nonce,expires_at) VALUES(?1,?2,?3,?4,?5)",await sha(browser),await sha(state),verifier,nonce,now()+TTL)];
   if(old&&/^[A-Za-z0-9_-]{43}$/.test(old))commands.unshift(query(db,"DELETE FROM sitehome_account_pending WHERE token_hash=?1",await sha(old)));
   if(member&&/^[0-9a-f]{64}$/.test(member))commands.unshift(query(db,"DELETE FROM sitehome_account_sessions WHERE token_hash=?1",await hexsha(member)));
@@ -125,7 +132,7 @@ async function callback(request,env,fetchImpl){
     const account_id=await hexsha(ISSUER+"/oauth2/userinfo"+"\0"+claims.sub);
     await accountDB.batch([save,query(accountDB,"INSERT INTO sitehome_account_subjects(token_hash,account_id,expires_at) VALUES(?1,?2,?3)",digest,account_id,expires)]);
   }else await save.run();
-  return redirect([cookie(MEMBER,await sealedCookie(env,MEMBER,session,now()+SESSION_TTL),SESSION_TTL,"Strict"),clearPending()]);
+  return redirect([cookie(MEMBER,await sealedCookie(env,MEMBER,session,now()+SESSION_TTL),SESSION_TTL,"Lax"),clearPending()]);
  }catch(e){return err(e?.status===401?"Sign in with DIAMOND again.":"Sign-in is temporarily unavailable.",e?.status===401?401:503,[clearPending()]);}
 }
 export async function accountRequest(request,env,fetchImpl=fetch){

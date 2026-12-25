@@ -263,7 +263,7 @@
   if(event.data.type==="diamond-community:active"){
    const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
    if(!active){active=true;initialize();}
-  }else if(event.data.type==="diamond-community:account-menu"&&active){if($("accountMenu")?.hidden)$("accountToggle")?.click();}
+  }else if(event.data.type==="diamond-community:account-menu"&&active){if($("accountMenu")?.hidden)$("accountToggle")?.click();if(!$("accountMenu")?.hidden)parent.postMessage({type:"diamond-community:account-menu-open"},location.origin);}
   else if(event.data.type==="diamond-community:view"&&active&&Object.hasOwn(tabs,event.data.view)){pendingView=event.data.view;if(entitled()&&view!==pendingView)switchView(pendingView).catch(handleError);}
   else if(event.data.type==="diamond-community:global"&&active) switchView("global").catch(handleError);
   else if(event.data.type==="diamond-community:auth"&&active)initialize();

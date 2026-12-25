@@ -7,6 +7,8 @@ import {execFileSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {createRequire} from 'node:module';
 import {profilePhotoRequest} from '../functions/api/_profile_photo.mjs';
+import {sharedCommunityStart,sharedCommunityAccount,sharedCommunityLogout,sharedCommunityStatus} from '../functions/api/_shared_community_account.mjs';
+import {publicRequest} from '../functions/api/_community_release.mjs';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const bot=resolve(process.argv[2]),root=resolve(new URL('..',import.meta.url).pathname),dir=await mkdtemp(join(tmpdir(),'diamond-site-profile-e2e-'));
 const origin='https://diamondbot.pages.dev',site='https://diamondsite.pages.dev',cloud='https://diamondcloud.pages.dev',verified=origin+'/claims/diamond_account_verified';
@@ -197,5 +199,64 @@ try{
   await reopened.close();
   console.log('PASS dedicated renewable normal sign-in, old read-only reconnect, explicit consent, 610s clock advance with two tabs exactly one encrypted CAS renewal, canonical Save without popup, revocation clears, returning SSO no second approval, close/reopen with renewal after another 610s, explicit logout revokes original family');
  }
+ // Shared Community consent is created only by an explicit same-origin
+ // sign-in, either after the real renewable OAuth callback or from a
+ // verified current Site BFF. No second user identity or issuer token.
+ db.exec('PRAGMA foreign_keys=ON');db.exec(await readFile(join(root,'community/release/sitehome-account-schema.sql'),'utf8'));
+ for(const file of (await readdir(join(root,'community/release/fixtures'))).filter(x=>x.endsWith('.sql')).sort())db.exec(await readFile(join(root,'community/release/fixtures',file),'utf8'));
+ const accountId=createHash('sha256').update(origin+'/api/auth/oauth2/userinfo'+'\0'+user.id).digest('hex');
+ const sharedEnv={...env,SITEHOME_ACCOUNT_ENABLED:'true',SITEHOME_COMMUNITY_SUBJECT_ENABLED:'true',SITEHOME_ACCOUNT_RATE_SALT:randomBytes(48).toString('hex'),SITEHOME_ACCOUNT_DB:wrap(db),DIAMOND_SITEHOME_ACCOUNT_CLIENT_ID:'b809eca62a276f0850e34a2a4c6c5047d7f950503f27b7014167b9dcd6f9adc5',COMMUNITY_ENABLED:'true',COMMUNITY_PUBLIC_ENABLED:'true',COMMUNITY_GUEST_ENABLED:'true',COMMUNITY_GUEST_PUBLIC_SINCE:String(Math.floor(Date.now()/1000)-1),COMMUNITY_MODERATION_READY:'true',COMMUNITY_MODERATOR_ACCOUNTS:accountId,COMMUNITY_GUEST_RATE_SALT:randomBytes(48).toString('hex'),COMMUNITY_DB:wrap(db)};
+ const communityReq=(route,cookie='',body={})=>new Request(site+route,{method:'POST',headers:{origin:site,'x-diamond-community':'regular','content-type':'application/json','cf-connecting-ip':'127.0.0.1',...(cookie?{cookie}:{})},body:JSON.stringify(body)});
+ const combinedCookie=(response,names)=>response.headers.getSetCookie().filter(c=>names.some(n=>c.startsWith(n+'='))).map(c=>c.split(';')[0]).join('; ');
+ async function beginShared(tamper=false){
+  const start=await sharedCommunityStart(communityReq('/api/community-auth/start'),sharedEnv,issuerFetch);assert.equal(start.status,200);
+  const url=new URL((await start.json()).authorizationURL);assert.equal(url.searchParams.get('client_id'),'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');assert.equal(url.searchParams.get('scope'),'openid profile profile_photo:write offline_access');
+  let pending=combinedCookie(start,['__Host-ds_photo_pending','__Host-ds_photo_context']);assert.match(pending,/__Host-ds_photo_context=[A-Za-z0-9_-]{43}/);
+  if(tamper)pending=pending.replace(/__Host-ds_photo_context=[A-Za-z0-9_-]{43}/,'__Host-ds_photo_context='+'A'.repeat(43));
+  // Prior consent may legitimately let the issuer return directly.
+  const auth=await call('/api/auth/oauth2/authorize?'+url.searchParams,{headers:{origin,cookie:issuerCookie,accept:'application/json'}});
+  let callback=new URL(auth.headers.get('location')||(await auth.json()).url,origin);
+  if(callback.pathname==='/consent'){
+   const keys=new Set(['sig','ba_param',...callback.searchParams.getAll('ba_param')]),query=new URLSearchParams([...callback.searchParams].filter(([k])=>keys.has(k))).toString();
+   const consent=await call('/api/auth/oauth2/consent',{method:'POST',headers:{origin,cookie:issuerCookie,'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:query})});
+   assert.equal(consent.status,200);callback=new URL((await consent.json()).url);
+  }
+  const result=await profilePhotoRequest(new Request(callback,{headers:{cookie:pending}}),sharedEnv,issuerFetch);assert.equal(result.status,303);
+  assert.equal(result.headers.get('location'),tamper?'/?diamond_profile=connected':'/?community=global&diamond_profile=connected');
+  const browserCookie=combinedCookie(result,['__Host-ds_photo_authority','__Host-ds_home_shared']);assert.ok(browserCookie.startsWith('__Host-ds_photo_authority='));assert.equal(browserCookie.includes('__Host-ds_home_shared='),!tamper);
+  return browserCookie;
+ }
+ const forged=await beginShared(true);
+ assert.equal(await sharedCommunityAccount(communityReq('/api/community',forged),sharedEnv,async()=>{throw Error('forged consent spent budget');},issuerFetch),null);
+ await profilePhotoRequest(new Request(site+'/api/profile-photo/logout',{method:'POST',headers:{origin:site,'x-diamond-profile':'1',cookie:forged}}),sharedEnv,issuerFetch);
+ let shared=await beginShared();const siteCookie=shared.split('; ')[0],sharedPart=shared.split('; ')[1];
+ let reserved=0;
+ const member=()=>sharedCommunityAccount(communityReq('/api/community',shared),sharedEnv,async()=>{reserved++;return true;},issuerFetch);
+ assert.deepEqual(await member(),{account_id:accountId,handle:'fixture_member'});assert.equal(reserved,1);
+ assert.equal(await sharedCommunityAccount(communityReq('/api/community',sharedPart),sharedEnv,async()=>{throw Error('unbound consent spent budget');},issuerFetch),null);
+ const callCommunity=(action,args={},cookie=shared)=>publicRequest(communityReq('/api/community',cookie,{action,...args}),sharedEnv,{origin:site,memberSession:(request,e,reserve)=>sharedCommunityAccount(request,e,reserve,issuerFetch)});
+ const me=await callCommunity('me');assert.equal(me.status,200);assert.equal((await me.json()).moderator,true);
+ assert.equal((await callCommunity('activate',{displayName:'Synthetic Community Member',consent:true,discoverable:false,dmAllowed:false})).status,200);
+ assert.equal((await callCommunity('public-moderation-list')).status,200);assert.equal((await callCommunity('send-dm',{text:'unsupported'})).status,404);
+ const guest=await callCommunity('guest-session',{},'');assert.equal(guest.status,201);const guestCookie=guest.headers.getSetCookie()[0].split(';')[0];assert.equal((await callCommunity('me',{},guestCookie)).status,200);assert.equal((await callCommunity('public-moderation-list',{},guestCookie)).status,401);
+ const otherContext=await sharedCommunityStart(communityReq('/api/community-auth/start',siteCookie),sharedEnv,issuerFetch);assert.equal(otherContext.status,200);assert.equal((await otherContext.json()).connected,true);assert.match(otherContext.headers.getSetCookie()[0],/Secure; HttpOnly; SameSite=Lax/);
+ // The shared cookie survives a real renewal beyond the old 600-second
+ // Community limit. Renewed token still refers to precisely the same user.
+ globalThis.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[RealDate.now()+offset]));}static now(){return RealDate.now()+offset;}};
+ const renewBefore=refreshCalls;offset+=610000;assert.deepEqual(await member(),{account_id:accountId,handle:'fixture_member'});assert.equal(refreshCalls-renewBefore,1);
+ const status=await sharedCommunityStatus(communityReq('/api/community-auth/status',shared),sharedEnv,issuerFetch);assert.equal(status.status,200);assert.equal((await status.json()).connected,true);
+ const localOut=await sharedCommunityLogout(communityReq('/api/community-auth/logout',shared),sharedEnv);assert.equal(localOut.status,200);assert.equal(await member(),null);
+ const remain=await profilePhotoRequest(new Request(site+'/api/profile-photo/account',{headers:{'x-diamond-profile':'1',cookie:siteCookie}}),sharedEnv,issuerFetch);assert.equal((await remain.json()).authenticated,true);
+ // Re-adopt explicitly, then issuer lock/revoke prevents the next member
+ // operation and Site logout invalidates the bound Community consent.
+ const reAdopt=await sharedCommunityStart(communityReq('/api/community-auth/start',siteCookie),sharedEnv,issuerFetch);shared=siteCookie+'; '+reAdopt.headers.getSetCookie()[0].split(';')[0];assert.ok(await member());
+ sqlite.prepare("UPDATE oauthAccessToken SET revoked=datetime('now') WHERE userId=? AND clientId=?").run(user.id,'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');assert.equal(await member(),null);
+ const lockedShared=await beginShared();shared=lockedShared;assert.ok(await member());
+ const lockedSession=sqlite.prepare("SELECT sessionId FROM oauthAccessToken WHERE userId=? AND clientId=? AND revoked IS NULL ORDER BY createdAt DESC LIMIT 1").get(user.id,'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU').sessionId;
+ sqlite.prepare('INSERT INTO identity_locked_session(session_id,user_id,sealed_token,token_digest,placeholder_token,locked_ms) VALUES(?,?,?,?,?,?)').run(lockedSession,user.id,'synthetic-sealed',randomBytes(32).toString('hex'),'synthetic-placeholder',Date.now());
+ assert.equal(await member(),null);sqlite.prepare('DELETE FROM identity_locked_session WHERE session_id=?').run(lockedSession);
+ const finalShared=await beginShared();shared=finalShared;assert.ok(await member());
+ const signOut=await profilePhotoRequest(new Request(site+'/api/profile-photo/logout',{method:'POST',headers:{origin:site,'x-diamond-profile':'1',cookie:shared}}),sharedEnv,issuerFetch);assert.equal(signOut.status,200);assert.equal(await member(),null);
+ console.log('PASS exact signed renewable Site-to-Community sign-in/consent, tampered context rejected, same immutable member, guest/mod/private gates, >600s renewal, consent-only logout replay denied, issuer revocation/locked device and Site logout deny');
  console.log('PASS actual signed Better Auth dedicated scope consent, browser local picker/crop, same-origin BFF canonical Cloud save, revoked token and guest/mismatch denied');
 }finally{globalThis.Date=RealDate;await browser?.close();db?.close();sqlite?.close();await rm(dir,{recursive:true,force:true});}
