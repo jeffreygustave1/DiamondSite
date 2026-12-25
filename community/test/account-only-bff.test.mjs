@@ -63,3 +63,18 @@ test("callback marker exact, state and browser one-time, expiry/rate and no cros
  for(let j=0;j<4;j++)assert.equal((await accountRequest(startReq(),e)).status,200);
  assert.equal((await accountRequest(startReq(),e)).status,429);
 });
+
+test("forged cookie MAC rejected before D1 and daily ceiling prevents per-IP allocation",async()=>{
+ const e=local(),{a,cookie}=await begin(e),i=issuer(a),db=e.SITECHAT_ACCOUNT_DB;
+ const forbidden={...e,SITECHAT_ACCOUNT_DB:{prepare(){throw Error("forged token reached D1");}}};
+ const forged=memberName+"="+"f".repeat(64)+"."+(now()+500)+"."+"A".repeat(43);
+ assert.deepEqual(await (await accountRequest(accountPath("status",forged),forbidden)).json(),{connected:false});
+ const forgedPending=pendingName+"="+"A".repeat(43)+"."+(now()+200)+"."+"A".repeat(43);
+ assert.equal((await accountRequest(callback(a,forgedPending),forbidden,i.f)).status,401);
+ assert.equal(i.requests.length,0);
+ const day="day:"+Math.floor(now()/86400);
+ db.raw.prepare("UPDATE sitechat_account_ingress SET count=60 WHERE digest=?").run(day);
+ const before=db.raw.prepare("SELECT COUNT(*) n FROM sitechat_account_ingress").get().n;
+ assert.equal((await accountRequest(startReq({"CF-Connecting-IP":"192.0.2.123"}),e)).status,429);
+ assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM sitechat_account_ingress").get().n,before);
+});
