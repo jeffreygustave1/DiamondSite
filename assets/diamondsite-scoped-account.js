@@ -14,10 +14,10 @@ async function refresh(force=false){
  inflight=(async()=>{try{
   const r=await fetch('/api/profile-photo/account',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:header});
   if(!r.ok)throw Error();const data=await r.json();if(seq!==epoch)return null;
-  if(!valid(data)){clear();return null;}
+  if(data?.authenticated===false){clear();return null;}if(!valid(data))throw Error('Invalid session response');
   current={sub:data.sub,name:data.name,diamondId:data.diamondId,expiresAt:data.expiresAt,renewable:data.renewable===true,canRenew:data.canRenew===true};lastDisplay={...current};availability='verified';failures=0;clearTimeout(retry);
-  clearTimeout(timer);timer=setTimeout(()=>{clear();refresh(true).catch(()=>{});},Math.max(1,current.expiresAt-Date.now()+1));emit();return current;
- }catch{if(seq===epoch){current=null;availability='checking';emit();if(++failures<=3){clearTimeout(retry);retry=setTimeout(()=>{if(document.visibilityState==='visible')refresh(true).catch(()=>{});},1000*failures);}}return null;}finally{inflight=null;}})();return inflight;
+  clearTimeout(timer);timer=setTimeout(()=>{current=null;availability='checking';emit();refresh(true).catch(()=>{});},Math.max(1,current.expiresAt-Date.now()+1));emit();return current;
+ }catch{if(seq===epoch){current=null;availability=++failures<=3?'checking':'unavailable';emit();if(failures<=3){clearTimeout(retry);retry=setTimeout(()=>{if(document.visibilityState==='visible')refresh(true).catch(()=>{});},1000*failures);}}return null;}finally{inflight=null;}})();return inflight;
 }
 function account(){return current&&current.expiresAt>Date.now()&&!document.body.classList.contains('browser-private-mode')?{...current}:null;}
 function display(){return lastDisplay&&lastDisplay.expiresAt>Date.now()&&!document.body.classList.contains('browser-private-mode')?{...lastDisplay}:null;}
@@ -37,9 +37,34 @@ async function signOut(){
 }
 window.DiamondSiteScopedAccount=Object.freeze({account,display,availability:()=>availability,refresh,signIn,signOut});
 const url=new URL(location.href);
-const result=url.searchParams.get('diamond_profile');
-if(result){url.searchParams.delete('diamond_profile');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
-refresh(true).then(()=>{if(result==='not-connected'){const popover=document.getElementById('profilePopover');if(popover?.hidden)document.getElementById('memberAvatar')?.click();const label=document.getElementById('diamondSiteIdentityStatus');if(label){label.hidden=false;label.textContent='DIAMOND sign-in could not be verified. Ensure cookies are allowed and retry.';}}});
+const result=url.searchParams.get('diamond_profile'),reason=url.searchParams.get('diamond_profile_reason');
+if(result||reason){url.searchParams.delete('diamond_profile');url.searchParams.delete('diamond_profile_reason');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}
+const callbackMessages={
+ 'browser-context':'The sign-in returned in a different browser context or cookies were unavailable. Start again from the same DiamondSite window.',
+ 'expired-request':'This sign-in request expired. Use Sign-in/up to reconnect.',
+ 'declined':'The DIAMOND sign-in was cancelled or declined. Use Sign-in/up to reconnect.',
+ 'invalid-grant':'DIAMOND could not complete the secure sign-in. Please try again.',
+ 'identity-proof':'DIAMOND could not verify this account. Please reconnect using the same DIAMOND ID.',
+ 'session-proof':'Your trusted DIAMOND session could not be confirmed. Reconnect using the same DIAMOND ID.',
+ 'service-unavailable':'The secure identity service was temporarily unavailable. Please try again.'
+};
+let callbackNotice=result==='not-connected'?(callbackMessages[reason]||callbackMessages['service-unavailable']):'';
+window.addEventListener('diamond:site-profile-session',()=>{if(account())callbackNotice='';});
+window.DiamondSiteProfileNotice=()=>callbackNotice;
+refresh(true).then(()=>{if(callbackNotice){const popover=document.getElementById('profilePopover');if(popover?.hidden)document.getElementById('memberAvatar')?.click();emit();}});
+// An installed shell can return from the old read-only SDK callback.
+// Do not treat the legacy identity as Site authority: make the one-time
+// normal reconnect visible, without automatically issuing a new grant.
+let legacyPrompted=false;
+async function legacyEntry(){
+ if(!window.DiamondSiteLegacyEntry||legacyPrompted||!window.DiamondIdentity?.hasVerifiedAccount?.())return;
+ legacyPrompted=true;const verified=await refresh(true);if(verified||availability!=='signedout'){if(!verified)legacyPrompted=false;return;}
+ const popover=document.getElementById('profilePopover');if(popover?.hidden)document.getElementById('memberAvatar')?.click();
+ emit();
+}
+window.addEventListener('diamond:authenticated',legacyEntry);
+window.addEventListener('diamond:site-profile-session',()=>{if(availability==='signedout')legacyEntry().catch(()=>{});});
+legacyEntry().catch(()=>{});
 window.addEventListener('focus',()=>refresh());window.addEventListener('pageshow',()=>refresh());
 // A legacy SDK sign-out is not authority to revoke the independent Site
 // account. Explicit Site logout calls signOut() directly.

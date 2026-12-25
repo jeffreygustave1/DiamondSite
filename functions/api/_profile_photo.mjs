@@ -69,32 +69,34 @@ async function start(req,env,fetchImpl,mode='popup'){
  const url=new URL(GATEWAY+'/authorize');url.search=new URLSearchParams({client_id:CLIENT,redirect_uri:CALLBACK,response_type:'code',scope:renewable?RENEWAL_SCOPE:SCOPE,state,nonce,code_challenge:await sha(verifier),code_challenge_method:'S256'});
  return json({authorizationURL:url.href},200,[cookie(PP,browser,TTL,'Lax')]);
 }
-function normalResult(success,cookies=[]){const h=header();h.set('location','/?diamond_profile='+(success?'connected':'not-connected'));for(const c of cookies)h.append('set-cookie',c);return new Response(null,{status:303,headers:h});}
+const CALLBACK_REASONS=new Set(['browser-context','expired-request','declined','invalid-grant','identity-proof','session-proof','service-unavailable']);
+function normalResult(success,cookies=[],reason='service-unavailable'){const h=header();h.set('location','/?diamond_profile='+(success?'connected':'not-connected'+(CALLBACK_REASONS.has(reason)?'&diamond_profile_reason='+reason:'')));for(const c of cookies)h.append('set-cookie',c);return new Response(null,{status:303,headers:h});}
 function popupResult(success,cookies=[]){const h=header();h.set('content-type','text/html; charset=utf-8');h.set('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");for(const c of cookies)h.append('set-cookie',c);return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIAMOND profile picture</title><body style="background:#171412;color:#f0ddc5;font:16px system-ui;padding:24px"><h1>'+ (success?'Profile picture update authorized':'Profile picture authorization not completed')+'</h1><p>'+ (success?'Return to DiamondSite to save your cropped picture.':'Close this window and retry from DiamondSite.')+'</p></body></html>',{status:success?200:400,headers:h});}
 async function callback(req,env,fetchImpl){
  const url=new URL(req.url),p=url.searchParams,browser=readCookie(req,PP),state=p.get('state'),code=p.get('code'),clear=[cookie(PP,'',0,'Lax')];
- if(req.method!=='GET'||!browser||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||p.get('diamond_auth_callback')!=='1'||['state','diamond_auth_callback','code','error','iss','error_description','error_uri'].some(k=>p.getAll(k).length>1))return normalResult(false,clear);
+ if(!browser)return normalResult(false,clear,'browser-context');
+ if(req.method!=='GET'||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||p.get('diamond_auth_callback')!=='1'||['state','diamond_auth_callback','code','error','iss','error_description','error_uri'].some(k=>p.getAll(k).length>1))return normalResult(false,clear,'expired-request');
  const db=env.SITEPROFILE_AUTH_DB,pending=await q(db,'DELETE FROM siteprofile_pending WHERE digest=? AND state_hash=? AND expires_at>? RETURNING nonce,verifier,subject,flow,renewal',await sha(browser),await sha(state),now()).first();
- if(!pending)return normalResult(false,clear);const finish=pending.flow==='connect'?normalResult:popupResult;
- if(p.has('error')||!code||code.length>2048||/[\x00-\x1f\x7f]/.test(code))return finish(false,clear);
+ if(!pending)return normalResult(false,clear,'expired-request');const responseFor=pending.flow==='connect'?normalResult:popupResult;const finish=(success,cookies,reason)=>{if(!success&&CALLBACK_REASONS.has(reason))console.warn('diamondsite-profile-callback:'+reason);return responseFor(success,cookies,reason);};
+ if(p.has('error')||!code||code.length>2048||/[\x00-\x1f\x7f]/.test(code))return finish(false,clear,'declined');
  try{
  const tokens=await object(await outbound(fetchImpl,OIDC+'/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',accept:'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,code,redirect_uri:CALLBACK,code_verifier:pending.verifier})}));
- if(!exactGrantScope(tokens.scope,pending.renewal===1)||String(tokens.token_type).toLowerCase()!=='bearer'||!/^[A-Za-z]{32}$/.test(tokens.access_token)||typeof tokens.id_token!=='string'||!Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<1||tokens.expires_in>MAX_SESSION_TTL)return finish(false,clear);
+ if(!exactGrantScope(tokens.scope,pending.renewal===1)||String(tokens.token_type).toLowerCase()!=='bearer'||!/^[A-Za-z]{32}$/.test(tokens.access_token)||typeof tokens.id_token!=='string'||!Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<1||tokens.expires_in>MAX_SESSION_TTL)return finish(false,clear,'invalid-grant');
  const jwks=await object(await outbound(fetchImpl,OIDC+'/jwks',{headers:{accept:'application/json'}})),claims=await verifyIDToken(tokens.id_token,jwks,CLIENT,pending.nonce);
  const profile=await object(await outbound(fetchImpl,OIDC+'/oauth2/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+tokens.access_token}}));
  const atHash=b64((await crypto.subtle.digest('SHA-512',enc.encode(tokens.access_token))).slice(0,32));
- if(!subject(claims.sub)||profile.sub!==claims.sub||(pending.subject&&claims.sub!==pending.subject)||claims[VERIFIED]!==true||profile[VERIFIED]!==true||claims.at_hash!==atHash)return finish(false,clear);
+ if(!subject(claims.sub)||profile.sub!==claims.sub||(pending.subject&&claims.sub!==pending.subject)||claims[VERIFIED]!==true||profile[VERIFIED]!==true||claims.at_hash!==atHash)return finish(false,clear,'identity-proof');
  const service=renewal(env,fetchImpl),proof=await service.proofFor(tokens.access_token,claims.sub);
- if(!proof||proof.sub!==claims.sub||!!proof.renewable!==(pending.renewal===1))return finish(false,clear);
+ if(!proof||proof.sub!==claims.sub||!!proof.renewable!==(pending.renewal===1))return finish(false,clear,'session-proof');
  const secret=rand(),digest=await sha(secret),issued=await service.initial(tokens,proof,claims.sub,digest);
- if(!issued)return finish(false,clear);
+ if(!issued)return finish(false,clear,'session-proof');
  const previous=await rawSession(req,env);
  await q(db,'INSERT INTO siteprofile_session(digest,subject,sealed,expires_at,access_expires_at,absolute_expires_at,refresh_sealed) VALUES(?,?,?,?,?,?,?)',digest,claims.sub,issued.sealed,issued.expires,issued.accessExpires,issued.absoluteExpires,issued.refresh).run();
  if(previous)await service.revokeRow(previous);
  // Lax is essential for the first same-origin navigation after an OAuth
  // top-level callback. API operations still require exact origin/custom header.
  return finish(true,[...clear,cookie(PS,secret,issued.cookieTtl,'Lax')]);
- }catch{return finish(false,clear);}
+ }catch{return finish(false,clear,'service-unavailable');}
 }
 async function photo(req,env,fetchImpl){
  if(!['GET','POST'].includes(req.method)||!same(req,req.method==='GET'))return err(403,'FORBIDDEN');
@@ -124,17 +126,24 @@ export async function profilePhotoRequest(req,env,fetchImpl=null){
   if(url.pathname==='/api/profile-photo/start')return await start(req,env,fetchImpl);
   if(url.pathname==='/api/profile-photo/connect')return await start(req,env,fetchImpl,'connect');
   if(url.pathname==='/api/profile-photo/account'&&req.method==='GET'&&same(req,true)){
-   const service=renewal(env,fetchImpl),row=await session(req,env,fetchImpl);if(!row)return json({authenticated:false});
-   const proof=await service.proofFor(row.token,row.subject);
-   if(!proof){await service.revokeRow(row);return json({authenticated:false},200,[cookie(PS,'',0,'Lax')]);}
-   if(typeof proof.diamondId!=='string'||!/^[A-Za-z0-9._-]{3,32}$/.test(proof.diamondId))return json({authenticated:false});
-   const name=typeof proof.name==='string'&&!/[\x00-\x1f\x7f]/.test(proof.name)?proof.name.trim().slice(0,120):'';
-   const expires=await service.touch(row,proof);
-   return json({authenticated:true,sub:row.subject,name:name||proof.diamondId,diamondId:proof.diamondId,expiresAt:expires*1000,renewable:!!row.refresh_sealed,canRenew:service.enabled});
+   const service=renewal(env,fetchImpl);
+   for(let attempt=0;attempt<2;attempt++){
+    const row=await session(req,env,fetchImpl);if(!row)return json({authenticated:false});
+    const proof=await service.proofFor(row.token,row.subject);
+    if(!proof){
+     if(await service.denyCurrent(row))return json({authenticated:false},200,[cookie(PS,'',0,'Lax')]);
+     continue; // Stale proof, another tab owns renewal or already rotated.
+    }
+    if(typeof proof.diamondId!=='string'||!/^[A-Za-z0-9._-]{3,32}$/.test(proof.diamondId))return err(503,'IDENTITY_PROVIDER_UNAVAILABLE');
+    const name=typeof proof.name==='string'&&!/[\x00-\x1f\x7f]/.test(proof.name)?proof.name.trim().slice(0,120):'';
+    const expires=await service.touch(row,proof);
+    return json({authenticated:true,sub:row.subject,name:name||proof.diamondId,diamondId:proof.diamondId,expiresAt:expires*1000,renewable:!!row.refresh_sealed,canRenew:service.enabled});
+   }
+   return err(503,'IDENTITY_PROVIDER_UNAVAILABLE');
   }
   if(url.pathname==='/api/profile-photo/status'&&req.method==='GET'&&same(req,true)){const service=renewal(env,fetchImpl),expected=req.headers.get('x-diamond-expected-sub');if(!subject(expected))return json({authorized:false});const row=await session(req,env,fetchImpl,expected);if(!row)return json({authorized:false});const proof=await service.proofFor(row.token,row.subject);return json({authorized:!!proof});}
   if(url.pathname==='/api/profile-photo/logout'&&req.method==='POST'&&same(req)){const row=await rawSession(req,env),revoked=await renewal(env,fetchImpl).revokeRow(row);const pending=readCookie(req,PP);if(pending)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(pending)).run();return json(revoked?{ok:true}:{ok:false,localCleared:true,error:'SIGNOUT_REVOCATION_UNCONFIRMED'},revoked?200:503,[cookie(PS,'',0,'Lax'),cookie(PP,'',0,'Lax')]);}
   if(url.pathname==='/api/profile-photo')return await photo(req,env,fetchImpl);
   return err(404,'NOT_FOUND');
- }catch(e){return url.pathname==='/api/profile-photo/callback'?popupResult(false,[cookie(PP,'',0,'Lax')]):err(503,e instanceof AuthorityUnavailable?'IDENTITY_PROVIDER_UNAVAILABLE':'PROFILE_SERVICE_UNAVAILABLE');}
+ }catch(e){return url.pathname==='/api/profile-photo/callback'?normalResult(false,[cookie(PP,'',0,'Lax')],'service-unavailable'):err(503,e instanceof AuthorityUnavailable?'IDENTITY_PROVIDER_UNAVAILABLE':'PROFILE_SERVICE_UNAVAILABLE');}
 }

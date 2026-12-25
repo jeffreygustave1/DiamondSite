@@ -1,4 +1,4 @@
-const CACHE_NAME = "diamondsite-shell-v5";
+const CACHE_NAME = "diamondsite-shell-v6";
 const SHELL_FILES = ["/", "/manifest.webmanifest", "/icons/diamond.svg"];
 
 self.addEventListener("install", event => {

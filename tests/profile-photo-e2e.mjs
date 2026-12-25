@@ -10,7 +10,7 @@ import {profilePhotoRequest} from '../functions/api/_profile_photo.mjs';
 const require=createRequire(import.meta.url),{chromium}=require('playwright');
 const bot=resolve(process.argv[2]),root=resolve(new URL('..',import.meta.url).pathname),dir=await mkdtemp(join(tmpdir(),'diamond-site-profile-e2e-'));
 const origin='https://diamondbot.pages.dev',site='https://diamondsite.pages.dev',cloud='https://diamondcloud.pages.dev',verified=origin+'/claims/diamond_account_verified';
-let sqlite,db,browser;const RealDate=Date;let offset=0,refreshCalls=0;
+let sqlite,db,browser;const RealDate=Date;let offset=0,refreshCalls=0,blockProof=null;
 function wrap(native){const stmt=(sql,params=[])=>{const s=native.prepare(sql);return {bind(...a){return stmt(sql,a)},first(){return s.get(...params)??null},all(){return {results:s.all(...params)}},run(){return {meta:{changes:Number(s.run(...params).changes)}}}};};return {native,prepare:stmt,batch(statements){native.exec('BEGIN IMMEDIATE');try{const r=statements.map(s=>s.run());native.exec('COMMIT');return r;}catch(e){native.exec('ROLLBACK');throw e;}}};}
 try{
  await symlink(join(bot,'node_modules'),join(dir,'node_modules'),'dir');await mkdir(join(dir,'src'));
@@ -40,11 +40,11 @@ try{
  const issuerFetch=async(url,options={})=>{
   const u=new URL(url);
   const routes={'/identity/token':'/api/auth/oauth2/token','/identity/userinfo':'/api/auth/oauth2/userinfo','/identity/keys':'/api/auth/jwks','/api/auth/oauth2/token':'/api/auth/oauth2/token','/api/auth/oauth2/userinfo':'/api/auth/oauth2/userinfo','/api/auth/jwks':'/api/auth/jwks','/api/identity/scoped-profile-photo':'/api/identity/scoped-profile-photo','/api/identity/scoped-profile-account':'/api/identity/scoped-profile-account','/api/identity/scoped-profile-revoke':'/api/identity/scoped-profile-revoke'};
-  assert.ok(routes[u.pathname]);if(u.pathname==='/api/auth/oauth2/token'&&options.body instanceof URLSearchParams&&options.body.get('grant_type')==='refresh_token'){refreshCalls++;await new Promise(r=>setTimeout(r,200));}return call(routes[u.pathname],options);
+  assert.ok(routes[u.pathname]);if(u.pathname==='/api/identity/scoped-profile-account'&&blockProof){const gate=blockProof;blockProof=null;gate.entered();await gate.release;const response=await call(routes[u.pathname],options);gate.status=response.status;return response;}if(u.pathname==='/api/auth/oauth2/token'&&options.body instanceof URLSearchParams&&options.body.get('grant_type')==='refresh_token'){refreshCalls++;await new Promise(r=>setTimeout(r,200));}return call(routes[u.pathname],options);
  };
  const bff=(url,options={})=>profilePhotoRequest(new Request(url,options),env,issuerFetch);
  const deniedStart=await bff(site+'/api/profile-photo/start',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','content-type':'application/json','cf-connecting-ip':'127.0.0.1'},body:JSON.stringify({sub:user.id,accessToken:'A'.repeat(32)})});assert.equal(deniedStart.status,401);assert.equal((await deniedStart.json()).error,'VERIFIED_SESSION_REQUIRED');
- const noCookie=await bff(site+'/api/profile-photo/callback?diamond_auth_callback=1&state='+'a'.repeat(43)+'&code=fixture');assert.equal(noCookie.status,303);assert.equal(noCookie.headers.get('location'),'/?diamond_profile=not-connected');
+ const noCookie=await bff(site+'/api/profile-photo/callback?diamond_auth_callback=1&state='+'a'.repeat(43)+'&code=fixture');assert.equal(noCookie.status,303);assert.equal(noCookie.headers.get('location'),'/?diamond_profile=not-connected&diamond_profile_reason=browser-context');
  const providerFail=await profilePhotoRequest(new Request(site+'/api/profile-photo/start',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','content-type':'application/json','cf-connecting-ip':'127.0.0.1'},body:JSON.stringify({sub:user.id,accessToken:'A'.repeat(32)})}),env,async()=>new Response('{}',{status:503}));assert.equal(providerFail.status,503);assert.equal((await providerFail.json()).error,'IDENTITY_PROVIDER_UNAVAILABLE');
  let redirects=0;const redirected=await profilePhotoRequest(new Request(site+'/api/profile-photo/start',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','content-type':'application/json','cf-connecting-ip':'127.0.0.1'},body:JSON.stringify({sub:user.id,accessToken:'A'.repeat(32)})}),env,async(url,opts)=>{redirects++;assert.equal(opts.redirect,'manual');assert.equal(opts.headers.get('cache-control'),'no-store');return new Response(null,{status:302,headers:{location:'https://evil.invalid'}});});assert.equal(redirected.status,503);assert.equal(redirects,1);
  const bound=await profilePhotoRequest(new Request(site+'/api/profile-photo/start',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','content-type':'application/json','cf-connecting-ip':'127.0.0.1'},body:JSON.stringify({sub:user.id,accessToken:'A'.repeat(32)})}),{...env,SITEPROFILE_ISSUER:{fetch:issuerFetch}});assert.equal(bound.status,401);
@@ -55,7 +55,7 @@ try{
  assert.equal((await bff(returned,{headers:{cookie:pending}})).status,303);
  const unauthorized=await bff(site+'/api/profile-photo',{method:'POST',headers:{origin:site,'x-diamond-profile':'1','x-diamond-expected-sub':user.id,'content-type':'image/jpeg'},body:new Uint8Array([1,2])});assert.equal(unauthorized.status,401);
  const mismatch=await bff(site+'/api/profile-photo',{headers:{cookie:authority,'x-diamond-profile':'1','x-diamond-expected-sub':'other-subject'}});assert.equal(mismatch.status,401);
- browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await context.newPage();
+ const binary=process.env.DIAMOND_CHROMIUM_MODULE?(await import(process.env.DIAMOND_CHROMIUM_MODULE)).default:null;browser=await chromium.launch({headless:true,...(binary?{executablePath:await binary.executablePath(),args:binary.args.filter(a=>!['--disable-web-security','--allow-running-insecure-content','--disable-site-isolation-trials'].includes(a))}:{})});const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await context.newPage();
  const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
  const fixture='window.DiamondIdentity={isSignedIn:()=>true,hasVerifiedAccount:()=>true,getIdentity:()=>('+JSON.stringify({sub:user.id,diamondId:'fixture_member',name:'Fixture Member',expiresAt:Date.now()+60000})+'),getAccessToken:()=>'+JSON.stringify(regular.access_token)+'};';
  await context.addCookies([{name:authority.split('=')[0],value:authority.split('=')[1],domain:'diamondsite.pages.dev',path:'/',secure:true,httpOnly:true,sameSite:'Strict'}]);
@@ -157,6 +157,22 @@ try{
   assert.equal(refreshCalls-oldRefreshCount,1);assert.equal(await p.evaluate(()=>DiamondIdentity.getAccessToken()),null);assert.equal(await other.evaluate(()=>DiamondIdentity.getAccessToken()),null);
   const afterRow=db.prepare('SELECT refresh_sealed,access_expires_at FROM siteprofile_session WHERE digest=?').get(beforeRow.digest);assert.notEqual(afterRow.refresh_sealed,beforeRow.refresh_sealed);assert.ok(afterRow.access_expires_at>beforeRow.access_expires_at);
   assert.equal((await ctx.cookies()).find(x=>x.name==='__Host-ds_photo_authority').value,authorityBefore.value);
+  // A read-only proof starts with the now-current access token, hangs
+  // while another tab renews, and returns the genuine issuer's 401 only
+  // after rotation. The stale proof must not delete the new session.
+  let entered,release;
+  const proofEntered=new Promise(r=>entered=r),proofRelease=new Promise(r=>release=r);
+  const staleGate={entered,release:proofRelease,status:0};blockProof=staleGate;
+  const staleRead=p.evaluate(()=>DiamondSiteScopedAccount.refresh(true));
+  await proofEntered;
+  offset+=610000;const oldRaceRefresh=refreshCalls;
+  await other.reload({waitUntil:'domcontentloaded'});
+  await other.waitForFunction(()=>window.DiamondSiteScopedAccount?.account()?.name==='Fixture Member');
+  assert.equal(refreshCalls-oldRaceRefresh,1);const raceRow=db.prepare('SELECT refresh_sealed FROM siteprofile_session WHERE digest=?').get(beforeRow.digest);assert.notEqual(raceRow.refresh_sealed,afterRow.refresh_sealed);
+  release();assert.equal((await staleRead).name,'Fixture Member');assert.equal(staleGate.status,401);
+  assert.equal((await p.evaluate(()=>DiamondSiteScopedAccount.refresh(true))).name,'Fixture Member');
+  assert.equal(db.prepare('SELECT refresh_sealed FROM siteprofile_session WHERE digest=?').get(beforeRow.digest).refresh_sealed,raceRow.refresh_sealed);
+  console.log('PASS two tabs: genuine old access token 401 after another tab rotates does not revoke renewed family');
   await other.close();assert.equal(ctx.pages().length,1);
   await p.locator('#memberAvatar').click();assert.equal(await p.locator('#diamondSiteProfileName').textContent(),'Fixture Member');assert.equal(await p.locator('#diamondSiteProfileId').textContent(),'fixture_member@Diamond.com');
   await p.locator('#diamondSiteProfilePicture').click();const second=p.waitForEvent('filechooser');await p.locator('#diamondSiteProfilePhotoEditor').click();await (await second).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});

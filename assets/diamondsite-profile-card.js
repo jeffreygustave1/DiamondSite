@@ -53,7 +53,10 @@
     if(displayed!==displaySubject||!displayed||(scopedSubject&&activeScoped!==scopedSubject)){setActions(false);closeView();clearCanonical();window.DiamondSiteProfileCrop?.clear();}
     scopedSubject=activeScoped;
     displaySubject=displayed;memberSubject=subject;
-    card.dataset.accountState=verified?'member':connected?'connected':'guest';
+    const availability=window.DiamondSiteScopedAccount?.availability?.()||'checking';
+    const checking=availability==='checking',unavailable=availability==='unavailable';
+    const scopedAccount=window.DiamondSiteScopedAccount?.account?.();
+    card.dataset.accountState=scopedAccount?'member':checking?'checking':unavailable?'unavailable':connected?'connected':'guest';
     const name=displayIdentity&&typeof identity.name==='string'&&!/[\x00-\x1f\x7f]/.test(identity.name)?identity.name.trim().slice(0,120):'';
     const full=displayIdentity?fullId(identity.diamondId):'';
     // Session-restored identity is only a display hint; never grants photo,
@@ -61,10 +64,15 @@
     profileName.textContent=name||full.replace(/@Diamond\.com$/,'')||'DIAMOND ID';
     profileId.textContent=full;profileId.hidden=!displayIdentity;
     identityStatus.hidden=displayIdentity;
-    if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign-in/up';}
+    if(!connected)identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';
+    if(!scopedAccount&&connected){identityStatus.hidden=false;identityStatus.textContent='Reconnect once to restore a verified DIAMOND session in this browser.';}
+    if(checking||unavailable){identityStatus.hidden=false;identityStatus.textContent=checking?'Checking your DIAMOND session…':'Could not check your DIAMOND session. Retry to restore it.';}
+    const notice=window.DiamondSiteProfileNotice?.();if(!scopedAccount&&notice&&!checking){identityStatus.hidden=false;identityStatus.textContent=notice;}
     const source=displayIdentity?(canonicalPhoto||(verified?supportedPicture(identity.picture):'')):'';
     for(const photo of photos)display(photo,source);
-    picture.disabled=!displayIdentity;const scopedAccount=window.DiamondSiteScopedAccount?.account?.(),checking=!!window.DiamondSiteScopedAccount?.display?.()&&window.DiamondSiteScopedAccount?.availability?.()==='checking';reconnect.hidden=!connected||checking||!!scopedAccount&&(!scopedAccount.canRenew||scopedAccount.renewable);reconnect.textContent=scopedAccount?'Reconnect once to keep this browser signed in':'Reconnect once to enable profile saving';if(checking){identityStatus.hidden=false;identityStatus.textContent='Checking your DIAMOND session…';}
+    picture.disabled=!displayIdentity;
+    reconnect.hidden=!connected||checking||unavailable||!!scopedAccount&&(!scopedAccount.canRenew||scopedAccount.renewable);
+    reconnect.textContent='Reconnect once to keep this browser signed in';
     if(dialog.open&&displayIdentity){display(viewPhoto,source);viewName.textContent=name||'DIAMOND ID';viewId.textContent=full;byId('diamondSiteProfileViewStatus').hidden=!!source||verified;}
     if(identity&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now())expiryTimer=setTimeout(sync,Math.min(identity.expiresAt-Date.now()+1,2147483647));
     return displayIdentity;
