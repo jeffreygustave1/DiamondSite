@@ -30,7 +30,7 @@
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
  }
- function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
+ function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401&&!(publicOnly&&embedded&&e.status===503);}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
  function setNav(mode){
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
