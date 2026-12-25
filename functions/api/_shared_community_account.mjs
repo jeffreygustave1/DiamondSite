@@ -7,7 +7,13 @@ import {profilePhotoRequest,verifiedSiteProjection,guardProfileNetwork} from './
 import {hasScopedSiteCookie,hasAnyScopedSiteCookie,hasSharedCommunityCookie,sharedCommunityEnabled,verifySharedCommunityCookie,issueSharedCommunityCookie,clearSharedCommunityCookie,sharedCommunityConsent,revokeSharedCommunityConsent} from './_shared_community_cookie.mjs';
 const same=r=>new URL(r.url).origin===ORIGIN&&r.method==='POST'&&r.headers.get('origin')===ORIGIN&&r.headers.get('x-diamond-community')==='regular'&&r.headers.get('content-type')==='application/json'&&(!r.headers.has('sec-fetch-site')||r.headers.get('sec-fetch-site')==='same-origin');
 const json=(body,status=200,cookies=[])=>{const headers=new Headers({'cache-control':'private, no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'});for(const c of cookies)headers.append('set-cookie',c);return Response.json(body,{status,headers});};
-async function empty(r){let text;try{text=await r.text();if(text.length>32)return false;const data=JSON.parse(text);return data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(data).length===0;}catch{return false;}}
+async function empty(r){
+ const reader=r.body?.getReader();if(!reader)return false;const bytes=new Uint8Array(32);let used=0;
+ try{for(;;){const part=await reader.read();if(part.done)break;if(part.value.byteLength>bytes.length-used)return false;bytes.set(part.value,used);used+=part.value.byteLength;}
+  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,used)));
+  return data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(data).length===0;
+ }catch{return false;}finally{await reader.cancel().catch(()=>{});}
+}
 async function projectionToMember(projection){if(!projection?.account)return null;const account_id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ISSUER+'/oauth2/userinfo'+'\0'+projection.account.sub))),n=>n.toString(16).padStart(2,'0')).join('');return {account_id,handle:projection.account.diamondId.toLowerCase()};}
 export async function sharedCommunityAccount(request,env,reserveLookup,fetchImpl=null){
  if(!same(request))return null;
