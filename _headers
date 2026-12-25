@@ -26,6 +26,3 @@
   Cache-Control: no-store
 /api/community*
   Cache-Control: no-store
-/.well-known/diamond-identity-verification.txt
-  Content-Type: text/plain; charset=utf-8
-  Cache-Control: no-store
