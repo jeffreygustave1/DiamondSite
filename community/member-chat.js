@@ -3,7 +3,7 @@
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
  let composerControl=null,plusControl=null;
  let active=false,profile=null,guest=false,view="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
- const embedded=parent!==window;
+ const embedded=parent!==window,standalone=!embedded&&document.body.dataset.communityStandalone==='true';
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;};
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
@@ -26,6 +26,7 @@
   profile=null;guest=false;peer=null;view="global";clearThread();
   for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
+  if(standalone)$("standaloneLogout").hidden=true;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
  }
  function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401;}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
@@ -50,7 +51,7 @@
   try{
    const data=await api("me");if(generation!==epoch)return;
    if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView("global");return;}
-   profile=data.profile;$("ownHandle").textContent="@"+data.handle;
+   profile=data.profile;$("ownHandle").textContent="@"+data.handle;if(standalone)$("standaloneLogout").hidden=false;
    if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
    showWorkspace();note("Verified member · regular browser tab");await switchView("global");
   }catch(e){if(e.status===401)showAccess();else handleError(e);}
@@ -146,7 +147,18 @@
   $("profileCard").scrollIntoView({block:"nearest"});
  }
  $("joinGuest").addEventListener("click",async()=>{if(!$("guestConsent").checked){note("Confirm public guest posting consent.");return;}try{await api("guest-session",{consent:true});await initialize();}catch(e){handleError(e);}});
- for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",()=>{note("Opening DIAMOND sign-in…");tell("diamond-community:signin");});
+ async function standaloneSignIn(){
+  if(!active)return;
+  try{
+   const r=await fetch("/api/identity/start",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:"{}",cache:"no-store"}),data=await r.json();
+   if(!r.ok)throw Object.assign(Error(data.error||"Sign-in unavailable."),{status:r.status});
+   const u=new URL(data.authorizationURL);
+   if(u.origin!=="https://diamondbot.pages.dev"||u.pathname!=="/api/auth/oauth2/authorize"||u.searchParams.get("redirect_uri")!==location.origin+"/api/identity/callback"||u.searchParams.get("response_type")!=="code"||u.searchParams.get("code_challenge_method")!=="S256")throw Error("Sign-in route unavailable.");
+   location.assign(u.href);
+  }catch(e){handleError(e);}
+ }
+ for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",()=>{note("Opening DIAMOND sign-in…");if(standalone)standaloneSignIn();else tell("diamond-community:signin");});
+ if(standalone)$("standaloneLogout").addEventListener("click",async()=>{try{await api("logout");}catch(e){note(e.message);}finally{hideAll();location.replace("/");}});
  $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});showAccess();}catch(e){handleError(e);}});
  $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
  $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:$("discoverable").checked,dmAllowed:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
@@ -220,7 +232,7 @@
   else if(event.data.type==="diamond-community:signedout")showAccess();
   else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
  });
- document.addEventListener("visibilitychange",()=>{if(document.hidden)clearThread();else if(active&&entitled()&&view!=="members")loadMessages();});
+ document.addEventListener("visibilitychange",()=>{if(standalone){if(document.hidden){active=false;hideAll();}else{active=true;initialize();}return;}if(document.hidden)clearThread();else if(active&&entitled()&&view!=="members")loadMessages();});
  setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded)loadMessages();},30000);
- if(embedded)tell("diamond-community:ready");else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;$("joinGuest").hidden=true;}
+ if(embedded)tell("diamond-community:ready");else if(standalone){active=!document.hidden;if(active)initialize();}else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;$("joinGuest").hidden=true;}
 })();

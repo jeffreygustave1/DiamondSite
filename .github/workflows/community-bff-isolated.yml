@@ -1,0 +1,16 @@
+name: Standalone community OAuth BFF isolated tests
+on:
+  push:
+    branches: [draft/diamondsitechat-oauth-bff]
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test community/test/oauth-bff.test.mjs community/test/member-chat.test.mjs
+      - run: node --check community/member-chat.js && python community/build-standalone-panel.py

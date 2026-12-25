@@ -1,0 +1,97 @@
+import {issueCommunitySession,verifiedIdentity} from "../functions/api/_community.mjs";
+import {revokeGuestForMember} from "../functions/api/_community_public.mjs";
+export const ORIGIN="https://diamondsitechat.pages.dev";
+export const ISSUER="https://diamondbot.pages.dev/api/auth";
+export const CALLBACK=ORIGIN+"/api/identity/callback";
+const AUTH=ISSUER+"/oauth2/authorize",TOKEN=ISSUER+"/oauth2/token",JWKS=ISSUER+"/jwks",USERINFO=ISSUER+"/oauth2/userinfo";
+const PENDING="__Host-ds_oauth_pending",MEMBER="__Host-ds_community",GUEST="__Host-ds_public_guest",TTL=300;
+const encoder=new TextEncoder();
+const now=()=>Math.floor(Date.now()/1000);
+const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64=str=>{if(typeof str!=="string"||!str.length||!/^[A-Za-z0-9_-]+$/.test(str)||str.length%4===1)throw Error("encoding");return Uint8Array.from(atob(str.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-str.length%4)%4)),x=>x.charCodeAt(0));};
+const rand=()=>b64(crypto.getRandomValues(new Uint8Array(32)));
+const sha=async str=>b64(await crypto.subtle.digest("SHA-256",encoder.encode(str)));
+const hexsha=async str=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(str))),v=>v.toString(16).padStart(2,"0")).join("");
+const cookie=(name,value,age,sameSite)=>name+"="+value+"; Path=/; Secure; HttpOnly; SameSite="+sameSite+"; Max-Age="+age;
+const cookieValue=(r,name)=>{const values=(r.headers.get("cookie")||"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(name+"="));return values.length===1?values[0].slice(name.length+1):null;};
+const headers=()=>new Headers({"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"});
+const json=(value,status=200,cookies=[])=>{const h=headers();for(const c of cookies)h.append("set-cookie",c);return Response.json(value,{status,headers:h});};
+const err=(message,status=400,cookies=[])=>json({error:message},status,cookies);
+const clearPending=()=>cookie(PENDING,"",0,"Lax");
+const redirect=(cookies)=>{const h=headers();h.set("location","/community.html");for(const c of cookies)h.append("set-cookie",c);return new Response(null,{status:303,headers:h});};
+const query=(db,sql,...args)=>db.prepare(sql).bind(...args);
+function enabled(env){return env.COMMUNITY_ENABLED==="true"&&env.COMMUNITY_OAUTH_ENABLED==="true"&&env.COMMUNITY_DB&&typeof env.DIAMOND_COMMUNITY_CLIENT_ID==="string"&&/^[A-Za-z0-9_-]{16,128}$/.test(env.DIAMOND_COMMUNITY_CLIENT_ID);}
+const sameOrigin=r=>r.headers.get("origin")===ORIGIN&&r.headers.get("x-diamond-community")==="regular"&&(!r.headers.has("sec-fetch-site")||r.headers.get("sec-fetch-site")==="same-origin")&&r.headers.get("content-type")==="application/json";
+async function limitedJson(response,max=32768){
+ if(!response.ok)throw Object.assign(Error("upstream"),{status:response.status>=500||response.status===429?503:401});
+ const reader=response.body?.getReader();if(!reader)throw Error("missing body");let n=0,parts=[];try{for(;;){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;if(n>max)throw Error("size");parts.push(x.value);}}finally{try{await reader.cancel()}catch{}}
+ const bytes=new Uint8Array(n);let at=0;for(const p of parts){bytes.set(p,at);at+=p.length;}const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));if(!data||typeof data!=="object"||Array.isArray(data))throw Error("json");return data;
+}
+async function upstream(fetchImpl,url,options={}){
+ try{return await limitedJson(await fetchImpl(url,{...options,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000)}));}
+ catch(e){throw Object.assign(Error("issuer"),{status:e?.status===401?401:503});}
+}
+function parseToken(token){
+ if(typeof token!=="string"||token.length>12000)throw Error("token");
+ const parts=token.split(".");if(parts.length!==3)throw Error("shape");
+ const decode=s=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(unb64(s)));
+ return {parts,head:decode(parts[0]),claims:decode(parts[1]),sig:unb64(parts[2])};
+}
+export async function verifyIDToken(token,jwks,clientID,nonce,t=now()){
+ const {parts,head,claims,sig}=parseToken(token);
+ if(head?.alg!=="EdDSA"||typeof head.kid!=="string"||!head.kid||head.kid.length>256||head.crit||head.jku||head.x5u||head.jwk||sig.length!==64)throw Error("header");
+ if(!Array.isArray(jwks?.keys)||jwks.keys.length>20)throw Error("keys");
+ const matches=jwks.keys.filter(k=>k?.kid===head.kid);
+ if(matches.length!==1)throw Error("kid");
+ const key=matches[0];if(key.kty!=="OKP"||key.crv!=="Ed25519"||key.d||key.alg&&key.alg!=="EdDSA"||key.use&&key.use!=="sig"||key.key_ops&&!key.key_ops.includes("verify")||unb64(key.x).length!==32)throw Error("key");
+ const pub=await crypto.subtle.importKey("jwk",{kty:"OKP",crv:"Ed25519",x:key.x,ext:true},{name:"Ed25519"},false,["verify"]);
+ if(!await crypto.subtle.verify({name:"Ed25519"},pub,sig,encoder.encode(parts[0]+"."+parts[1])))throw Error("signature");
+ const aud=typeof claims?.aud==="string"?[claims.aud]:claims?.aud;
+ const date=v=>Number.isSafeInteger(v)&&v>0;
+ if(claims?.iss!==ISSUER||!Array.isArray(aud)||!aud.length||aud.some(x=>typeof x!=="string")||new Set(aud).size!==aud.length||!aud.includes(clientID)||(aud.length>1&&claims.azp!==clientID)||(claims.azp!==undefined&&claims.azp!==clientID)||claims.nonce!==nonce||typeof claims.sub!=="string"||!claims.sub||claims.sub.length>256||!date(claims.exp)||!date(claims.iat)||claims.exp<=t||claims.iat>t+30||claims.iat<t-600||claims.exp<=claims.iat||claims.exp-claims.iat>3600||(claims.nbf!==undefined&&(!date(claims.nbf)||claims.nbf>t+30)))throw Error("claims");
+ return claims;
+}
+async function start(request,env){
+ if(request.method!=="POST"||!sameOrigin(request))return err("Same-origin sign-in required.",403);
+ // Body is exactly an empty object; no redirect/client/identity values accepted.
+ if(Number(request.headers.get("content-length")||0)>32)return err("Invalid request.");
+ try{const body=await limitedJson(new Response(request.body),32);if(Object.keys(body).length!==0)return err("Invalid request.");}catch{return err("Invalid request.");}
+ const db=env.COMMUNITY_DB,state=rand(),verifier=rand(),nonce=rand(),browser=rand(),old=cookieValue(request,PENDING),member=cookieValue(request,MEMBER);
+ try{
+  const commands=[query(db,"DELETE FROM community_oauth_pending WHERE token_hash IN (SELECT token_hash FROM community_oauth_pending WHERE expires_at<=?1 LIMIT 20)",now()),query(db,"INSERT INTO community_oauth_pending(token_hash,state_hash,verifier,nonce,expires_at) VALUES(?1,?2,?3,?4,?5)",await sha(browser),await sha(state),verifier,nonce,now()+TTL)];
+  if(old&&/^[A-Za-z0-9_-]{43}$/.test(old))commands.unshift(query(db,"DELETE FROM community_oauth_pending WHERE token_hash=?1",await sha(old)));
+  if(member&&/^[0-9a-f]{64}$/.test(member))commands.unshift(query(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hexsha(member)));
+  // End guest session independently, without linking guest identity to member or pending state.
+  if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
+  await db.batch(commands);
+  const url=new URL(AUTH);url.search=new URLSearchParams({client_id:env.DIAMOND_COMMUNITY_CLIENT_ID,redirect_uri:CALLBACK,response_type:"code",scope:"openid profile",state,nonce,code_challenge:await sha(verifier),code_challenge_method:"S256"});
+  return json({authorizationURL:url.href},200,[cookie(PENDING,browser,TTL,"Lax"),cookie(MEMBER,"",0,"Strict"),cookie(GUEST,"",0,"Strict")]);
+ }catch{return err("Sign-in is temporarily unavailable.",503);}
+}
+async function callback(request,env,fetchImpl){
+ if(request.method!=="GET")return err("Invalid callback.",405);
+ const url=new URL(request.url),state=url.searchParams.get("state"),code=url.searchParams.get("code"),browser=cookieValue(request,PENDING);
+ if(url.searchParams.getAll("state").length!==1||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||!browser||!/^[A-Za-z0-9_-]{43}$/.test(browser))return err("Start sign-in again.",401,[clearPending()]);
+ try{
+  // Atomic one-time state+browser proof; consume even on issuer error to block replay.
+  const pending=await query(env.COMMUNITY_DB,"DELETE FROM community_oauth_pending WHERE token_hash=?1 AND state_hash=?2 AND expires_at>?3 RETURNING verifier,nonce",await sha(browser),await sha(state),now()).first();
+  if(!pending)return err("Sign-in expired or was already used.",401,[clearPending()]);
+  if(url.searchParams.has("error")||url.searchParams.getAll("code").length!==1||typeof code!=="string"||!code||code.length>2048||/[\u0000-\u001f\u007f]/.test(code))return err("Sign-in was not completed.",401,[clearPending()]);
+  const tokens=await upstream(fetchImpl,TOKEN,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","accept":"application/json"},body:new URLSearchParams({grant_type:"authorization_code",client_id:env.DIAMOND_COMMUNITY_CLIENT_ID,code,redirect_uri:CALLBACK,code_verifier:pending.verifier})});
+  if(typeof tokens.access_token!=="string"||!/^[A-Za-z0-9_-]{24,2048}$/.test(tokens.access_token)||String(tokens.token_type).toLowerCase()!=="bearer"||typeof tokens.id_token!=="string")return err("Identity proof was invalid.",401,[clearPending()]);
+  const jwks=await upstream(fetchImpl,JWKS,{headers:{accept:"application/json"}});
+  let claims;try{claims=await verifyIDToken(tokens.id_token,jwks,env.DIAMOND_COMMUNITY_CLIENT_ID,pending.nonce);}catch{return err("Identity proof was invalid.",401,[clearPending()]);}
+  const profile=await upstream(fetchImpl,USERINFO,{headers:{authorization:"Bearer "+tokens.access_token,accept:"application/json"}});
+  if(profile.sub!==claims.sub)return err("Identity proof was invalid.",401,[clearPending()]);
+  const verified=await verifiedIdentity(profile);if(!verified)return err("Identity proof was invalid.",401,[clearPending()]);
+  const local=await issueCommunitySession(request,env,verified);
+  return redirect([local,clearPending(),cookie(GUEST,"",0,"Strict")]);
+ }catch(e){return err(e?.status===401?"Sign in with DIAMOND again.":"Sign-in is temporarily unavailable.",e?.status===401?401:503,[clearPending()]);}
+}
+export async function identityRequest(request,env,fetchImpl=fetch){
+ const url=new URL(request.url);if(url.origin!==ORIGIN)return err("Unknown application origin.",403);
+ if(!enabled(env))return err("Standalone DIAMOND sign-in is staged and unavailable.",503);
+ if(url.pathname==="/api/identity/start")return start(request,env);
+ if(url.pathname==="/api/identity/callback")return callback(request,env,fetchImpl);
+ return err("Unknown identity route.",404);
+}

@@ -52,6 +52,20 @@ async function verifyIssuer(token,fetchImpl){
  // Authoritative issuer subject, never a claimed body identity/email. Only a digest is stored.
  return {account_id:await hash(ISSUER+"\0"+profile.sub),handle};
 }
+// Trusted server-only caller. Never accept verified subject/handle from browser JSON.
+export async function issueCommunitySession(request,env,verified){
+ const db=env.COMMUNITY_DB, old=readCookie(request),token=randomToken(),tokenHash=await hash(token);
+ const statements=[stmt(db,"INSERT INTO community_sessions(token_hash,account_id,handle,expires_at) VALUES(?1,?2,?3,?4)",tokenHash,verified.account_id,verified.handle,now()+TTL)];
+ if(old)statements.unshift(stmt(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old)));
+ await db.batch(statements);
+ if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
+ return cookie(token,TTL);
+}
+export async function verifiedIdentity(profile){
+ const handle=cleanHandle(profile?.[CLAIM]||profile?.preferred_username);
+ if(typeof profile?.sub!=="string"||!profile.sub||profile.sub.length>256||!handle)return null;
+ return {account_id:await hash(ISSUER+"\0"+profile.sub),handle};
+}
 const notBlocked=(a,b)=>"NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker="+a+" AND b.blocked="+b+") OR (b.blocker="+b+" AND b.blocked="+a+"))";
 const isFriend=(a,b)=>"EXISTS (SELECT 1 FROM community_friendships f WHERE f.status='accepted' AND f.lo=min("+a+","+b+") AND f.hi=max("+a+","+b+"))";
 const publicFields="handle,display_name,discoverable,dm_allowed";
@@ -79,14 +93,10 @@ export async function communityRequest(request,env,fetchImpl=fetch){
  const db=env.COMMUNITY_DB, action=body.action;
  try{
   if(action==="session"){
+   if(env.COMMUNITY_REQUIRE_BFF==="true")return fail("Use secure DIAMOND sign-in.",403);
    const verified=await verifyIssuer(body.accessToken,fetchImpl);
    if(verified.error)return fail(verified.error,verified.status);
-   const old=readCookie(request),token=randomToken(),tokenHash=await hash(token);
-   const statements=[stmt(db,"INSERT INTO community_sessions(token_hash,account_id,handle,expires_at) VALUES(?1,?2,?3,?4)",tokenHash,verified.account_id,verified.handle,now()+TTL)];
-   if(old)statements.unshift(stmt(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old)));
-   await db.batch(statements);
-   if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
-   return json({ok:true,handle:verified.handle},200,{"set-cookie":cookie(token,TTL)});
+   return json({ok:true,handle:verified.handle},200,{"set-cookie":await issueCommunitySession(request,env,verified)});
   }
   if(action==="logout"){
    const old=readCookie(request);if(old){try{await run(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old));}catch{return json({ok:false,error:"Sign-out storage is temporarily unavailable. Local session cleared; token expires shortly."},503,{"set-cookie":cookie("",0)});}}
