@@ -43,3 +43,38 @@ html[data-theme=light][data-background=live][data-live-background=diamond][data-
 @media(prefers-reduced-motion:reduce){#homeDiamondScene,#homeDiamondScene *{animation:none!important}}
 body.diamond-fewer-motion #homeDiamondScene,body.diamond-fewer-motion #homeDiamondScene *,body:not(.browser-newtab-mode) #homeDiamondScene,*[hidden] #homeDiamondScene{animation:none!important}
 @media(max-width:600px){#homeDiamondScene .diamond-gem{left:3%;top:14%;opacity:.17}#homeDiamondScene[data-scene=christmas] .diamond-festive-tree{left:0;opacity:.60}#homeDiamondScene[data-scene=haiti] .diamond-haiti-banner{left:5%;top:18%;opacity:.65}}
+
+/* Christmas night: an original, layered winter wonderland. Nothing here is
+   interactive or needs external downloads, including the public Cloud view. */
+#homeDiamondScene[data-scene=christmas]{background:radial-gradient(ellipse at 75% 10%,#243b63 0,transparent 54%),radial-gradient(ellipse at 12% 35%,#17463b 0,transparent 55%),linear-gradient(165deg,#061729 3%,#112d35 58%,#233d48)}
+#homeDiamondScene[data-scene=christmas] .diamond-festive-tree{display:none}
+#homeDiamondScene[data-scene=christmas] .diamond-sky-stars{background-image:radial-gradient(circle at 23px 31px,#f9e9bfbc 0 1.4px,transparent 2.7px),radial-gradient(circle at 51px 59px,#cce7f5b0 0 1px,transparent 2px);background-size:96px 83px,149px 121px;opacity:.85;animation:diamond-scene-lights 8s ease-in-out infinite alternate}
+#homeDiamondScene[data-scene=christmas] .diamond-horizon{background:linear-gradient(155deg,#29444b,#162e37);opacity:.8}
+#homeDiamondScene[data-scene=christmas] .diamond-festive-lights{z-index:3;top:1%;opacity:.7;background:radial-gradient(circle at 24px 16px,#ffe0a0 0 2px,#eac25c45 3px 10px,transparent 15px) 0 0/77px 68px;animation:diamond-scene-lights 8s ease-in-out infinite alternate}
+#homeDiamondScene[data-scene=christmas]>.diamond-christmas-art{display:block;inset:0;z-index:2;overflow:hidden}
+.diamond-christmas-art>*{position:absolute;display:block;pointer-events:none}
+.diamond-christmas-moon{top:7%;right:13%;width:clamp(70px,12vw,180px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 27%,#fff9e7,#eee1b8 67%,#c6b991);box-shadow:0 0 65px #f1e4b448;z-index:0;opacity:.88}
+.diamond-christmas-ground{inset:auto -10% -5%;height:26%;border-radius:48% 60% 0 0;background:radial-gradient(ellipse at 23% 18%,#b1ccce 0,transparent 31%),radial-gradient(ellipse at 78% 21%,#c1d7d6 0,transparent 30%),linear-gradient(#8caaaf,#496268 65%,#32464d);z-index:0;opacity:.7}
+.diamond-evergreen{z-index:2;bottom:-3%;width:clamp(210px,31vw,540px);height:auto;filter:drop-shadow(0 0 22px #83b59635);transform-origin:center bottom}
+.diamond-evergreen-left{left:clamp(-36px,1vw,30px);animation:diamond-fir-sway 14s ease-in-out infinite alternate}
+.diamond-evergreen-right{right:clamp(-36px,1vw,30px);width:clamp(200px,28vw,490px);animation:diamond-fir-sway 16s ease-in-out -5s infinite alternate-reverse}
+.diamond-ornament-0{animation:diamond-ornament-glow 4s ease-in-out infinite alternate}.diamond-ornament-1{animation:diamond-ornament-glow 6s ease-in-out -3s infinite alternate}.diamond-ornament-2{animation:diamond-ornament-glow 5s ease-in-out -1s infinite alternate}.diamond-tree-star{filter:drop-shadow(0 0 9px #ffe7a0);animation:diamond-ornament-glow 3s ease-in-out infinite alternate}
+.diamond-santa-sleigh{z-index:1;top:9%;left:58%;width:clamp(185px,32vw,470px);filter:drop-shadow(0 2px 8px #dca46e77);animation:diamond-santa-flight 23s ease-in-out infinite}
+.diamond-christmas-snow{inset:-25% -10%;z-index:3;opacity:.65;background-image:radial-gradient(circle at 20px 28px,#fff8e8a9 0 1.5px,transparent 3px),radial-gradient(circle at 77px 50px,#e5f4f4a8 0 2px,transparent 4px),radial-gradient(circle at 135px 97px,#f0f2ef80 0 2.5px,transparent 5px);background-size:101px 137px,168px 183px,257px 211px;animation:diamond-snowfall 15s linear infinite}
+.diamond-shooting-star{width:clamp(65px,12vw,165px);height:2px;z-index:1;border-radius:50%;background:linear-gradient(90deg,transparent,#f0dfae 77%,#fffbdf);box-shadow:0 0 6px #f4e4b4;opacity:0;transform:rotate(28deg);animation:diamond-shooting-star 9s linear infinite}
+.diamond-shooting-one{top:5%;left:12%;animation-delay:-3s}.diamond-shooting-two{top:18%;left:35%;animation-delay:-6s}.diamond-shooting-three{top:3%;left:70%;animation-delay:-8s}
+#homeDiamondScene[data-scene=christmas] .diamond-scene-veil{background:linear-gradient(90deg,#07151d15,#07151d52 32%,#07151d6b 52%,#07151d52 68%,#07151d19),linear-gradient(180deg,#080d1d12,#0c151b30 60%,#0d141a45)}
+html[data-theme=light] #homeDiamondScene[data-scene=christmas] .diamond-scene-veil{background:linear-gradient(90deg,#fcf2de25,#fcf5e67a 40%,#fcf5e67a 60%,#fcf2de25),linear-gradient(180deg,#fff6dd22,#fdf5e24a)}
+@keyframes diamond-fir-sway{from{transform:rotate(-.9deg)}to{transform:rotate(.9deg)}}
+@keyframes diamond-ornament-glow{from{opacity:.65}to{opacity:1;filter:drop-shadow(0 0 5px #ffdca0)}}
+@keyframes diamond-santa-flight{0%{transform:translate(-12vw,0) rotate(-2deg)}35%{transform:translate(31vw,2vh) rotate(2deg);opacity:.95}46%{transform:translate(49vw,1vh);opacity:0}47%{transform:translate(-120vw,7vh);opacity:0}51%{opacity:1}100%{transform:translate(-12vw,0) rotate(-2deg)}}
+@keyframes diamond-snowfall{to{background-position:48px 137px,-28px 183px,57px 211px}}
+@keyframes diamond-shooting-star{0%,58%{opacity:0;transform:translate(-14vw,-6vh) rotate(28deg)}61%{opacity:1}74%,100%{opacity:0;transform:translate(32vw,24vh) rotate(28deg)}}
+@media(max-width:600px){
+ .diamond-evergreen{width:clamp(165px,53vw,270px);bottom:0;opacity:.9}
+ .diamond-evergreen-left{left:-26px}
+ .diamond-evergreen-right{right:-32px;width:clamp(145px,46vw,240px)}
+ .diamond-santa-sleigh{top:11%;left:39%;width:clamp(160px,55vw,265px)}
+ .diamond-christmas-moon{right:8%;top:4%}
+ #homeDiamondScene[data-scene=christmas] .diamond-scene-veil{background:linear-gradient(90deg,#08141c25,#08141c62 50%,#08141c25),linear-gradient(180deg,#0914220f,#0b172c38)}
+}
