@@ -132,6 +132,13 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(action==="blocks"){
    return json({blocks:await all(db,"SELECT m.handle,m.display_name FROM community_members m WHERE EXISTS(SELECT 1 FROM community_blocks b WHERE b.blocker=?1 AND b.blocked=m.account_id) OR EXISTS(SELECT 1 FROM community_public_blocks b WHERE b.blocker_kind='member' AND b.blocked_kind='member' AND b.blocker_id=?1 AND b.blocked_id=m.account_id AND b.expires_at>?2) ORDER BY m.handle LIMIT 50",uid,now())});
   }
+  if(action==="remove-dm"){
+   if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||body.confirm!==true)return fail("Confirm removal of your private message.");
+   if(!await rate(db,uid,"private-remove",10))return fail("Message removal rate limit reached.",429);
+   // Only the author may hide their own private message. Open report evidence remains until retention cleanup.
+   const row=await first(db,"UPDATE community_messages SET hidden=1 WHERE id=?1 AND sender=?2 AND recipient IS NOT NULL AND hidden=0 AND created_at>?3 RETURNING id",body.messageId,uid,now()-86400*30);
+   return row?json({ok:true}):fail("Private message unavailable.",404);
+  }
   if(action==="report"){
    if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||!REASONS.has(body.reason)||(publicOnly&&body.consent!==true))return fail("Choose a valid report reason.");
    if(!await rate(db,uid,"report",5))return fail("Report rate limit reached.",429);
@@ -187,7 +194,8 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(action==="friend-remove"){
    const removed=await first(db,"DELETE FROM community_friendships WHERE lo=?1 AND hi=?2 RETURNING lo",lo,hi);if(removed&&callFeatureEnabled(env))await revokePeerCalls(db,uid,peer);return removed?json({ok:true}):fail("Member unavailable.",404);
   }
-  if(action==="dm"||action==="send-dm"){
+  if(action==="dm"||action==="send-dm"||action==="export-dm"){
+   if(action==="export-dm"&&body.consent!==true)return fail("Confirm local export of this conversation.");
    if(!await permittedDM(db,uid,peer))return fail("Both members must allow private messages and accept the friendship.",403);
    if(action==="send-dm"){
     if(typeof body.text!=="string"||!body.text.trim()||body.text.trim().length>2000)return fail("Write 1–2,000 characters.");
@@ -196,6 +204,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
     return row?json({id:row.id},201):fail("Private messages are not available.",403);
    }
    const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE ((m.sender=?1 AND m.recipient=?2) OR (m.sender=?2 AND m.recipient=?1)) AND m.hidden=0 AND m.id<?3 AND m.created_at>"+(now()-86400*30)+" AND "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) ORDER BY m.id DESC LIMIT 51",uid,peer,capBefore(body.before));
+   if(action==="export-dm")return json({messages:rows.slice(0,50).reverse().map(({body,created_at,handle,display_name,own})=>({body,created_at,handle,display_name,own:Boolean(own)})),next:rows.length>50?rows[49].id:null,retentionDays:30});
    return json({messages:rows.slice(0,50).reverse(),next:rows.length>50?rows[49].id:null});
   }
   return fail("Unknown community action.",404);

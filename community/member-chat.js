@@ -30,6 +30,7 @@
   for(const id of ["showSettings","leaveGuest","moderationButton","refresh"]){const b=$(id);if(b){$("accountMenu").append(b);b.addEventListener("click",()=>closeAccountMenu());}}
  }
  function clearThread(){
+  if($("exportPrivate"))$("exportPrivate").hidden=true;clearPrivateExport();
   closeMessageMenu();closeComposerPopovers();
   epoch++;if(read)read.abort();read=null;
   $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
@@ -40,11 +41,11 @@
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
  }
- function handleError(e){if(e?.name==="AbortError")return;if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401&&!(publicOnly&&embedded&&e.status===503);}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
+ function handleError(e){if(e?.name==="AbortError")return;if([401,403,404,503].includes(e.status))clearPrivateExport();if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401&&!(publicOnly&&embedded&&e.status===503);}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
  function setNav(mode){
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
-   b.disabled=guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
+   b.disabled=!publicOnly&&guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
   }
  }
  function showAccess(){hideAll();$("access").hidden=false;note("Sign in with a verified DIAMOND ID to join Community Chat.");}
@@ -71,12 +72,28 @@
  function closeMessageMenu(restore=false){
   if(!messageMenu)return;const current=messageMenu;messageMenu=null;current.menu.hidden=true;current.trigger.setAttribute("aria-expanded","false");if(restore&&current.trigger.isConnected)current.trigger.focus();
  }
+ function clearPrivateExport(){if($("privateExportPanel")){$("privateExportPanel").hidden=true;$("privateExportText").value="";}}
+ async function exportPrivateConversation(){
+  if(!active||!profile||guest||!memberPrivate||view!=="private"||!peer)return;
+  if(!confirm("Export up to the latest 50 visible messages as text on this device? The text may include your friend's messages. Keep it private."))return;
+  const generation=epoch,target=peer;
+  const data=await api("export-dm",{handle:target,consent:true});
+  if(!active||document.hidden||generation!==epoch||peer!==target||view!=="private"||!profile)return;
+  const payload={conversation:publicId(target),retentionDays:data.retentionDays,messages:data.messages.map(m=>({from:publicId(m.handle),name:m.display_name,time:new Date(m.created_at*1000).toISOString(),text:m.body}))};
+  $("privateExportText").value=JSON.stringify(payload,null,2);$("privateExportPanel").hidden=false;$("privateExportText").focus();$("privateExportText").select();note("Export ready to copy. It is not uploaded or saved automatically.");
+ }
+ $("exportPrivate")?.addEventListener("click",()=>exportPrivateConversation().catch(handleError));$("closePrivateExport")?.addEventListener("click",clearPrivateExport);
  function renderMessage(m,mode){
   const el=node("article");el.className="community-message";
   const label=m.display_name+(m.handle?" · "+publicId(m.handle):"");
   const heading=node("div");heading.className="community-message-heading";
   heading.append(memberPrivate&&profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label),node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})));
   el.append(heading,node("p",m.body));
+  if(m.own&&mode==="private"&&memberPrivate&&profile)heading.append(button("Remove my message",async()=>{
+   if(!confirm("Remove this message from both participants’ conversation? Hidden content is physically removed at expiry; previously reported evidence may remain reviewable until then."))return;
+   const generation=epoch;await api("remove-dm",{messageId:m.id,confirm:true});
+   if(generation!==epoch)return;clearPrivateExport();el.remove();note("Your message was removed from the conversation.");
+  }));
   if(!m.own){
    const trigger=button("…",()=>{if(messageMenu?.trigger===trigger){closeMessageMenu(true);return;}closeMessageMenu();messageMenu={trigger,menu};menu.hidden=false;trigger.setAttribute("aria-expanded","true");menu.querySelector('input:not([disabled])')?.focus({preventScroll:true});menu.scrollIntoView({block:"nearest"});});trigger.className="community-message-options";trigger.setAttribute("aria-label","Message options");trigger.setAttribute("aria-expanded","false");trigger.setAttribute("aria-haspopup","dialog");
    const menu=node("div");menu.className="community-message-menu";menu.id="communityMessageMenu"+(++messageMenuSerial);menu.hidden=true;menu.setAttribute("role","dialog");menu.setAttribute("aria-label","Report or block message");trigger.setAttribute("aria-controls",menu.id);
@@ -100,6 +117,7 @@
   const generation=epoch,mode=view,target=peer,controller=new AbortController();read=controller;
   try{
    const isDM=mode==="private";
+   if($("exportPrivate"))$("exportPrivate").hidden=!isDM||!memberPrivate||!profile;
    $("conversationTitle").textContent=isDM?"Private conversation · "+publicId(target):"Global conversation";
    $("conversationNote").textContent=isDM?"Only you and this accepted friend can access this conversation. Messages expire after 30 days. Reporting shares only the selected message with authorized moderators.":"Global is public to visitors. Guest posts expire after 24 hours; member posts after 30 days. Sending publishes your message to Global.";
    $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
@@ -116,7 +134,7 @@
  }
  async function switchView(mode){
   if(!active||!Object.hasOwn(tabs,mode))return;pendingView=mode;if(!entitled())return;
-  if(!memberPrivate&&mode!=="global"){
+  if((!memberPrivate||guest)&&mode!=="global"){
    clearThread();view=mode;peer=null;setNav(mode);
    for(const id of ["directory","friends","profileCard","privateConversations","privateEmpty"])$(id).hidden=true;
    for(const key of ["members","private"])$(key+"Locked").hidden=mode!==key;

@@ -36,8 +36,13 @@ try{
  await a.frame.getByText('outgoing request',{exact:true}).waitFor();await a.context.close();
  b=await device(f.b,{width:390,height:844});await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByText('Alpha · member-alpha@Diamond.com · Friend',{exact:true}).waitFor();await b.context.close();
  a=await device(f.a,{width:1366,height:900});await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
- await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();await a.context.close();
- b=await device(f.b,{width:390,height:844});await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
+ await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
+ await a.frame.locator('#exportPrivate').click();await a.frame.locator('#privateExportPanel').waitFor();assert.equal(JSON.parse(await a.frame.locator('#privateExportText').inputValue()).messages[0].text,'Synthetic private browser delivery');
+ await a.frame.locator('#closePrivateExport').click();assert.equal(await a.frame.locator('#privateExportText').inputValue(),'');
+ await a.frame.locator('#message').fill('Synthetic removable authored message');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic removable authored message',{exact:true}).waitFor();
+ await a.frame.locator('.community-message').filter({hasText:'Synthetic removable authored message'}).getByRole('button',{name:'Remove my message'}).click();await a.frame.getByText('Synthetic removable authored message',{exact:true}).waitFor({state:'detached'});
+ await a.context.close();
+ b=await device(f.b,{width:390,height:844});await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();assert.equal(await b.frame.getByText('Synthetic removable authored message',{exact:true}).count(),0);assert.equal(await b.frame.getByRole('button',{name:'Remove my message'}).count(),0);
  // Verify no direct call UI exposed before transport/client launch.
  await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows .row').filter({hasText:'Alpha · member-alpha@Diamond.com'}).getByRole('button',{name:'View profile'}).click();
  await b.frame.getByRole('button',{name:'Audio call · not available'}).waitFor();assert.equal(await b.frame.getByRole('button',{name:'Audio call · not available'}).isDisabled(),true);
@@ -45,6 +50,6 @@ try{
  a=await device(f.a,{width:1366,height:900});await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
  await select(a,'private');await a.frame.getByText('No accepted friends yet.',{exact:true}).waitFor();assert.equal(await a.frame.locator('#privateRows button').count(),0);
  await a.page.evaluate(()=>document.body.classList.add('browser-private-mode'));await a.page.locator('#homeGlobalCommunity').waitFor({state:'detached'});
- console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
+ console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, selected local export, author-only removal, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
  await a.context.close();
 }finally{await browser.close();f.db.raw.close();f.account.raw.close();}

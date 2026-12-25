@@ -1,5 +1,5 @@
 // Separate private feature capability: never changes the host's OIDC boundary.
-export const PRIVATE_ACTIONS=new Set(['directory','friends','blocks','profile','friend-request','friend-accept','friend-remove','block','unblock','dm','send-dm','report','moderation-list','moderation-hide','moderation-review','call-capabilities']);
+export const PRIVATE_ACTIONS=new Set(['directory','friends','blocks','profile','friend-request','friend-accept','friend-remove','block','unblock','dm','send-dm','export-dm','remove-dm','report','moderation-list','moderation-hide','moderation-review','call-capabilities']);
 export const CALL_ACTIONS=new Set(['call-preferences','call-start','call-inbox','call-accept','call-decline','call-state','call-signal','call-signals','call-end']);
 export function privateReady(env){
  return env.COMMUNITY_MEMBER_PRIVATE_ENABLED==='true'&&env.COMMUNITY_PRIVATE_RETENTION_READY==='true'&&env.COMMUNITY_PRIVATE_MODERATION_READY==='true'&&typeof env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS==='string'&&/^[a-f0-9]{64}(?:,[a-f0-9]{64})*$/.test(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS);

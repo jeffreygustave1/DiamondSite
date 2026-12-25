@@ -81,3 +81,28 @@ if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('edge private capacity is dist
  assert.equal((await invoke('member','send-dm')).status,400);
  assert.equal((await invoke('private','send-global')).status,400);
 });
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('private local export and authored removal: explicit consent, two-party scope, report retention, no other-member deletion',async()=>{
+ const f=await privateFixture(),{call,a,b,c,db}=f;
+ try{
+  assert.equal((await call('friend-request',{handle:'member-beta'},a)).status,201);
+  assert.equal((await call('friend-accept',{handle:'member-alpha'},b)).status,200);
+  const m=await(await call('send-dm',{handle:'member-beta',text:'Own private removal'},a)).json();
+  const n=await(await call('send-dm',{handle:'member-alpha',text:'Peer private retained'},b)).json();
+  assert.equal((await call('export-dm',{handle:'member-beta'},a)).status,400);
+  assert.equal((await call('export-dm',{handle:'member-beta',consent:true},c)).status,403);
+  assert.equal((await call('export-dm',{handle:'member-beta',consent:true},'')).status,401);
+  const exported=await(await call('export-dm',{handle:'member-beta',consent:true},a)).json();
+  assert.equal(exported.messages.length,2);assert.equal(exported.messages[0].body,'Own private removal');
+  assert.equal('id' in exported.messages[0],false);assert.equal('account_id' in exported.messages[0],false);
+  assert.equal((await call('remove-dm',{messageId:m.id,confirm:true},b)).status,404);
+  assert.equal((await call('remove-dm',{messageId:n.id,confirm:true},a)).status,404);
+  assert.equal((await call('remove-dm',{messageId:m.id},a)).status,400);
+  assert.equal((await call('report',{messageId:m.id,reason:'spam',consent:true},b)).status,201);
+  assert.equal((await call('remove-dm',{messageId:m.id,confirm:true},a)).status,200);
+  assert.equal((await call('remove-dm',{messageId:m.id,confirm:true},a)).status,404);
+  assert.equal(db.raw.prepare('SELECT count(*) n FROM community_reports WHERE message_id=?').get(m.id).n,1);
+  assert.equal((await(await call('dm',{handle:'member-alpha'},b)).json()).messages[0].body,'Peer private retained');
+  assert.equal((await(await call('export-dm',{handle:'member-beta',consent:true},a)).json()).messages.length,1);
+ }finally{db.raw.close();f.account.raw.close();}
+});
