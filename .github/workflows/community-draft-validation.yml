@@ -3,6 +3,9 @@ on:
   push:
     branches: ['draft/diamondsite-member-community']
     paths: ['community/**','functions/api/community.js','functions/api/_community.mjs','functions/api/_community_calls.mjs','functions/api/_community_public.mjs','community.html','.github/workflows/community-draft-validation.yml']
+  pull_request:
+    branches: ['draft/diamondsitechat-pwa']
+    paths: ['community/**','functions/api/community.js','functions/api/_community.mjs','functions/api/_community_calls.mjs','functions/api/_community_public.mjs','community.html','.github/workflows/community-draft-validation.yml']
   workflow_dispatch:
 jobs:
   synthetic-member-tests:
