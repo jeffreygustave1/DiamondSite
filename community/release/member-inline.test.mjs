@@ -47,3 +47,42 @@ if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('member-only inline: strict si
  const day=Math.floor(Date.now()/86400000);db.raw.prepare('UPDATE community_guest_ingress SET count=2500 WHERE digest=?').run('public-day:'+day);assert.equal((await call('global',{},ordinary)).status,429);
  db.raw.prepare('UPDATE community_guest_messages SET expires_at=?').run(now-1);db.raw.prepare('UPDATE community_messages SET created_at=?').run(now-86400*31);await purgePublic(db,now);assert.equal(db.raw.prepare('SELECT count(*) AS n FROM community_guest_messages').get().n,0);assert.equal(db.raw.prepare('SELECT count(*) AS n FROM community_messages WHERE recipient IS NULL').get().n,0);
  db.raw.close();account.raw.close();});
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('public Global guest session: signed origin cookie, cutoff, independent quota, public consent and moderation',async()=>{
+ const {env,db,account,call,signIn}=await fixture();
+ const t=Math.floor(Date.now()/1000),day=Math.floor(Date.now()/86400000);env.COMMUNITY_GUEST_ENABLED='true';env.COMMUNITY_GUEST_PUBLIC_SINCE=String(t);
+ const mod=await signIn('mod-sub','member-mod');assert.equal((await call('activate',{displayName:'Synthetic moderator',consent:true,discoverable:false,dmAllowed:false},mod)).status,200);
+ const uid=await proof('mod-sub');
+ db.raw.prepare("INSERT INTO community_messages(sender,recipient,body,created_at) VALUES(?,NULL,?,?)").run(uid,'PREVIOUS MEMBERS ONLY',t-100);
+ assert.equal((await call('send-global',{text:'PUBLIC MEMBER'},mod)).status,201);
+ const key='public-day:'+day,guestKey='public-guest-day:'+day;
+ const before=db.raw.prepare('SELECT count FROM community_guest_ingress WHERE digest=?').get(key).count;
+ assert.equal((await call('global',{},'')).status,401);assert.equal((await call('send-global',{text:'fake',consent:true},'')).status,401);
+ assert.equal(db.raw.prepare('SELECT count(*) AS n FROM community_guest_ingress WHERE digest=?').get(guestKey).n,0);
+ const guest=await call('guest-session');assert.equal(guest.status,201);const c=guest.headers.get('set-cookie').split(';')[0];assert.match(c,/^__Host-ds_public_guest=[a-f0-9]{64}\.\d{10}\.[a-f0-9]{64}$/);
+ assert.match(guest.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Strict/);
+ const bad=c.slice(0,-1)+(c.endsWith('a')?'b':'a');assert.equal((await call('global',{},bad)).status,401);
+ assert.equal((await call('me',{},c)).status,200);let feed=await (await call('global',{},c)).json();
+ assert.deepEqual(feed.messages.map(m=>m.body),['PUBLIC MEMBER']);
+ assert.equal((await call('send-global',{text:'GUEST WITHOUT CONSENT'},c)).status,400);
+ assert.equal((await call('send-global',{text:'PUBLIC GUEST',consent:true,handle:'forged'},c)).status,201);
+ const all=await (await call('global',{},mod)).json();assert.deepEqual(all.messages.map(m=>m.body),['PREVIOUS MEMBERS ONLY','PUBLIC MEMBER','PUBLIC GUEST']);assert.equal(all.messages[2].display_name,'Guest');assert.equal(all.messages[2].handle,null);
+ assert.equal((await call('send-dm',{text:'private',handle:'member-mod'},c)).status,404);assert.equal((await call('activate',{displayName:'Imposter',consent:true},c)).status,401);assert.equal((await call('public-moderation-list',{},c)).status,401);
+ assert.equal((await call('report-public',{feedId:all.messages[0].feedId,reason:'spam'},c)).status,404);assert.equal((await call('report-public',{feedId:all.messages[1].feedId,reason:'spam'},c)).status,201);
+ assert.equal((await call('public-moderation-list',{},mod)).status,200);assert.equal(db.raw.prepare('SELECT count FROM community_guest_ingress WHERE digest=?').get(key).count,before+2);
+ db.raw.prepare('UPDATE community_guest_ingress SET count=1000 WHERE digest=?').run(guestKey);assert.equal((await call('global',{},c)).status,429);assert.equal((await call('global',{},mod)).status,200);
+ db.raw.prepare('UPDATE community_guest_ingress SET count=1 WHERE digest=?').run(guestKey);
+ assert.equal((await call('guest-leave',{removePosts:true},c)).status,200);assert.equal((await call('global',{},c)).status,401);
+ assert.equal(db.raw.prepare('SELECT count(*) AS n FROM community_guest_messages').get().n,0);
+ db.raw.close();account.raw.close();
+});
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('private edge guard separates guest and authenticated member capacity',async()=>{
+ const modes=[],limit={limit:async args=>{modes.push(args.key);return {success:true}}};
+ const req=(mode,action)=>new Request('https://community-edge.internal/check',{method:'POST',body:JSON.stringify({digest:'a'.repeat(64),mode,action})});
+ assert.equal((await edge.fetch(req('guest','guest-session'),{NETWORK_LIMIT:limit,GLOBAL_LIMIT:limit})).status,204);
+ assert.equal((await edge.fetch(req('member','global'),{NETWORK_LIMIT:limit,GLOBAL_LIMIT:limit})).status,204);
+ assert.deepEqual(modes,['all-community-guest','guest:'+'a'.repeat(64),'all-community-member','member:'+'a'.repeat(64)]);
+ assert.equal((await edge.fetch(req('guest','public-moderation-list'),{NETWORK_LIMIT:limit,GLOBAL_LIMIT:limit})).status,400);
+ assert.equal((await edge.fetch(req('forged','global'),{NETWORK_LIMIT:limit,GLOBAL_LIMIT:limit})).status,400);
+});

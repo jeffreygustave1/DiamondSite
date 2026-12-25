@@ -90,7 +90,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    const statements=[stmt(db,"INSERT INTO community_sessions(token_hash,account_id,handle,expires_at) VALUES(?1,?2,?3,?4)",tokenHash,verified.account_id,verified.handle,now()+TTL)];
    if(old)statements.unshift(stmt(db,"DELETE FROM community_sessions WHERE token_hash=?1",await hash(old)));
    await db.batch(statements);
-   if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
+   if(env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
    return json({ok:true,handle:verified.handle},200,{"set-cookie":cookie(token,TTL)});
   }
   if(action==="logout"){
@@ -103,7 +103,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(!auth)return fail("Verified DIAMOND membership required for this feature.",401);
   const uid=auth.account_id;
   if(action==="me"){
-   if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db);
+   if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
    return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
   }
   if(action==="activate"){

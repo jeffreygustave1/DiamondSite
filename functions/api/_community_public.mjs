@@ -9,16 +9,21 @@ const first=(db,sql,...args)=>stmt(db,sql,...args).first();
 const all=async(db,sql,...args)=>(await stmt(db,sql,...args).all()).results||[];
 const run=(db,sql,...args)=>stmt(db,sql,...args).run();
 const cookie=(value,age)=>COOKIE+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+age;
-function tokenOf(request){
- const v=(request.headers.get("cookie")||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(COOKIE+"="))?.slice(COOKIE.length+1);
- return /^[0-9a-f]{64}$/.test(v||"")?v:null;
+const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
+const unhex=s=>Uint8Array.from(s.match(/../g)||[],x=>parseInt(x,16));
+async function guestKey(env){return crypto.subtle.importKey("raw",new TextEncoder().encode(env.COMMUNITY_GUEST_RATE_SALT),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
+const guestClaims=(request,token,expiry)=>new TextEncoder().encode("community-guest-v1\0"+new URL(request.url).origin+"\0"+token+"\0"+expiry);
+export async function signedGuestToken(request,env){
+ const value=(request.headers.get("cookie")||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(COOKIE+"="))?.slice(COOKIE.length+1);
+ if(!/^[a-f0-9]{64}\.\d{10}\.[a-f0-9]{64}$/.test(value||""))return null;
+ const [token,expiry,signature]=value.split("."),t=now();if(+expiry<=t||+expiry>t+TTL)return null;
+ return await crypto.subtle.verify("HMAC",await guestKey(env),unhex(signature),guestClaims(request,token,expiry))?token:null;
 }
-export async function revokeGuestForMember(request,db){
- const token=tokenOf(request);if(token)await run(db,"DELETE FROM community_guest_sessions WHERE token_hash=?1",await hash(token));
- // No linkage to member subject, messages or later accounts is stored.
+export async function revokeGuestForMember(request,db,env){
+ const token=await signedGuestToken(request,env);if(token)await run(db,"DELETE FROM community_guest_sessions WHERE token_hash=?1",await hash(token));
 }
-async function guestSession(request,db){
- const t=tokenOf(request);if(!t)return null;
+async function guestSession(request,db,env){
+ const t=await signedGuestToken(request,env);if(!t)return null;
  return first(db,"SELECT guest_id,expires_at,token_hash FROM community_guest_sessions WHERE token_hash=?1 AND expires_at>?2",await hash(t),now());
 }
 async function ingress(db,env,request){
@@ -54,39 +59,39 @@ const SOURCE_KIND="CASE WHEN f.guest_message_id IS NOT NULL THEN 'guest' ELSE 'm
 const SOURCE_ID="coalesce(g.guest_id,m.sender)";
 const JOIN="FROM community_public_feed f LEFT JOIN community_messages m ON m.id=f.member_message_id LEFT JOIN community_members p ON p.account_id=m.sender LEFT JOIN community_guest_messages g ON g.id=f.guest_message_id";
 const MEMBER_VISIBLE="(m.id IS NOT NULL AND m.recipient IS NULL AND m.hidden=0 AND p.account_id IS NOT NULL AND m.created_at>?3-2592000)";
-const VISIBLE="((m.id IS NOT NULL AND m.recipient IS NULL AND m.hidden=0 AND p.account_id IS NOT NULL) OR (g.id IS NOT NULL AND g.hidden=0 AND g.expires_at>?3))";
+const VISIBLE="("+MEMBER_VISIBLE+" AND (?1='member' OR m.created_at>=?5) OR (g.id IS NOT NULL AND g.hidden=0 AND g.expires_at>?3))";
 const NOT_BLOCKED="NOT EXISTS(SELECT 1 FROM community_public_blocks b WHERE b.expires_at>?3 AND ((b.blocker_kind=?1 AND b.blocker_id=?2 AND b.blocked_kind="+SOURCE_KIND+" AND b.blocked_id="+SOURCE_ID+") OR (b.blocked_kind=?1 AND b.blocked_id=?2 AND b.blocker_kind="+SOURCE_KIND+" AND b.blocker_id="+SOURCE_ID+"))) AND (?1<>'member' OR m.id IS NULL OR NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker=?2 AND b.blocked=m.sender) OR (b.blocker=m.sender AND b.blocked=?2)))";
 const reasons=new Set(["spam","harassment","threat","sexual","other"]);
 const publicActions=new Set(["guest-session","guest-leave","global","send-global","report-public","block-public","public-prune","public-moderation-list","public-moderation-hide","public-moderation-review"]);
 export const isPublicAction=action=>publicActions.has(action);
 export async function publicGuestMe(request,db,env){
  if(env.COMMUNITY_GUEST_ENABLED!=="true")return null;
- const guest=await guestSession(request,db);
+ const guest=await guestSession(request,db,env);
  return guest?{authenticated:false,guest:true,displayName:"Guest",profile:null,expiresAt:guest.expires_at}:null;
 }
 export async function handlePublic({request,env,db,body,auth,self}){
- const action=body.action,t=now(),guestEnabled=env.COMMUNITY_GUEST_ENABLED==="true",visible=guestEnabled?VISIBLE:MEMBER_VISIBLE;
+ const action=body.action,t=now(),guestEnabled=env.COMMUNITY_GUEST_ENABLED==="true",visible=guestEnabled?VISIBLE:MEMBER_VISIBLE,cutoff=Number(env.COMMUNITY_GUEST_PUBLIC_SINCE)||Number.MAX_SAFE_INTEGER;
  if(action==="guest-session"){
   if(auth)return fail("Use your verified member profile.",403);
-  if(!guestEnabled)return fail("Guest public chat is staged and unavailable.",503);
-  if(body.consent!==true)return fail("Confirm public posting and temporary guest retention.");
-  const existing=await guestSession(request,db);
+  if(!guestEnabled)return fail("Guest public chat is unavailable.",503);
+  // Reading uses a temporary guest session; sending requires explicit public posting consent.
+  const existing=await guestSession(request,db,env);
   if(existing)return json({guest:true,displayName:"Guest",expiresAt:existing.expires_at});
   if(!await ingress(db,env,request))return fail("Guest session capacity reached or unavailable. Try again later.",429);
   // Dedicated scheduled retention; guest requests do not run prune queries.
   const token=random(),id="guest:"+random();
   await run(db,"INSERT INTO community_guest_sessions(token_hash,guest_id,expires_at) VALUES(?1,?2,?3)",await hash(token),id,t+TTL);
-  return json({guest:true,displayName:"Guest",expiresAt:t+TTL},201,{"set-cookie":cookie(token,TTL)});
+  return json({guest:true,displayName:"Guest",expiresAt:t+TTL},201,{"set-cookie":cookie(token+"."+String(t+TTL)+"."+hex(await crypto.subtle.sign("HMAC",await guestKey(env),guestClaims(request,token,String(t+TTL)))),TTL)});
  }
  if(action==="guest-leave"){
-  const guest=await guestSession(request,db);
+  const guest=await guestSession(request,db,env);
   if(guest){
    if(body.removePosts===true)await run(db,"DELETE FROM community_guest_messages WHERE guest_id=?1",guest.guest_id);
    await run(db,"DELETE FROM community_guest_sessions WHERE token_hash=?1",guest.token_hash);
   }
   return json({ok:true},200,{"set-cookie":cookie("",0)});
  }
- const guest=auth?null:(guestEnabled?await guestSession(request,db):null);
+ const guest=auth?null:(guestEnabled?await guestSession(request,db,env):null);
  if(!auth&&!guest)return fail("Join Global as Guest or sign in with DIAMOND.",401);
  if(auth&&(!self||self.handle!==auth.handle))return fail("Choose your community profile first.",403);
  const kind=auth?"member":"guest",id=auth?auth.account_id:guest.guest_id;
@@ -111,7 +116,7 @@ export async function handlePublic({request,env,db,body,auth,self}){
   if(!await rate(db,id,"public-read",20))return fail("Global refresh rate reached. Try again shortly.",429);
   const before=Number.isSafeInteger(body.before)&&body.before>0?body.before:Number.MAX_SAFE_INTEGER;
   const window=await first(db,"SELECT min(id) AS oldest,count(*) AS size FROM (SELECT id FROM community_public_feed WHERE id<?1 ORDER BY id DESC LIMIT 150)",before);
-  const rows=await all(db,"SELECT f.id AS feedId,CASE WHEN g.id IS NOT NULL THEN 'g'||g.id ELSE m.id END AS id,coalesce(m.body,g.body) AS body,coalesce(m.created_at,g.created_at) AS created_at,CASE WHEN g.id IS NOT NULL THEN NULL ELSE p.handle END AS handle,CASE WHEN g.id IS NOT NULL THEN 'Guest' ELSE p.display_name END AS display_name,CASE WHEN "+SOURCE_KIND+"=?1 AND "+SOURCE_ID+"=?2 THEN 1 ELSE 0 END AS own "+JOIN.replace("community_public_feed f","(SELECT * FROM community_public_feed WHERE id<?4 ORDER BY id DESC LIMIT 150) f")+" WHERE "+visible+" AND "+NOT_BLOCKED+" ORDER BY f.id DESC LIMIT 51",kind,id,t,before);
+  const rows=await all(db,"SELECT f.id AS feedId,CASE WHEN g.id IS NOT NULL THEN 'g'||g.id ELSE m.id END AS id,coalesce(m.body,g.body) AS body,coalesce(m.created_at,g.created_at) AS created_at,CASE WHEN g.id IS NOT NULL THEN NULL ELSE p.handle END AS handle,CASE WHEN g.id IS NOT NULL THEN 'Guest' ELSE p.display_name END AS display_name,CASE WHEN "+SOURCE_KIND+"=?1 AND "+SOURCE_ID+"=?2 THEN 1 ELSE 0 END AS own "+JOIN.replace("community_public_feed f","(SELECT * FROM community_public_feed WHERE id<?4 ORDER BY id DESC LIMIT 150) f")+" WHERE "+visible+" AND "+NOT_BLOCKED+" ORDER BY f.id DESC LIMIT 51",kind,id,t,before,...(guestEnabled?[cutoff]:[]));
   return json({messages:rows.slice(0,50).reverse(),next:rows.length>50?rows[49].feedId:window?.size===150?window.oldest:null});
  }
  if(action==="send-global"){
@@ -128,7 +133,7 @@ export async function handlePublic({request,env,db,body,auth,self}){
   if(action==="report-public"&&!reasons.has(body.reason))return fail("Choose a valid report reason.");
   if(!await rate(db,id,"public-"+action,kind==="guest"?3:8))return fail("Too many reports or blocks.",429);
   // Only a currently visible public feed row can be reported or blocked; never a DM or guessed identity.
-  const row=await first(db,"SELECT "+SOURCE_KIND+" AS source_kind,"+SOURCE_ID+" AS source_id "+JOIN+" WHERE f.id=?4 AND "+visible+" AND "+NOT_BLOCKED+" AND NOT ("+SOURCE_KIND+"=?1 AND "+SOURCE_ID+"=?2)",kind,id,t,body.feedId);
+  const row=await first(db,"SELECT "+SOURCE_KIND+" AS source_kind,"+SOURCE_ID+" AS source_id "+JOIN+" WHERE f.id=?4 AND "+visible+" AND "+NOT_BLOCKED+" AND NOT ("+SOURCE_KIND+"=?1 AND "+SOURCE_ID+"=?2)",kind,id,t,body.feedId,...(guestEnabled?[cutoff]:[]));
   if(!row)return fail("Public message unavailable.",404);
   if(action==="report-public"){
    const reported=await first(db,"INSERT INTO community_public_reports(feed_id,reporter_kind,reporter_id,reason,created_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(feed_id,reporter_kind,reporter_id) DO NOTHING RETURNING id",body.feedId,kind,id,body.reason,t);
