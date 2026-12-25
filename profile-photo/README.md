@@ -55,9 +55,41 @@ previously consented exact scope does not trigger another consent prompt.
 No private selected photo is persisted across navigation. Reconnect before
 choosing a file or reselect afterward; there is no automatic redirect at picker
 or save. Logout, revoked/expired token and subject mismatch deny all private
-operations. The BFF authority shares the issuer's short access-token expiry
-(up to ten minutes); expired sessions require normal reconnect.
+operations. The original 3-scope grants share the issuer's short access-token expiry (up to
+ten minutes). Members may reconnect once via ordinary DIAMOND sign-in to
+explicitly grant renewable access; old grants are never silently broadened.
 Apply additive `0002_scope_account_mode.sql` only after a fresh encrypted backup
 and in-memory replay of the existing account database. Existing pending rows
 default to the old popup flow. New account flow uses same exact registered
 client and callback; no new issuer registration or permission expansion.
+
+## Dedicated durable renewal
+- Apply issuer migration **0037** only to the exact dedicated public client:
+  adds `offline_access` and `refresh_token` grant while preserving existing
+  client ID, callback, PKCE and mandatory consent. Existing grants unchanged.
+- Issuer flag `DIAMOND_SITE_PROFILE_RENEWAL_ENABLED` remains OFF until reviewed.
+  Generic offline grants ordinarily outlive issuer sessions; this dedicated
+  grant expressly cannot. Exact issuer refresh wrapper requires original
+  active, unlocked session and verified owner/consent. It rejects alternate
+  encodings, other origins and replay, revokes only that exact authorization
+  code family (not other devices), checks both rotated tokens after issue,
+  and caps original session duration to 7 days absolute and 72 hours idle.
+- Apply additive Site migration `0003_durable_scope_session.sql` after encrypted
+  snapshot and replay. No existing rows or member records changed. Same
+  isolated account database and SITEPROFILE_ISSUER service binding.
+- Keep `SITEPROFILE_RENEWAL_ENABLED` OFF until issuer/Cloud canonical proof.
+  Dedicated normal connect then requests exactly openid profile
+  profile_photo:write offline_access, explicitly disclosing seven-day limit.
+  Access and refresh tokens encrypted server-side using domain-separated
+  associated data; browser never receives tokens. Host-only Lax HttpOnly
+  Secure cookie is bounded by original issuer session/7d max, with 72h idle
+  server expiry. A single atomic CAS lease serializes parallel tab refreshes:
+  uncertain rotation is revoked rather than replayed. Explicit logout deletes
+  local authority and revokes only its issuer family; old 3-scope unexpired
+  sessions keep working under their previous limit.
+- Real issuer access proof checks the original active session on account,
+  status and canonical photo reads/writes. Transient provider outage shows a
+  checking state and retries, never grants via display-only cache. No
+  authorization popup after valid normal sign-in. No private image survives
+  reconnect navigation. Browser clearing cookies, issuer revocation/device
+  lock, absolute expiry or idle expiry requires genuine reconnect.

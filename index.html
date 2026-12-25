@@ -2471,7 +2471,7 @@ function installDiamondTabOrder(strip,reorder){
 (()=>{
   const signout=document.getElementById('diamondIdSignOut');
   const status=document.getElementById('diamondIdStatus');
-  const siteAccount=()=>window.DiamondSiteScopedAccount?.account?.()||null;const signedInSite=()=>!!siteAccount()||Boolean(window.DiamondIdentity?.isSignedIn());
+  const siteAccount=()=>window.DiamondSiteScopedAccount?.account?.()||window.DiamondSiteScopedAccount?.display?.()||null;const signedInSite=()=>!!siteAccount()||Boolean(window.DiamondIdentity?.isSignedIn());
   const refresh=()=>{if(signout)signout.hidden=!signedInSite()};
   signout?.addEventListener('click',async()=>{try{await window.DiamondSiteScopedAccount?.signOut();window.DiamondIdentity?.signOut();}catch{if(status)status.textContent='Could not confirm sign-out. Please retry.';}});
   const mainButton=document.getElementById('diamondIdMainButton');
@@ -2502,9 +2502,9 @@ function installDiamondTabOrder(strip,reorder){
 </script>
 <dialog id="diamondSiteProfileViewDialog" aria-labelledby="diamondSiteProfileViewTitle"><h2 id="diamondSiteProfileViewTitle">View profile</h2><div class="site-profile-view-picture"><img id="diamondSiteProfileViewPhoto" class="site-profile-view-photo" src="/assets/diamondsite-tab.gif?v=full-fit-20261222b" alt="Your profile picture" referrerpolicy="no-referrer"></div><strong id="diamondSiteProfileViewName"></strong><small id="diamondSiteProfileViewId"></small><p id="diamondSiteProfileViewStatus" role="status" hidden>Reconnect your DIAMOND account to view your private picture.</p><button id="diamondSiteProfileViewClose" type="button">Close</button></dialog>
 <dialog id="diamondSiteCrop" aria-labelledby="diamondSiteCropTitle"><h2 id="diamondSiteCropTitle">Crop profile picture</h2><canvas id="diamondSiteCropPreview" width="320" height="320" tabindex="0" aria-label="Drag or use arrows to position your photo"></canvas><label>Zoom <input id="diamondSiteCropZoom" type="range" min="1" max="4" step=".01" value="1"></label><label>Horizontal <input id="diamondSiteCropX" type="range" min="0" max="1000" value="500"></label><label>Vertical <input id="diamondSiteCropY" type="range" min="0" max="1000" value="500"></label><p id="diamondSiteCropStatus" role="status" aria-live="polite"></p><div class="site-crop-actions"><button id="diamondSiteCropReset" type="button">Reset</button><button id="diamondSiteCropCancel" type="button">Cancel</button><button id="diamondSiteCropSave" type="button">Save profile picture</button><button id="diamondSiteCropReconnect" type="button" hidden>Reconnect DIAMOND ID</button></div></dialog>
-<script src="/assets/diamondsite-scoped-account.js?v=1"></script>
+<script src="/assets/diamondsite-scoped-account.js?v=2"></script>
 <script src="/assets/diamondsite-profile-crop.js?v=2"></script>
-<script src="/assets/diamondsite-profile-card.js?v=20261225.4"></script>
+<script src="/assets/diamondsite-profile-card.js?v=20261225.5"></script>
 <section id="cinemaViewer" class="cinema-viewer" data-cinema-viewer role="dialog" aria-modal="true" aria-labelledby="cinemaViewerTitle" hidden>
   <div class="cinema-viewer-heading"><div><h2 id="cinemaViewerTitle" data-viewer-title>DiamondSite Cinema</h2><p data-viewer-meta></p></div><button type="button" data-viewer-close aria-label="Close full-size movie">✕ Close</button></div>
   <div class="cinema-viewer-stage" data-cinema-stage data-cinema-gesture aria-label="Full-size movie viewing area"></div>

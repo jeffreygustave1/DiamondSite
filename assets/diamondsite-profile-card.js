@@ -43,11 +43,11 @@
     clearTimeout(expiryTimer);
     let identity=null,connected=false,verified=false,displayIdentity=false,activeScoped='';
     if(!document.body.classList.contains('browser-private-mode'))try{
-      const sdk=window.DiamondIdentity,scoped=window.DiamondSiteScopedAccount?.account?.();
-      connected=!!scoped||sdk?.isSignedIn?.()===true;
-      if(connected)identity=scoped||sdk.getIdentity?.()||null;
+      const sdk=window.DiamondIdentity,scoped=window.DiamondSiteScopedAccount?.account?.(),hint=window.DiamondSiteScopedAccount?.display?.();
+      connected=!!scoped||!!hint||sdk?.isSignedIn?.()===true;
+      if(connected)identity=scoped||hint||sdk.getIdentity?.()||null;
       displayIdentity=!!identity&&typeof identity.sub==='string'&&identity.sub.length>0&&identity.sub.length<=256&&!!fullId(identity.diamondId)&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now();
-      verified=displayIdentity&&(!!scoped||sdk?.hasVerifiedAccount?.()===true);activeScoped=scoped?.sub||'';
+      verified=displayIdentity&&(!!scoped||!hint&&sdk?.hasVerifiedAccount?.()===true);activeScoped=scoped?.sub||'';
     }catch{identity=null;connected=false;verified=false;displayIdentity=false;}
     const subject=verified?identity.sub:'',displayed=displayIdentity?identity.sub:'';
     if(displayed!==displaySubject||!displayed||(scopedSubject&&activeScoped!==scopedSubject)){setActions(false);closeView();clearCanonical();window.DiamondSiteProfileCrop?.clear();}
@@ -64,7 +64,7 @@
     if(!connected){identityStatus.textContent='Use your DIAMOND ID to connect this browser across the Diamond ecosystem.';mainButton.textContent='Sign-in/up';}
     const source=displayIdentity?(canonicalPhoto||(verified?supportedPicture(identity.picture):'')):'';
     for(const photo of photos)display(photo,source);
-    picture.disabled=!displayIdentity;reconnect.hidden=!connected||!!window.DiamondSiteScopedAccount?.account?.();reconnect.textContent='Reconnect once to enable profile saving';
+    picture.disabled=!displayIdentity;const scopedAccount=window.DiamondSiteScopedAccount?.account?.(),checking=!!window.DiamondSiteScopedAccount?.display?.()&&window.DiamondSiteScopedAccount?.availability?.()==='checking';reconnect.hidden=!connected||checking||!!scopedAccount&&(!scopedAccount.canRenew||scopedAccount.renewable);reconnect.textContent=scopedAccount?'Reconnect once to keep this browser signed in':'Reconnect once to enable profile saving';if(checking){identityStatus.hidden=false;identityStatus.textContent='Checking your DIAMOND session…';}
     if(dialog.open&&displayIdentity){display(viewPhoto,source);viewName.textContent=name||'DIAMOND ID';viewId.textContent=full;byId('diamondSiteProfileViewStatus').hidden=!!source||verified;}
     if(identity&&Number.isFinite(identity.expiresAt)&&identity.expiresAt>Date.now())expiryTimer=setTimeout(sync,Math.min(identity.expiresAt-Date.now()+1,2147483647));
     return displayIdentity;

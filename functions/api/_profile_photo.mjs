@@ -1,4 +1,5 @@
 import {verifyIDToken} from './_community_account.mjs';
+import {createProfileRenewal,RENEWAL_SCOPE,exactScope as exactGrantScope,AuthorityUnavailable} from './_profile_renewal.mjs';
 // Dedicated owner-profile BFF. Ordinary SDK access token proves the current
 // subject only during start; it is never stored or forwarded as write authority.
 const ORIGIN='https://diamondsite.pages.dev',GATEWAY='https://diamondcloud.pages.dev/identity',OIDC='https://diamond-bot-api.jeffreygustave1.workers.dev/api/auth',UPSTREAM='https://diamond-bot-api.jeffreygustave1.workers.dev/api/identity/scoped-profile-photo';
@@ -17,14 +18,14 @@ const enabled=e=>e.SITEPROFILE_AUTH_ENABLED==='true'&&e.SITEPROFILE_AUTH_DB&&typ
 const q=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const subject=v=>typeof v==='string'&&v.length>0&&v.length<=200&&!/[\x00-\x1f\x7f]/.test(v);
 const same=(r,get=false)=>r.headers.get('x-diamond-profile')==='1'&&(!r.headers.has('sec-fetch-site')||r.headers.get('sec-fetch-site')==='same-origin')&&(get?!r.headers.has('origin')||r.headers.get('origin')===ORIGIN:r.headers.get('origin')===ORIGIN);
-const exactScope=v=>{const a=String(v||'').split(/ +/);return a.length===3&&new Set(a).size===3&&SCOPE.split(' ').every(x=>a.includes(x));};
+
 async function readBounded(response,max){const r=response.body?.getReader();if(!r)throw Error();let n=0,parts=[];try{for(;;){const x=await r.read();if(x.done)break;n+=x.value.byteLength;if(n>max)throw Error();parts.push(x.value);}}finally{try{await r.cancel()}catch{}}const b=new Uint8Array(n);let off=0;for(const p of parts){b.set(p,off);off+=p.length;}return b;}
 async function object(r,max=32768){if(!r.ok)throw Error();const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await readBounded(r,max)));if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}
 // Worker subrequests do not support redirect:'error' on all runtimes.
  // Explicitly forbid every redirect without opting into automatic follow.
  const outbound=async(fetchImpl,url,options={})=>{
   const target=new URL(url);
-  if(target.origin!==new URL(UPSTREAM).origin||target.search||target.hash||target.username||target.password||!['/api/auth/oauth2/userinfo','/api/auth/oauth2/token','/api/auth/jwks','/api/identity/scoped-profile-photo'].includes(target.pathname))throw Error('Invalid issuer route');
+  if(target.origin!==new URL(UPSTREAM).origin||target.search||target.hash||target.username||target.password||!['/api/auth/oauth2/userinfo','/api/auth/oauth2/token','/api/auth/jwks','/api/identity/scoped-profile-photo','/api/identity/scoped-profile-account','/api/identity/scoped-profile-revoke'].includes(target.pathname))throw Error('Invalid issuer route');
   const headers=new Headers(options.headers);headers.set('cache-control','no-store');headers.set('pragma','no-cache');
   const response=await fetchImpl(target.href,{...options,headers,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
   if(response.status>=300&&response.status<400)throw Error('Unexpected issuer redirect');
@@ -33,7 +34,16 @@ async function object(r,max=32768){if(!r.ok)throw Error();const v=JSON.parse(new
 const key=async env=>crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('site-profile-authority\0'+env.SITEPROFILE_AUTH_SECRET)),{name:'AES-GCM'},false,['encrypt','decrypt']);
 async function seal(env,digest,token){const iv=crypto.getRandomValues(new Uint8Array(12)),v=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(digest)},await key(env),enc.encode(token));return b64(iv)+'.'+b64(v);}
 async function open(env,digest,body){const [iv,c,...rest]=String(body).split('.');if(rest.length||!iv||!c)throw Error();return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv),additionalData:enc.encode(digest)},await key(env),unb64(c)));}
-async function session(req,env){const token=readCookie(req,PS);if(!token)return null;const digest=await sha(token);const row=await q(env.SITEPROFILE_AUTH_DB,'SELECT subject,sealed,expires_at FROM siteprofile_session WHERE digest=? AND expires_at>?',digest,now()).first();return row?{...row,digest}:null;}
+function renewal(env,fetchImpl){
+ const issuer=(kind,options={})=>{
+  const paths={account:UPSTREAM.replace('scoped-profile-photo','scoped-profile-account'),revoke:UPSTREAM.replace('scoped-profile-photo','scoped-profile-revoke'),token:OIDC+'/oauth2/token'};
+  const target=paths[kind];if(!target)throw Error('Invalid profile route');
+  return outbound(fetchImpl,target,{...options,headers:{...options.headers,origin:ORIGIN}});
+ };
+ return createProfileRenewal({env,seal,open,digest:sha,random:rand,issuer,client:CLIENT,readJSON:object});
+}
+async function session(req,env,fetchImpl,expected=null){const token=readCookie(req,PS);if(!token)return null;const digest=await sha(token);if(expected!==null){const row=await q(env.SITEPROFILE_AUTH_DB,'SELECT subject FROM siteprofile_session WHERE digest=? AND expires_at>?',digest,now()).first();if(!row||row.subject!==expected)return null;}return renewal(env,fetchImpl).resolve(digest);}
+async function rawSession(req,env){const token=readCookie(req,PS);if(!token)return null;const digest=await sha(token);const row=await q(env.SITEPROFILE_AUTH_DB,'SELECT subject,sealed,expires_at,refresh_sealed FROM siteprofile_session WHERE digest=?',digest).first();return row?{...row,digest}:null;}
 async function guard(req,env){const ip=req.headers.get('CF-Connecting-IP')||'';if(!/^[0-9a-f:.]{3,64}$/i.test(ip))return false;const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(env.SITEPROFILE_AUTH_SECRET+'\0profile\0'+Math.floor(now()/86400)+'\0'+ip))),n=>n.toString(16).padStart(2,'0')).join('');const result=await env.COMMUNITY_EDGE_GUARD.fetch('https://community-edge.internal/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({digest,action:'me'})});return result.status===204;}
 async function start(req,env,fetchImpl,mode='popup'){
  if(req.method!=='POST'||!same(req)||req.headers.get('content-type')!=='application/json')return err(403,'FORBIDDEN');
@@ -51,42 +61,46 @@ async function start(req,env,fetchImpl,mode='popup'){
   if(Object.keys(body).some(k=>k!=='expectedSub')||(body.expectedSub!==undefined&&!subject(body.expectedSub)))return err(400,'INVALID_REQUEST');
   expected=body.expectedSub||'';
  }
- const state=rand(),nonce=rand(),verifier=rand(),browser=rand(),db=env.SITEPROFILE_AUTH_DB,t=now();
- const old=readCookie(req,PP),prior=readCookie(req,PS);
- const batch=[q(db,'DELETE FROM siteprofile_pending WHERE digest IN (SELECT digest FROM siteprofile_pending WHERE expires_at<=? LIMIT 20)',t),q(db,'DELETE FROM siteprofile_session WHERE digest IN (SELECT digest FROM siteprofile_session WHERE expires_at<=? LIMIT 20)',t),q(db,'INSERT INTO siteprofile_pending(digest,state_hash,verifier,nonce,subject,expires_at,flow) VALUES(?,?,?,?,?,?,?)',await sha(browser),await sha(state),verifier,nonce,expected,t+TTL,mode)];
- if(old)batch.unshift(q(db,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(old)));if(prior&&mode==='popup')batch.unshift(q(db,'DELETE FROM siteprofile_session WHERE digest=?',await sha(prior)));
+ const state=rand(),nonce=rand(),verifier=rand(),browser=rand(),db=env.SITEPROFILE_AUTH_DB,t=now(),renewable=mode==='connect'&&env.SITEPROFILE_RENEWAL_ENABLED==='true';
+ const old=readCookie(req,PP);
+ const batch=[q(db,'DELETE FROM siteprofile_pending WHERE digest IN (SELECT digest FROM siteprofile_pending WHERE expires_at<=? LIMIT 20)',t),q(db,'DELETE FROM siteprofile_session WHERE digest IN (SELECT digest FROM siteprofile_session WHERE expires_at<=? LIMIT 20)',t),q(db,'INSERT INTO siteprofile_pending(digest,state_hash,verifier,nonce,subject,expires_at,flow,renewal) VALUES(?,?,?,?,?,?,?,?)',await sha(browser),await sha(state),verifier,nonce,expected,t+TTL,mode,renewable?1:0)];
+ if(old)batch.unshift(q(db,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(old)));
  await db.batch(batch);
- const url=new URL(GATEWAY+'/authorize');url.search=new URLSearchParams({client_id:CLIENT,redirect_uri:CALLBACK,response_type:'code',scope:SCOPE,state,nonce,code_challenge:await sha(verifier),code_challenge_method:'S256'});
- return json({authorizationURL:url.href},200,[cookie(PP,browser,TTL,'Lax'),...(mode==='popup'?[cookie(PS,'',0,'Lax')]:[])]);
+ const url=new URL(GATEWAY+'/authorize');url.search=new URLSearchParams({client_id:CLIENT,redirect_uri:CALLBACK,response_type:'code',scope:renewable?RENEWAL_SCOPE:SCOPE,state,nonce,code_challenge:await sha(verifier),code_challenge_method:'S256'});
+ return json({authorizationURL:url.href},200,[cookie(PP,browser,TTL,'Lax')]);
 }
 function normalResult(success,cookies=[]){const h=header();h.set('location','/?diamond_profile='+(success?'connected':'not-connected'));for(const c of cookies)h.append('set-cookie',c);return new Response(null,{status:303,headers:h});}
 function popupResult(success,cookies=[]){const h=header();h.set('content-type','text/html; charset=utf-8');h.set('content-security-policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");for(const c of cookies)h.append('set-cookie',c);return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DIAMOND profile picture</title><body style="background:#171412;color:#f0ddc5;font:16px system-ui;padding:24px"><h1>'+ (success?'Profile picture update authorized':'Profile picture authorization not completed')+'</h1><p>'+ (success?'Return to DiamondSite to save your cropped picture.':'Close this window and retry from DiamondSite.')+'</p></body></html>',{status:success?200:400,headers:h});}
 async function callback(req,env,fetchImpl){
  const url=new URL(req.url),p=url.searchParams,browser=readCookie(req,PP),state=p.get('state'),code=p.get('code'),clear=[cookie(PP,'',0,'Lax')];
  if(req.method!=='GET'||!browser||!state||!/^[A-Za-z0-9_-]{43}$/.test(state)||p.get('diamond_auth_callback')!=='1'||['state','diamond_auth_callback','code','error','iss','error_description','error_uri'].some(k=>p.getAll(k).length>1))return normalResult(false,clear);
- const db=env.SITEPROFILE_AUTH_DB,pending=await q(db,'DELETE FROM siteprofile_pending WHERE digest=? AND state_hash=? AND expires_at>? RETURNING nonce,verifier,subject,flow',await sha(browser),await sha(state),now()).first();
+ const db=env.SITEPROFILE_AUTH_DB,pending=await q(db,'DELETE FROM siteprofile_pending WHERE digest=? AND state_hash=? AND expires_at>? RETURNING nonce,verifier,subject,flow,renewal',await sha(browser),await sha(state),now()).first();
  if(!pending)return normalResult(false,clear);const finish=pending.flow==='connect'?normalResult:popupResult;
  if(p.has('error')||!code||code.length>2048||/[\x00-\x1f\x7f]/.test(code))return finish(false,clear);
  try{
  const tokens=await object(await outbound(fetchImpl,OIDC+'/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',accept:'application/json'},body:new URLSearchParams({grant_type:'authorization_code',client_id:CLIENT,code,redirect_uri:CALLBACK,code_verifier:pending.verifier})}));
- if(!exactScope(tokens.scope)||String(tokens.token_type).toLowerCase()!=='bearer'||!/^[A-Za-z]{32}$/.test(tokens.access_token)||typeof tokens.id_token!=='string'||!Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<1||tokens.expires_in>MAX_SESSION_TTL)return finish(false,clear);
+ if(!exactGrantScope(tokens.scope,pending.renewal===1)||String(tokens.token_type).toLowerCase()!=='bearer'||!/^[A-Za-z]{32}$/.test(tokens.access_token)||typeof tokens.id_token!=='string'||!Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<1||tokens.expires_in>MAX_SESSION_TTL)return finish(false,clear);
  const jwks=await object(await outbound(fetchImpl,OIDC+'/jwks',{headers:{accept:'application/json'}})),claims=await verifyIDToken(tokens.id_token,jwks,CLIENT,pending.nonce);
  const profile=await object(await outbound(fetchImpl,OIDC+'/oauth2/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+tokens.access_token}}));
  const atHash=b64((await crypto.subtle.digest('SHA-512',enc.encode(tokens.access_token))).slice(0,32));
  if(!subject(claims.sub)||profile.sub!==claims.sub||(pending.subject&&claims.sub!==pending.subject)||claims[VERIFIED]!==true||profile[VERIFIED]!==true||claims.at_hash!==atHash)return finish(false,clear);
- const secret=rand(),digest=await sha(secret),ttl=Math.min(tokens.expires_in,MAX_SESSION_TTL),expires=now()+ttl;
- const previous=readCookie(req,PS),insert=q(db,'INSERT INTO siteprofile_session(digest,subject,sealed,expires_at) VALUES(?,?,?,?)',digest,claims.sub,await seal(env,digest,tokens.access_token),expires);
- if(previous)await db.batch([q(db,'DELETE FROM siteprofile_session WHERE digest=?',await sha(previous)),insert]);else await insert.run();
+ const service=renewal(env,fetchImpl),proof=await service.proofFor(tokens.access_token,claims.sub);
+ if(!proof||proof.sub!==claims.sub||!!proof.renewable!==(pending.renewal===1))return finish(false,clear);
+ const secret=rand(),digest=await sha(secret),issued=await service.initial(tokens,proof,claims.sub,digest);
+ if(!issued)return finish(false,clear);
+ const previous=await rawSession(req,env);
+ await q(db,'INSERT INTO siteprofile_session(digest,subject,sealed,expires_at,access_expires_at,absolute_expires_at,refresh_sealed) VALUES(?,?,?,?,?,?,?)',digest,claims.sub,issued.sealed,issued.expires,issued.accessExpires,issued.absoluteExpires,issued.refresh).run();
+ if(previous)await service.revokeRow(previous);
  // Lax is essential for the first same-origin navigation after an OAuth
  // top-level callback. API operations still require exact origin/custom header.
- return finish(true,[...clear,cookie(PS,secret,ttl,'Lax')]);
+ return finish(true,[...clear,cookie(PS,secret,issued.cookieTtl,'Lax')]);
  }catch{return finish(false,clear);}
 }
 async function photo(req,env,fetchImpl){
  if(!['GET','POST'].includes(req.method)||!same(req,req.method==='GET'))return err(403,'FORBIDDEN');
- const row=await session(req,env),expected=req.headers.get('x-diamond-expected-sub');
- if(!row||!subject(expected)||row.subject!==expected)return err(401,'PROFILE_AUTHORIZATION_REQUIRED');
- const token=await open(env,row.digest,row.sealed);
+ const expected=req.headers.get('x-diamond-expected-sub');if(!subject(expected))return err(401,'PROFILE_AUTHORIZATION_REQUIRED');const row=await session(req,env,fetchImpl,expected);
+ if(!row||row.subject!==expected)return err(401,'PROFILE_AUTHORIZATION_REQUIRED');
+ const token=row.token;
  let body;const headers={origin:ORIGIN,authorization:'Bearer '+token,accept:req.method==='GET'?'image/jpeg':'application/json'};
  if(req.method==='POST'){if(req.headers.get('content-type')!=='image/jpeg')return err(415,'JPEG_REQUIRED');try{body=await readBounded(req,MAX);}catch{return err(413,'PHOTO_TOO_LARGE');}if(!body.length)return err(415,'JPEG_REQUIRED');headers['content-type']='image/jpeg';}
  const response=await outbound(fetchImpl,UPSTREAM,{method:req.method,headers,...(body?{body}:{})});
@@ -110,23 +124,17 @@ export async function profilePhotoRequest(req,env,fetchImpl=null){
   if(url.pathname==='/api/profile-photo/start')return await start(req,env,fetchImpl);
   if(url.pathname==='/api/profile-photo/connect')return await start(req,env,fetchImpl,'connect');
   if(url.pathname==='/api/profile-photo/account'&&req.method==='GET'&&same(req,true)){
-   const row=await session(req,env);if(!row)return json({authenticated:false});
-   const token=await open(env,row.digest,row.sealed);
-   const upstream=await outbound(fetchImpl,OIDC+'/oauth2/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+token}});
-   if(upstream.status===401||upstream.status===403){await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_session WHERE digest=?',row.digest).run();return json({authenticated:false},200,[cookie(PS,'',0,'Lax')]);}
-   if(!upstream.ok)return err(503,'IDENTITY_PROVIDER_UNAVAILABLE');
-   const profile=await object(upstream),handle=profile.preferred_username||profile['https://diamondbot.pages.dev/claims/diamond_id'];
-   if(profile.sub!==row.subject||profile[VERIFIED]!==true||typeof handle!=='string'||!/^[A-Za-z0-9._-]{3,32}$/.test(handle))return json({authenticated:false});
-   const name=typeof profile.name==='string'&&!/[\x00-\x1f\x7f]/.test(profile.name)?profile.name.trim().slice(0,120):'';
-   return json({authenticated:true,sub:row.subject,name:name||handle,diamondId:handle,expiresAt:row.expires_at*1000});
+   const service=renewal(env,fetchImpl),row=await session(req,env,fetchImpl);if(!row)return json({authenticated:false});
+   const proof=await service.proofFor(row.token,row.subject);
+   if(!proof){await service.revokeRow(row);return json({authenticated:false},200,[cookie(PS,'',0,'Lax')]);}
+   if(typeof proof.diamondId!=='string'||!/^[A-Za-z0-9._-]{3,32}$/.test(proof.diamondId))return json({authenticated:false});
+   const name=typeof proof.name==='string'&&!/[\x00-\x1f\x7f]/.test(proof.name)?proof.name.trim().slice(0,120):'';
+   const expires=await service.touch(row,proof);
+   return json({authenticated:true,sub:row.subject,name:name||proof.diamondId,diamondId:proof.diamondId,expiresAt:expires*1000,renewable:!!row.refresh_sealed,canRenew:service.enabled});
   }
-  if(url.pathname==='/api/profile-photo/status'&&req.method==='GET'&&same(req,true)){const row=await session(req,env);if(!row||row.subject!==req.headers.get('x-diamond-expected-sub'))return json({authorized:false});
-   const token=await open(env,row.digest,row.sealed);
-   const upstream=await outbound(fetchImpl,OIDC+'/oauth2/userinfo',{headers:{accept:'application/json',authorization:'Bearer '+token}});
-   if(!upstream.ok)return json({authorized:false});
-   const profile=await object(upstream);return json({authorized:profile.sub===row.subject&&profile[VERIFIED]===true});}
-  if(url.pathname==='/api/profile-photo/logout'&&req.method==='POST'&&same(req)){const row=await session(req,env);if(row)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_session WHERE digest=?',row.digest).run();const pending=readCookie(req,PP);if(pending)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(pending)).run();return json({ok:true},200,[cookie(PS,'',0),cookie(PP,'',0,'Lax')]);}
+  if(url.pathname==='/api/profile-photo/status'&&req.method==='GET'&&same(req,true)){const service=renewal(env,fetchImpl),expected=req.headers.get('x-diamond-expected-sub');if(!subject(expected))return json({authorized:false});const row=await session(req,env,fetchImpl,expected);if(!row)return json({authorized:false});const proof=await service.proofFor(row.token,row.subject);return json({authorized:!!proof});}
+  if(url.pathname==='/api/profile-photo/logout'&&req.method==='POST'&&same(req)){const row=await rawSession(req,env),revoked=await renewal(env,fetchImpl).revokeRow(row);const pending=readCookie(req,PP);if(pending)await q(env.SITEPROFILE_AUTH_DB,'DELETE FROM siteprofile_pending WHERE digest=?',await sha(pending)).run();return json(revoked?{ok:true}:{ok:false,localCleared:true,error:'SIGNOUT_REVOCATION_UNCONFIRMED'},revoked?200:503,[cookie(PS,'',0,'Lax'),cookie(PP,'',0,'Lax')]);}
   if(url.pathname==='/api/profile-photo')return await photo(req,env,fetchImpl);
   return err(404,'NOT_FOUND');
- }catch{return url.pathname==='/api/profile-photo/callback'?popupResult(false,[cookie(PP,'',0,'Lax')]):err(503,'PROFILE_SERVICE_UNAVAILABLE');}
+ }catch(e){return url.pathname==='/api/profile-photo/callback'?popupResult(false,[cookie(PP,'',0,'Lax')]):err(503,e instanceof AuthorityUnavailable?'IDENTITY_PROVIDER_UNAVAILABLE':'PROFILE_SERVICE_UNAVAILABLE');}
 }
