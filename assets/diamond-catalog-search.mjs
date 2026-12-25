@@ -1,6 +1,6 @@
 // Browser-ready isolated catalog adapter, no identity, cookies, raw query URL,
 // server query storage, external origin or publication. Existing web results stay first.
-const providers=['Roblox Creator Hub','NASA','Project Gutenberg','GeoNames'];
+const providers=['Roblox Creator Hub','MDN Web Docs','NASA','PubMed / NLM','Project Gutenberg','GeoNames'];
 const ASSET_LIMIT=25*1024*1024, POSTING_BUDGET=3*1024*1024, DOC_BUDGET=1200*1024;
 const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16;
 function intersect(a,b){
@@ -42,33 +42,35 @@ function posting(value,version){if(version===2&&Array.isArray(value)&&value.leng
  return value
 }
 export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
- if(![1,2].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>4||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>10||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Invalid manifest or pagination');
+ if(![1,2,3].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>12||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>10||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Invalid manifest or pagination');
  const terms=tokens(query),idsByProvider=new Map(providers.map(p=>[p,[]])),counts={},postingCache=new Map(),docCache=new Map();
- let transferredPostings=0,transferredDocs=0,exact=true,matchCount=0,blocks=0;const started=performance.now();
+ let transferredPostings=0,transferredDocs=0,reservedPostings=0,reservedDocs=0,exact=true,matchCount=0,blocks=0;const started=performance.now();
  async function read(shard,key,name,category){
   const cache=category==='postings'?postingCache:docCache;
   const sizes=category==='postings'?shard.termSizes:shard.docSizes;
   const size=sizes[String(key)];
   if(size===undefined)return category==='postings'?{}:null;
   if(!Number.isSafeInteger(size)||size<1||size>ASSET_LIMIT)throw Error('Invalid manifest size');
-  const path=shard.shard+'/'+name;
+  const path=(manifest.version===3?shard.assetRoot+'/':'')+shard.shard+'/'+name;
+  if(manifest.version===3&&!['discovery-v2','discovery-v3'].includes(shard.assetRoot))throw Error('Unexpected static asset root');
   if(cache.has(path))return cache.get(path);
-  if(category==='postings'&&transferredPostings+size>POSTING_BUDGET)throw Error('Posting transfer budget');
-  if(category==='docs'&&(transferredDocs+size>DOC_BUDGET||blocks>=MAX_DOC_BLOCKS))throw Error('Document transfer budget');
+  if(category==='postings'&&reservedPostings+size>POSTING_BUDGET)throw Error('Posting transfer budget');
+  if(category==='docs'&&(reservedDocs+size>DOC_BUDGET||blocks>=MAX_DOC_BLOCKS))throw Error('Document transfer budget');
+  if(category==='postings')reservedPostings+=size;else{reservedDocs+=size;blocks++}
   const bytes=await load(path,size);
   if(bytes.byteLength!==size)throw Error('Static asset size mismatch');
-  if(category==='postings')transferredPostings+=size;else{transferredDocs+=size;blocks++}
+  if(category==='postings')transferredPostings+=size;else transferredDocs+=size;
   const value=await decode(bytes);
   cache.set(path,value);return value
  }
  if(!terms.length)return {matches:0,exact:true,indexedCatalogRecords:manifest.indexedCatalogRecords,results:[]};
- for(const shard of manifest.shards){
+ async function evaluateShard(shard){
   try{
    if(!/^\d{1,2}$/.test(shard.shard)||!Number.isSafeInteger(shard.count)||shard.count<0||!Array.isArray(shard.ranges)||shard.ranges.length>10)throw Error('Invalid shard');
    let all=null,titles=null;
    for(const term of terms){
     const b=await bucket(term,manifest.bucketCount),data=await read(shard,b,'t'+b+'.json.gz','postings');
-    const p=Object.hasOwn(data,term)?posting(data[term],manifest.version):[[],[]];
+    const p=Object.hasOwn(data,term)?posting(data[term],manifest.version===3?2:manifest.version):[[],[]];
     all=intersect(all,p[0]);titles=intersect(titles,p[1]);if(!all.length)break;
    }
    const titleSet=new Set(titles||[]);matchCount+=all.length;
@@ -83,11 +85,14 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
    }
   }catch(err){exact=false}
  }
+ // Bounded three-shard concurrency reduces mobile RTT without overbooking bytes.
+ for(let i=0;i<manifest.shards.length;i+=3)await Promise.all(manifest.shards.slice(i,i+3).map(evaluateShard));
  // Multiple shards from the same provider are interleaved, while explicit
  // title matches come first. No huge geographic collection can crowd out
  // the small NASA/Roblox/Gutenberg collections with relevant matches.
  const ordered=new Map();
  for(const [provider,windows] of idsByProvider){
+  windows.sort((a,b)=>manifest.shards.indexOf(a[0]?.shard)-manifest.shards.indexOf(b[0]?.shard));
   const out=[];
   for(const strength of [true,false]){
    const queues=windows.map(w=>w.filter(v=>v.strong===strength));
@@ -106,13 +111,13 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
    results.push({source:row[0],title:row[1],url:row[2],snippet:row[3]})
   }catch{displayLimited=true}
  }
- return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started)}
+ return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:exact&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started)}
 }
 export function sameOriginStaticLoader(baseUrl){
  const base=new URL(baseUrl,location.href);
  if(base.origin!==location.origin||!base.pathname.endsWith('/'))throw Error('Same-origin catalog required');
  return async(path,size)=>{
-  if(!/^\d{1,2}\/[td]\d{1,5}\.json\.gz$/.test(path))throw Error('Unexpected static path');
+  if(!/^(?:discovery-v[23]\/)?\d{1,2}\/[td]\d{1,5}\.json\.gz$/.test(path))throw Error('Unexpected static path');
   const response=await fetch(new URL(path,base),{credentials:'omit',referrerPolicy:'no-referrer',cache:'force-cache',redirect:'error',signal:AbortSignal.timeout(4000)});
   if(!response.ok)throw Error('Discovery data unavailable');
   // Read streamed bytes, not unbounded arrayBuffer on a malformed response.

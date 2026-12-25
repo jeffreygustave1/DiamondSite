@@ -4,14 +4,14 @@ from collections import defaultdict,deque
 from pathlib import Path
 from catalog import search
 
-PROVIDERS=('Roblox Creator Hub','NASA','Project Gutenberg','GeoNames')
+PROVIDERS=('Roblox Creator Hub','MDN Web Docs','NASA','PubMed / NLM','Project Gutenberg','GeoNames')
 WINDOW=50
 def open_ro(path):
     return sqlite3.connect(path.resolve().as_uri()+'?mode=ro&immutable=1',uri=True)
 
 class VerifiedCatalog:
     def __init__(self,paths):
-        if not 1<=len(paths)<=4 or len(set(p.resolve() for p in paths))!=len(paths):raise ValueError('Catalog shard bounds')
+        if not 1<=len(paths)<=12 or len(set(p.resolve() for p in paths))!=len(paths):raise ValueError('Catalog shard bounds')
         self.shards=[]; self.total=0
         for path in paths:
             if path.is_symlink() or not path.is_file():raise ValueError('Physical immutable shard required')

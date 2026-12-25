@@ -9,8 +9,8 @@ BATCH = 2000
 MAX_COMPRESSED = 32*1024**2
 MAX_INFLATED = 160*1024**2
 MAX_DB = 512*1024**2
-MAX_FILE = 24*1024**2
-COUNTRIES = {"HT":"Haiti","FR":"France","CA":"Canada","GB":"United Kingdom","JP":"Japan","MX":"Mexico"}
+MAX_FILE = 32*1024**2
+COUNTRIES = {"HT":"Haiti","FR":"France","CA":"Canada","GB":"United Kingdom","JP":"Japan","MX":"Mexico","IN":"India","RU":"Russia","NO":"Norway","FI":"Finland","CN":"China","BR":"Brazil","AU":"Australia","DE":"Germany","ID":"Indonesia","ES":"Spain","IT":"Italy","KR":"South Korea","TR":"Turkey","ZA":"South Africa","NG":"Nigeria","EG":"Egypt","AR":"Argentina","PE":"Peru","CL":"Chile","CO":"Colombia","PL":"Poland","SE":"Sweden","UA":"Ukraine","PH":"Philippines","US":"United States"}
 FEATURES = {"P":"populated place","A":"administrative area","H":"water feature","T":"terrain","V":"vegetation","L":"area"}
 SENSITIVE = re.compile(r'[\x00-\x1f\x7f<>]|[\w.%+-]+@[\w.-]+\.[a-z]{2,}|\b(?:password|api[_ -]?key|access[_ -]?token)\s*[:=]',re.I)
 SCHEMA = """
@@ -39,10 +39,37 @@ def book_row(row):
     subjects=clean(row.get('Subjects',''),300)
     return ('Project Gutenberg',ident,'https://www.gutenberg.org/ebooks/'+ident,title,' · '.join(filter(None,[subjects,lang,'Project Gutenberg public-domain catalog metadata'])))
 
-SITEMAPS={"roblox-creator-docs.xml":("Roblox Creator Hub","create.roblox.com"),"nasa-pages.xml":("NASA","www.nasa.gov"),"nasa-posts.xml":("NASA","www.nasa.gov")}
+SITEMAPS={"roblox-creator-docs.xml":("Roblox Creator Hub","create.roblox.com"),"nasa-pages.xml":("NASA","www.nasa.gov"),"nasa-posts.xml":("NASA","www.nasa.gov"),"mdn-en.xml.gz":("MDN Web Docs","developer.mozilla.org")}
+SITEMAPS.update({f"nasa-posts-{i}.xml":("NASA","www.nasa.gov") for i in range(2,9)})
+SITEMAPS.update({f"nasa-press-{i}.xml":("NASA","www.nasa.gov") for i in range(1,5)})
+PUBMED={"pubmed26n1334.xml.gz","pubmed26n1333.xml.gz"}
+def pubmed_rows(file):
+    # NLM public baseline citation metadata only. No abstract, full text,
+    # authors, affiliations, identifiers other than PMID or raw XML retained.
+    with gzip.open(file,'rb') as raw:
+        head=raw.peek(4096)[:4096]
+        if b'<!ENTITY' in head.upper():raise ValueError('Unsafe XML entity declaration')
+        # Official DTD identifies the format; ElementTree never retrieves the DTD.
+        for _,entry in ET.iterparse(raw,events=('end',)):
+            if entry.tag!='PubmedArticle':continue
+            m=entry.find('MedlineCitation')
+            if m is not None:
+                pmid=m.findtext('PMID') or ''
+                article=m.find('Article')
+                if article is not None and re.fullmatch(r'[1-9][0-9]{0,12}',pmid):
+                    title=article.find('ArticleTitle')
+                    name=clean(''.join(title.itertext()) if title is not None else '',240)
+                    journal=clean(article.findtext('Journal/Title') or '',100)
+                    types=' '.join(''.join(v.itertext()) for v in article.findall('PublicationTypeList/PublicationType'))
+                    corrections=' '.join(v.get('RefType','') for v in m.findall('CommentsCorrectionsList/CommentsCorrections'))
+                    if name and not re.search(r'retract|withdraw|expression of concern',name+' '+types+' '+corrections,re.I):
+                        yield ('PubMed / NLM',pmid,'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',name,' · '.join(filter(None,[journal,'NLM PubMed citation metadata; Jan 2026 baseline snapshot (may be outdated); no abstract or endorsement'])))
+            entry.clear()
 def sitemap_rows(file):
     source,host=SITEMAPS[file.name]
-    data=file.read_bytes()
+    if file.name.endswith(".gz"):
+        with gzip.open(file,"rb") as f:data=f.read(5*1024**2+1)
+    else:data=file.read_bytes()
     if len(data)>5*1024**2 or b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():raise ValueError('Unsafe sitemap XML')
     root=ET.fromstring(data)
     ns='{http://www.sitemaps.org/schemas/sitemap/0.9}'
@@ -52,6 +79,7 @@ def sitemap_rows(file):
         if u.scheme!='https' or u.netloc!=host or u.query or u.fragment or len(u.path)>400:continue
         path=u.path.rstrip('/') or '/'
         if not re.fullmatch(r'/[A-Za-z0-9_/%.-]*',path) or '..' in path or '%' in path:continue
+        if source=='MDN Web Docs' and not path.startswith('/en-US/docs/'):continue
         if source=='Roblox Creator Hub':
             if path!='/docs' and not path.startswith('/docs/'):continue
             if re.match(r'/docs/[a-z]{2}-[a-z]{2}(?:/|$)',path) and not path.startswith('/docs/en-us'):continue
@@ -63,6 +91,9 @@ def sitemap_rows(file):
         link='https://'+host+path
         yield (source,link,link,title,source+' public sitemap metadata (title derived from URL) · '+words)
 def source_rows(file):
+    if file.name in PUBMED:
+        yield from pubmed_rows(file)
+        return
     if file.name in SITEMAPS:
         yield from sitemap_rows(file)
         return
@@ -76,24 +107,27 @@ def source_rows(file):
         if cc not in COUNTRIES or file.suffix!='.zip': raise ValueError('Source not approved')
         with zipfile.ZipFile(file) as z:
             entry=z.getinfo(cc+'.txt')
-            if entry.file_size>MAX_INFLATED or not entry.file_size: raise ValueError('Archive expansion limit')
+            if entry.file_size>(384*1024**2 if cc=='US' else MAX_INFLATED) or not entry.file_size: raise ValueError('Archive expansion limit')
             with z.open(entry) as raw,io.TextIOWrapper(raw,encoding='utf-8',errors='strict') as f:
                 yield from (r for line in f if (r:=geo_row(line,cc)))
 
-def build(output,files,cap=CAP):
+def build(output,files,cap=CAP,exclude=()):
     if not 0<cap<=CAP or not files or output.exists() or not output.parent.is_dir() or output.parent.is_symlink(): raise ValueError('Unsafe build paths or cap')
-    if any(not x.is_file() or x.is_symlink() or x.stat().st_size>MAX_FILE for x in files): raise ValueError('Unsafe source file')
-    if sum(x.stat().st_size for x in files)>MAX_COMPRESSED:raise ValueError('Transfer budget')
+    large_us=len(files)==1 and files[0].name=='US.zip'
+    per_file=80*1024**2 if large_us else MAX_FILE
+    transfer_cap=80*1024**2 if large_us else MAX_COMPRESSED
+    if any(not x.is_file() or x.is_symlink() or x.stat().st_size>per_file for x in files): raise ValueError('Unsafe source file')
+    if sum(x.stat().st_size for x in files)>transfer_cap:raise ValueError('Transfer budget')
     # Validate total advertised decompressed source size before reading.
     size=0
     for file in files:
-        if file.name=='pg_catalog.csv.gz':
+        if file.name=='pg_catalog.csv.gz' or file.name in PUBMED or file.name in SITEMAPS and file.name.endswith(".gz"):
             with file.open('rb') as f:
                 f.seek(-4,2);size+=int.from_bytes(f.read(4),'little')
         elif file.name in SITEMAPS:size+=file.stat().st_size
         else:
             with zipfile.ZipFile(file) as z:size+=z.getinfo(file.stem+'.txt').file_size
-    if size>MAX_INFLATED:raise ValueError('Inflated source budget')
+    if size>(384*1024**2 if large_us else MAX_INFLATED):raise ValueError('Inflated source budget')
     tmp=output.with_suffix(output.suffix+'.building')
     fd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600);os.close(fd)
     db=sqlite3.connect(tmp)
@@ -105,10 +139,11 @@ def build(output,files,cap=CAP):
         db.execute('PRAGMA max_page_count='+str(MAX_DB//db.execute('PRAGMA page_size').fetchone()[0]))
         db.executescript(SCHEMA)
         total=0; manifest=[]; stopped=False
+        previous=[sqlite3.connect(x.resolve().as_uri()+'?mode=ro&immutable=1',uri=True) for x in exclude]
         for src in files:
             if total>=cap:break
             before=total; batch=[]
-            source='Project Gutenberg' if src.name=='pg_catalog.csv.gz' else SITEMAPS.get(src.name,('GeoNames',))[0]
+            source='Project Gutenberg' if src.name=='pg_catalog.csv.gz' else 'PubMed / NLM' if src.name in PUBMED else SITEMAPS.get(src.name,('GeoNames',))[0]
             with src.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
             def flush():
                 nonlocal total
@@ -116,6 +151,7 @@ def build(output,files,cap=CAP):
                 c=db.executemany('INSERT OR IGNORE INTO entries(source,identity,url,title,info) VALUES(?,?,?,?,?)',batch)
                 total+=c.rowcount;db.commit();batch.clear()
             for row in source_rows(src):
+                if any(x.execute('SELECT 1 FROM entries WHERE url=?',(row[2],)).fetchone() for x in previous):continue
                 if time.monotonic()-started>180:raise TimeoutError('Build time budget')
                 batch.append(row)
                 if len(batch)>=min(BATCH,cap-total):
@@ -124,6 +160,7 @@ def build(output,files,cap=CAP):
             if batch:flush()
             db.execute('INSERT INTO imports VALUES(?,?,?,?)',(source,src.name,digest,total-before));db.commit()
             manifest.append({'source':source,'file':src.name,'sha256':digest,'accepted':total-before})
+        for x in previous:x.close()
         assert db.execute('SELECT count(*) FROM entries').fetchone()[0]==total
         revision=hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest()
         db.execute('INSERT INTO catalog_state VALUES(?,1)',(revision,));db.commit()
@@ -157,7 +194,7 @@ def search(dbfile,query,page=1,limit=20,source=None):
 
 def main():
     p=argparse.ArgumentParser();sub=p.add_subparsers(dest='cmd',required=True)
-    b=sub.add_parser('build');b.add_argument('destination',type=Path);b.add_argument('sources',nargs='+',type=Path);b.add_argument('--cap',type=int,default=CAP)
+    b=sub.add_parser('build');b.add_argument('destination',type=Path);b.add_argument('sources',nargs='+',type=Path);b.add_argument('--cap',type=int,default=CAP);b.add_argument('--exclude-db',type=Path,action='append',default=[])
     q=sub.add_parser('search');q.add_argument('db',type=Path);q.add_argument('query');q.add_argument('--page',type=int,default=1)
-    args=p.parse_args(); print(json.dumps(build(args.destination,args.sources,args.cap) if args.cmd=='build' else search(args.db,args.query,args.page),ensure_ascii=False))
+    args=p.parse_args(); print(json.dumps(build(args.destination,args.sources,args.cap,args.exclude_db) if args.cmd=='build' else search(args.db,args.query,args.page),ensure_ascii=False))
 if __name__=='__main__':main()

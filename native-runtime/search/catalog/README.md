@@ -104,3 +104,66 @@ uniqueness, no raw query/cookies/referrers on static assets, and no panel overfl
 Desktop Roblox Luau 126,013 bytes / 338 ms; simulated-mobile Haiti 542,360
 bytes / 3.23 s at 90 ms latency, 10 Mbps. These are local isolated tests, not
 physical network or production measurements.
+
+## Expanded v3 discovery (private staging)
+
+This expansion is an indexed metadata corpus, not a count of live web
+matches and not an assertion that a query has millions of relevant links.
+The public web index and its ranking remain independent and first. The
+original v2 1,198,908-record corpus remains intact; the v3 manifest references
+its original same-origin static buckets, and a failed or unavailable expanded
+catalog falls back with a visible original-catalog label. No v2 asset is rebuilt
+or reuploaded simply to expand coverage.
+
+Source review and limits:
+
+- [GeoNames official CC BY 4.0 gazetteer](https://www.geonames.org/export/) and
+  [extract license / schema](https://download.geonames.org/export/dump/readme.txt):
+  country-level public place names, broad feature type, country, provider ID.
+  No coordinates, private names/addresses, account data, user tags or queries.
+  Country bundles are limited to 32 MiB compressed / 160 MiB declared inflated
+  per build, except a single explicit US.zip official extract (80 MiB/384 MiB)
+  so the US is represented. Every shard has a 1M inserted URL ceiling; any
+  truncated national sample is labeled in its private import receipt. No count
+  is inferred from file sizes; only committed, unique URLs count. GeoNames
+  links carry clear attribution and are unverified live page links.
+- [MDN Web Docs sitemap](https://developer.mozilla.org/sitemap.xml) /
+  [robots](https://developer.mozilla.org/robots.txt): English en-US/docs
+  URL/slug metadata only. No actual pages or examples copied, no crawl of
+  disallowed paths. Official source label, not a third-party content copy.
+- [NASA public sitemap](https://www.nasa.gov/wp-sitemap.xml): additional public
+  article and press-release URL metadata, title derived from public URL slug,
+  no page contents or media. Exclude URLs already present in original v2.
+- [NLM PubMed official bulk metadata](https://pubmed.ncbi.nlm.nih.gov/download/)
+  and [terms](https://www.nlm.nih.gov/databases/download.html) /
+  [disclaimer](https://pubmed.ncbi.nlm.nih.gov/disclaimer/): use official
+  Jan 2026 baseline file verified by published checksum. Only PMID, article
+  title, journal title and explicit snapshot label are retained; never retain
+  abstracts, authors, affiliations, raw XML or full text. Filter retraction,
+  withdrawal and expression-of-concern cues in source metadata. Raw download
+  removed after successful metadata-only ingestion; provenance hash retained.
+  The UI clearly acknowledges NLM, states snapshot may be outdated and does not
+  imply NLM endorsement. It is a bibliographic link only, not medical advice
+  or medical evidence. The linked current record may differ or be retracted.
+- Previous Project Gutenberg catalog and Roblox Creator Hub URL metadata
+  remain unchanged with original source attribution.
+
+The static artifact builder limits file and compressed byte count, and v3
+combination verifies exact URL uniqueness across all physical SQLite shards
+before summing committed record counts. A new manifest references the original
+v2 in-place and up to nine additional immutable static shards. Browser queries
+run only after explicit catalog click, same-origin hashed term buckets,
+three-shard bounded concurrency, 3 MiB reserved posting budget, 1.2 MiB
+document budget and at most sixteen document blocks. Results remain source
+paced and title preferred. If any source exceeds the budget, exact match total
+is unknown and UI reports incomplete; no made-up count or hidden fallback.
+Normal queries are not sent to a new search relay, no cookies or referrers on
+static requests, no query history in corpus code, and InPrivate remains
+excluded. Hosting network may infer likely query terms from hashed bucket
+access; this is not a promise of complete network anonymity.
+
+Production launch remains gated on exact overlay from current live source,
+file manifest limits, full duplicate proof and browser testing, review of
+source-license labels and removal process, and root authorization. Do not
+upload raw source archives or databases. Only licensed metadata compressed
+postings/document blocks and reviewed asset manifest are candidate public data.

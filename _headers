@@ -34,3 +34,11 @@
 
 /assets/discovery-v2/manifest.json
   Cache-Control: no-cache, max-age=0, must-revalidate
+
+/assets/discovery-v3/*
+  Cache-Control: public, max-age=3600
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+/assets/discovery-v3/manifest.json
+  Cache-Control: no-cache, max-age=0, must-revalidate

@@ -1,18 +1,22 @@
-import {searchStatic,sameOriginStaticLoader} from './diamond-catalog-search.mjs';
-const BASE='/assets/discovery-v2/';
+import {searchStatic,sameOriginStaticLoader} from './diamond-catalog-search.mjs?v=3';
+const BASE='/assets/discovery-v3/',FALLBACK='/assets/discovery-v2/';
 const knownSources={
  'GeoNames':{name:'GeoNames · CC BY 4.0',url:'https://www.geonames.org/export/'},
  'Project Gutenberg':{name:'Project Gutenberg · public-domain catalog metadata',url:'https://www.gutenberg.org/cache/epub/feeds/'},
  'Roblox Creator Hub':{name:'Roblox Creator Hub · official public sitemap',url:'https://create.roblox.com/docs'},
- 'NASA':{name:'NASA · official public sitemap',url:'https://www.nasa.gov/'}
+ 'NASA':{name:'NASA · official public sitemap',url:'https://www.nasa.gov/'},
+ 'MDN Web Docs':{name:'MDN Web Docs · official public sitemap',url:'https://developer.mozilla.org/'},
+ 'PubMed / NLM':{name:'NLM PubMed · Jan 2026 citation snapshot; may be outdated, no NLM endorsement',url:'https://www.nlm.nih.gov/databases/download.html'}
 };
 const element=(tag,text,className)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(className)e.className=className;return e};
-async function readManifest(){
- const response=await fetch(BASE+'manifest.json',{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(4000)});
+async function readManifest(base=BASE){
+ const response=await fetch(base+'manifest.json',{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(4000)});
  if(!response.ok||!response.body)throw Error('Catalog unavailable');
  const reader=response.body.getReader();let n=0;const chunks=[];
- try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>128*1024)throw Error('Manifest oversized');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
- return JSON.parse(await new Blob(chunks).text());
+ try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>256*1024)throw Error('Manifest oversized');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
+ const m=JSON.parse(await new Blob(chunks).text());
+ const expected=base===BASE?3:2;if(m.version!==expected||!Array.isArray(m.shards)||m.shards.length<1||m.shards.length>12||!Number.isSafeInteger(m.indexedCatalogRecords)||m.indexedCatalogRecords!==m.shards.reduce((n,s)=>n+s.count,0))throw Error('Invalid catalog manifest');
+ return m;
 }
 function validLink(item){
  try{const url=new URL(item.url),source=item.source;
@@ -20,6 +24,8 @@ function validLink(item){
  return source==='GeoNames'?url.hostname==='www.geonames.org'&&/^\/[1-9]\d*$/.test(url.pathname):
  source==='Project Gutenberg'?url.hostname==='www.gutenberg.org'&&/^\/ebooks\/[1-9]\d*$/.test(url.pathname):
  source==='NASA'?url.hostname==='www.nasa.gov':
+ source==='MDN Web Docs'?url.hostname==='developer.mozilla.org'&&url.pathname.startsWith('/en-US/docs/'):
+ source==='PubMed / NLM'?url.hostname==='pubmed.ncbi.nlm.nih.gov'&&/^\/[1-9]\d*\/$/.test(url.pathname):
  url.hostname==='create.roblox.com'&&/^\/docs(?:\/|$)/.test(url.pathname)
  }catch{return false}
 }
@@ -47,15 +53,16 @@ export function mountCatalog({parent,query,category,isCurrent}){
   }
   busy=true;btn.disabled=previous.disabled=next.disabled=true;status.textContent='Searching public catalog…';
   try{
-   manifest??=await readManifest();
+   if(!manifest){try{manifest=await readManifest(BASE)}catch{manifest=await readManifest(FALLBACK)}}
    if(!active())return;
-   const result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(BASE.startsWith('/')?new URL(BASE,location.origin):BASE),page:requested});
+   let result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(new URL(manifest.version===3?'/assets/':FALLBACK,location.origin)),page:requested});
+   if(manifest.version===3&&!result.exact&&!result.results.length){manifest=await readManifest(FALLBACK);result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(new URL(FALLBACK,location.origin)),page:requested})}
    if(!active())return;
    const known=new Set([...parent.querySelectorAll('[data-search-result]')].map(x=>String(x.dataset.searchResult||'').replace(/\/+$/,'')));
    const rows=result.results.filter(row=>validLink(row)&&!known.has(row.url.replace(/\/+$/,'')));
    page=requested;list.replaceChildren();
    const count=new Intl.NumberFormat().format(result.indexedCatalogRecords);
-   status.textContent=result.exact?new Intl.NumberFormat().format(result.matches)+' matching catalog records · '+count+' indexed records across the catalog. Not a live-web result count.':'Catalog count incomplete because the transfer or source limit was reached · '+count+' records indexed. Live web results remain separate.';
+   const scope=manifest.version===3?'':'Original catalog fallback (expanded catalog unavailable) · ';status.textContent=scope+(result.exact?new Intl.NumberFormat().format(result.matches)+' matching catalog records · '+count+' indexed records across the catalog. Not a live-web result count.':'Catalog count incomplete because the transfer or source limit was reached · '+count+' records indexed. Live web results remain separate.');
    if(!rows.length)list.append(element('p',result.exact&&result.matches===0?'No matching catalog links.':'No additional unique links on this catalog page.'));
    for(const row of rows){const card=element('article',undefined,'catalog-link');const a=element('a',row.title);a.href=row.url;a.dataset.searchOpenUrl=row.url;const p=element('p',row.snippet,'snippet');const badge=element('span',knownSources[row.source].name,'source');card.append(a,p,badge);list.append(card)}
    if(result.windowLimited)list.append(element('small','Showing a limited, source-balanced set of catalog links. Refine your search for additional relevant records.'));
