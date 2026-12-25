@@ -99,7 +99,7 @@ test("one horizontal community panel at desktop and mobile, two members and gues
   await a.getByText("synthetic private panel message",{exact:true}).waitFor();
   assert.equal(await aPage.locator("iframe").count(),1);
   assert.equal(await aPage.locator("iframe").getAttribute("src"),"/community.html");
-  await b.getByRole("tab",{name:"Private Chat"}).click();await b.locator("#privateRows").getByRole("button",{name:/Synthetic Alpha/}).click();assert.match(await b.locator("#conversationTitle").textContent(),/member-a@Diamond\.com/);
+  await b.getByRole("tab",{name:"Private Chat"}).click();await b.locator("#privateRows").getByRole("button",{name:/Synthetic Alpha/}).click();await b.getByText("Private conversation · member-a@Diamond.com",{exact:true}).waitFor();
   await b.getByText("synthetic private panel message",{exact:true}).waitFor();
   await b.getByRole("tab",{name:"Global",exact:true}).click();await b.getByText("synthetic global panel message😊",{exact:true}).waitFor();
   assert.equal(await b.getByText("synthetic private panel message",{exact:true}).count(),0);
