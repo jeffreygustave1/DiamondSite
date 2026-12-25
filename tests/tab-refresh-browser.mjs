@@ -21,7 +21,7 @@ try{
  await select(a).click();await page.getByText('alpha fixture result 2',{exact:true}).waitFor();assert.equal(counts.get('alpha fixture'),2);
  await refresh(a);await page.getByText('alpha fixture result 3',{exact:true}).waitFor();
  await page.locator('#browserAddress').fill('https://example.com/');await page.locator('#browserAddress').press('Enter');
- await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();await select(a).locator('.tab-icon-fallback').waitFor();await select(b).click();const hiddenReload=page.waitForEvent('framenavigated',{predicate:f=>f.url()==='https://example.com/'});await refresh(a);await hiddenReload;assert.equal(await active(),b);await select(a).click();await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();
+ await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();await select(a).locator('.tab-icon-fallback').waitFor();const otherFixture=page.frames().find(f=>f.url()==='https://example.com/');assert(otherFixture);await otherFixture.evaluate(()=>{window.__sessionSentinel='still here'});await select(b).click();await refresh(a);await page.getByText(/Background website left unchanged/).first().waitFor();assert.equal(await active(),b);assert.equal(await otherFixture.evaluate(()=>window.__sessionSentinel),'still here');await select(a).click();await page.frameLocator('.browser-frame:not([hidden])').getByText('Tab fixture').waitFor();await page.locator('#browserReload').click();await page.locator('[data-session-refresh="dismiss"]').click();assert.equal(await otherFixture.evaluate(()=>window.__sessionSentinel),'still here');
  await page.locator('#browserAddress').fill('https://diamond-lounge.pages.dev/');await page.locator('#browserAddress').press('Enter');
  const f=page.frameLocator('.browser-frame:not([hidden])');await f.locator('#next').click();await f.locator('#next').waitFor();
  await page.waitForFunction(()=>[...document.querySelectorAll('.browser-tab-icon img')].some(i=>i.src.includes('diamond-lounge.pages.dev/diamond-tab.gif')&&i.naturalWidth>0));
@@ -45,5 +45,5 @@ try{
  await page.locator('#tabs [data-tab-order-id="'+pid+'"]').click();await page.getByText('private fixture result 2',{exact:true}).waitFor();assert.equal(privateCalls,2);
  assert.equal(await page.locator('#tabs img').count(),0);assert.deepEqual(await page.evaluate(()=>window.__privateStorageWrites),[]);assert.equal(await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).sort())),regular);
  await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#tabs [role=tab]').count(),1);assert.equal(await page.locator('#address').inputValue(),'');
- await context.close();console.log('Tab-target refresh preserves shell, background refresh is independent; Lounge current route/session fixture, product icon, private no-store verified.');
+ await context.close();console.log('Tab-target refresh preserves shell, background search refresh is independent and uncooperative frame stays intact; Lounge current route/session fixture, product icon, private no-store verified.');
 }finally{await browser.close()}
