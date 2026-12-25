@@ -1,6 +1,8 @@
 import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
+const ACCOUNT_VERIFIED="https://diamondbot.pages.dev/claims/diamond_account_verified";
+const DEVICE_VERIFIED="https://diamondbot.pages.dev/claims/diamond_device_verified";
 const CLAIM="https://diamondbot.pages.dev/claims/diamond_id";
 const COOKIE="__Host-ds_community";
 const TTL=600;
@@ -42,13 +44,16 @@ async function verifyIssuer(token,fetchImpl){
  if(typeof token!=="string"||!/^[a-zA-Z0-9_-]{24,256}$/.test(token))return {error:"A valid DIAMOND token is required.",status:400};
  let response,profile;
  try{
-  response=await fetchImpl(ISSUER,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7500)});
+  response=await fetchImpl(ISSUER,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(7500)});
   if(response.status===429||response.status>=500)return {error:"DIAMOND identity is temporarily unavailable.",status:503};
   if(!response.ok)return {error:"Sign in with DIAMOND again.",status:401};
   profile=await readBody(response);
  }catch{return {error:"DIAMOND identity is temporarily unavailable.",status:503};}
  const handle=cleanHandle(profile[CLAIM]||profile.preferred_username);
  if(typeof profile.sub!=="string"||!profile.sub||profile.sub.length>256||!handle)return {error:"The DIAMOND account could not be verified.",status:401};
+ for(const claim of [ACCOUNT_VERIFIED,DEVICE_VERIFIED])if(Object.hasOwn(profile,claim)&&typeof profile[claim]!=="boolean")return {error:"DIAMOND verification assertion is invalid.",status:401};
+ if(profile[DEVICE_VERIFIED]===true&&Object.hasOwn(profile,ACCOUNT_VERIFIED)&&profile[ACCOUNT_VERIFIED]!==true)return {error:"DIAMOND verification assertions conflict.",status:401};
+ if(profile[ACCOUNT_VERIFIED]!==true)return {error:"Verify your DIAMOND account to use member features. Global is available to guests.",status:403};
  // Authoritative issuer subject, never a claimed body identity/email. Only a digest is stored.
  return {account_id:await hash(ISSUER+"\0"+profile.sub),handle};
 }

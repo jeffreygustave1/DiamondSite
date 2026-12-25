@@ -24,8 +24,9 @@ const env={COMMUNITY_ENABLED:"true",COMMUNITY_DB:db,COMMUNITY_GUEST_ENABLED:"tru
 const tokenA="a".repeat(40),tokenB="b".repeat(40);
 const issuer=async(url,opts)=>{
  assert.equal(url,"https://diamondbot.pages.dev/api/auth/oauth2/userinfo");
+ assert.equal(opts.redirect,"manual");
  const a=opts.headers.authorization==="Bearer "+tokenA,b=opts.headers.authorization==="Bearer "+tokenB;
- return a||b?Response.json({sub:a?"browser-test-a":"browser-test-b",preferred_username:a?"member-a":"member-b"}):Response.json({error:"invalid"},{status:401});
+ return a||b?Response.json({sub:a?"browser-test-a":"browser-test-b",preferred_username:a?"member-a":"member-b","https://diamondbot.pages.dev/claims/diamond_account_verified":true}):Response.json({error:"invalid"},{status:401});
 };
 const fixture=`<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style></head><body><iframe id="community"></iframe>
 <script>const frame=document.getElementById('community');const browserTabs=[{id:1,url:location.origin+'/community.html'}];let activeBrowserTab=1;const browserFrames=new Map([[1,frame]]);
@@ -66,7 +67,12 @@ async function navGeometry(frame){
 }
 test("one horizontal community panel at desktop and mobile, two members and guest Global boundaries",{timeout:90000},async()=>{
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));origin="http://127.0.0.1:"+server.address().port;
- const browser=await chromium.launch({headless:true});
+ let launch={headless:true};
+ if(process.env.DIAMOND_CHROMIUM_MODULE){
+  const binary=(await import(process.env.DIAMOND_CHROMIUM_MODULE)).default;
+  launch={headless:true,executablePath:await binary.executablePath(),args:binary.args.filter(a=>!["--disable-web-security","--allow-running-insecure-content","--disable-site-isolation-trials"].includes(a))};
+ }
+ const browser=await chromium.launch(launch);
  try{
   const aPage=await browser.newPage({viewport:{width:1280,height:800}}),bPage=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const a=await session(aPage,tokenA,"Synthetic Alpha"),b=await session(bPage,tokenB,"Synthetic Beta");
