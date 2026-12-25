@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id),status=$("status");
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
  let composerControl=null,plusControl=null;
- let active=false,profile=null,guest=false,view="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
+ let active=false,profile=null,guest=false,view="global",pendingView="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
  const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="";
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;};
@@ -34,7 +34,7 @@
  function setNav(mode){
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
-   b.disabled=(guest||publicOnly)&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
+   b.disabled=!publicOnly&&guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
   }
  }
  function showAccess(){hideAll();$("access").hidden=false;note("Global Chat is unavailable. Refresh to reconnect as a guest.");}
@@ -50,12 +50,12 @@
   if(!active)return;hideAll();note("Connecting to Global…");
   const generation=epoch;
   try{
-   let data;try{data=await api("me");}catch(e){if(e.status!==401||!publicOnly)throw e;try{await api("guest-session");}catch(g){if(g.status===404)throw e;throw g;}data=await api("me");}if(generation!==epoch)return;
+   let data;try{data=await api("me");}catch(e){if(e.status!==401||!publicOnly)throw e;if(generation!==epoch||!active)return;try{await api("guest-session");}catch(g){if(g.status===404)throw e;if(g.status!==403)throw g;}if(generation!==epoch||!active)return;data=await api("me");}if(generation!==epoch)return;
 
-   if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView("global");return;}
+   if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView(pendingView);return;}
    profile=data.profile;moderator=data.moderator===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
    if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
-   showWorkspace();note("Verified member · regular browser tab");await switchView("global");
+   showWorkspace();note("Verified member · regular browser tab");await switchView(pendingView);
   }catch(e){if(e.status===401)showAccess();else handleError(e);}
  }
  function renderMessage(m,mode){
@@ -89,8 +89,15 @@
   finally{if(read===controller)read=null;}
  }
  async function switchView(mode){
-  if(!entitled()||!active||!Object.hasOwn(tabs,mode))return;
-  if((guest||publicOnly)&&mode!=="global"){note("Friends and private chat require verified DIAMOND ID and are not yet enabled.");return;}
+  if(!active||!Object.hasOwn(tabs,mode))return;pendingView=mode;if(!entitled())return;
+  if(publicOnly&&mode!=="global"){
+   clearThread();view=mode;peer=null;setNav(mode);
+   for(const id of ["directory","friends","profileCard","privateConversations","privateEmpty"])$(id).hidden=true;
+   for(const key of ["members","private"])$(key+"Locked").hidden=mode!==key;
+   $(mode+"LockedCopy").textContent=guest?"Verified DIAMOND ID is required for this feature. It is not yet enabled.":mode==="members"?"Member directory and friends are not yet enabled.":"Private messages and calls are not yet enabled.";
+   note(guest?"Guest · public Global only":"Verified member · regular browser tab");return;
+  }
+  if(guest&&mode!=="global"){note("Verified DIAMOND ID required.");return;}
   clearThread();view=mode;peer=null;setNav(mode);$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
   if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;await loadMessages();}
   if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
@@ -162,7 +169,7 @@
  }
  for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",openIdentity);
  $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});await initialize();}catch(e){handleError(e);}});
- $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
+ $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(publicOnly&&view!=="global")return;else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
  $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:publicOnly?false:$("discoverable").checked,dmAllowed:publicOnly?false:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
  $("cancelProfile").addEventListener("click",()=>{showWorkspace();switchView("global").catch(handleError);});
  $("showSettings").addEventListener("click",editProfile);
@@ -214,13 +221,13 @@
   const shared=window.DiamondComposer,draft=$("message");
   if(!shared?.mount||!shared?.mountPlus){
    // Safe text transport remains available if the canonical asset failed to load.
-   draft.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void submitMessage();}});return;
+   $("composerPlusFallback")?.addEventListener("click",chooseEmoji);draft.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();void submitMessage();}});return;
   }
   const options=[{id:"send",label:"Send message",description:"Send this text to the current conversation"},{id:"emoji",label:"Emoji",description:"Insert an emoji into your draft"},{id:"guidelines",label:"Community guidelines",description:"Public posting, message reporting and blocking"}];
-  const plus=[{id:"emoji",label:"Emoji text",description:"Insert a text emoji"},{id:"photo",label:"Photos unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"camera",label:"Camera unavailable",description:"Camera permissions are disabled in Global Chat",disabled:true},{id:"file",label:"Files unavailable",description:"Secure member attachment storage is not connected",disabled:true},{id:"audio",label:"Voice notes unavailable",description:"Media messages are not enabled",disabled:true}];
+  const plus=[{id:"emoji",label:"Emoji",description:"Insert a text emoji"},{id:"guidelines",label:"Community guidelines",description:"Read posting and reporting guidance"}];
   const action=id=>{if(id==="send")return submitMessage();if(id==="emoji")return chooseEmoji();if(id==="guidelines")return openGuidelines();};
   composerControl=shared.mount({container:$("composerOptions"),draft,idPrefix:"socialDiamond",variant:"host-actions",brandLogo:"https://diamondsite.pages.dev/assets/diamondsite-tab.gif",menuLabel:"Open DiamondSite message options",actions:options,onAction:action,isActionAllowed:id=>id==="send"?canSendMessage():composingAllowed()&&["emoji","guidelines"].includes(id),onSend:submitMessage,canSend:canSendMessage,allowModes:false,allowVoice:false,allowScreen:false,status});
-  plusControl=shared.mountPlus({container:$("composerPlus"),idPrefix:"socialPlus",actions:plus,onAction:action,isActionAllowed:id=>composingAllowed()&&id==="emoji",status});
+  plusControl=shared.mountPlus({container:$("composerPlus"),idPrefix:"socialPlus",actions:plus,onAction:action,isActionAllowed:id=>composingAllowed()&&["emoji","guidelines"].includes(id),status});
   refreshComposerActions();
  }
  mountSocialComposer();
@@ -230,7 +237,8 @@
    const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
    if(!active){active=true;initialize();}
   }else if(event.data.type==="diamond-community:account-menu"&&active){if($("accountMenu")?.hidden)$("accountToggle")?.click();}
-  else if(event.data.type==="diamond-community:global"&&active&&entitled())switchView("global").catch(handleError);
+  else if(event.data.type==="diamond-community:view"&&active&&Object.hasOwn(tabs,event.data.view)){pendingView=event.data.view;if(entitled()&&view!==pendingView)switchView(pendingView).catch(handleError);}
+  else if(event.data.type==="diamond-community:global"&&active) switchView("global").catch(handleError);
   else if(event.data.type==="diamond-community:auth"&&active)initialize();
   else if(event.data.type==="diamond-community:signedout"&&active)initialize();
   else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
