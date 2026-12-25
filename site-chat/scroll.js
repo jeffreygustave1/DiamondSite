@@ -34,22 +34,34 @@ export function createScrollSurface(root){
 }
 export function mountScrollFeed({feed,status,position,prev,next,template,items,preparedVideo=null,explicitStart=false,reducedMotion=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,onStatus=()=>{}}){
  let cards=[],active=-1,observer,disposed=false,manualPause=new Set(),systemPause=new WeakSet(),played=new Set(),attempts=new Map(),explicitPending=new Set();
- const lifetime=new AbortController(),signal=lifetime.signal;
+ const lifetime=new AbortController(),signal=lifetime.signal;let intent=null,touch=null,wheelSum=0,wheelAt=0,wheelLockUntil=0;
  const notify=text=>{if(!disposed)onStatus(text)};
  function pauseVideo(v){if(!v)return;v.autoplay=false;if(!v.paused){systemPause.add(v);v.pause()}}
  function pause(){cards.forEach(c=>pauseVideo(c.querySelector('video')))}
  function autoStart(i,explicit=false){
   if(disposed||i<0||i!==active||document.hidden||(!explicit&&reducedMotion())||manualPause.has(i))return;
   const v=cards[i]?.querySelector('video');if(!v||v.ended||!v.paused)return;
-  v.muted=true;v.defaultMuted=true;v.setAttribute('muted','');v.autoplay=!reducedMotion()||explicit;v.preload='auto';
   const count=attempts.get(i)||0;if(count>=3)return;attempts.set(i,count+1);
+  v.muted=true;v.defaultMuted=true;v.setAttribute('muted','');v.autoplay=!reducedMotion()||explicit;v.preload='auto';
   // Intentional: no await, timer, iframe load or provider request before this call.
   const play=v.play();if(play&&typeof play.catch==='function')play.catch(error=>{if(!disposed&&active===i&&error?.name==='NotAllowedError'){v.autoplay=false;notify('DIAMOND original · Device blocked automatic playback · Use the video Play control')}});
  }
- function go(i){if(i<0||i>=cards.length)return;const a=cards[i].getBoundingClientRect(),b=feed.getBoundingClientRect();feed.scrollTo({top:feed.scrollTop+a.top-b.top,behavior:reducedMotion()?'instant':'smooth'})}
- function sync(i,explicit=false){if(disposed||active===i)return;active=i;if(i>=0)attempts.delete(i);cards.forEach((c,n)=>{const v=c.querySelector('video');if(v&&n!==i)pauseVideo(v)});if(explicit)explicitPending.add(i);autoStart(i,explicit||explicitPending.has(i));if(i<0)return;position.textContent=i===cards.length-1?'End of feed':(i+1)+' / '+(cards.length-1);prev.disabled=i<=0;next.disabled=i>=cards.length-1;const title=cards[i]?.querySelector('h1')?.textContent||'';notify(i===cards.length-1?'DIAMOND originals · You’re caught up · No repeat':('DIAMOND original · '+title+' · Silent · '+(i+1)+'/'+(cards.length-1)))}
- prev.addEventListener('click',()=>go(active-1),{signal});next.addEventListener('click',()=>go(active+1),{signal});
- feed.addEventListener('keydown',e=>{if(e.target!==feed)return;if(['ArrowDown','PageDown','ArrowUp','PageUp','Home','End'].includes(e.key)){e.preventDefault();go(e.key==='Home'?0:e.key==='End'?cards.length-1:active+(/Down$/.test(e.key)?1:-1))}},{signal});
+ function closestIndex(){const top=feed.getBoundingClientRect().top;let best=0,distance=Infinity;cards.forEach((c,i)=>{const d=Math.abs(c.getBoundingClientRect().top-top);if(d<distance){best=i;distance=d}});return best}
+ function visibleIndex(){const r=feed.getBoundingClientRect();let best=-1,ratio=.55;cards.forEach((c,i)=>{const b=c.getBoundingClientRect(),n=Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top))/Math.max(1,b.height);if(n>ratio){ratio=n;best=i}});return best}
+ function intentional(i){if(i<0||i>=cards.length)return false;intent={index:i,until:performance.now()+1800};return true}
+ function pendingIntent(i){return intent&&intent.index===i&&performance.now()<intent.until}
+ function go(i,explicit=false){if(i<0||i>=cards.length)return;if(explicit)intentional(i);const a=cards[i].getBoundingClientRect(),b=feed.getBoundingClientRect();feed.scrollTo({top:feed.scrollTop+a.top-b.top,behavior:explicit||reducedMotion()?'instant':'smooth'});if(explicit&&visibleIndex()===i)sync(i,true)}
+ function sync(i,explicit=false){if(disposed)return;if(active===i){const v=cards[i]?.querySelector('video');if(explicit&&i>=0&&!manualPause.has(i)&&v?.paused&&!v.ended){explicitPending.add(i);attempts.delete(i);autoStart(i,true)}return}active=i;if(i>=0)attempts.delete(i);cards.forEach((c,n)=>{const v=c.querySelector('video');if(v&&n!==i)pauseVideo(v)});if(explicit&&!manualPause.has(i))explicitPending.add(i);autoStart(i,explicit||explicitPending.has(i));if(i<0)return;position.textContent=i===cards.length-1?'End of feed':(i+1)+' / '+(cards.length-1);prev.disabled=i<=0;next.disabled=i>=cards.length-1;const title=cards[i]?.querySelector('h1')?.textContent||'';notify(i===cards.length-1?'DIAMOND originals · You’re caught up · No repeat':('DIAMOND original · '+title+' · Silent · '+(i+1)+'/'+(cards.length-1)))}
+ const currentIndex=()=>active>=0?active:closestIndex();
+ prev.addEventListener('click',()=>go(currentIndex()-1,true),{signal});next.addEventListener('click',()=>go(currentIndex()+1,true),{signal});
+ feed.addEventListener('keydown',e=>{if(e.target!==feed)return;if(['ArrowDown','PageDown','ArrowUp','PageUp','Home','End'].includes(e.key)){e.preventDefault();go(e.key==='Home'?0:e.key==='End'?cards.length-1:currentIndex()+(/Down$/.test(e.key)?1:-1),true)}},{signal});
+ // A real wheel notch or swipe is a deliberate playback request for the next
+ // visible clip, not background autoplay. Snap within this feed, never the page.
+ feed.addEventListener('wheel',e=>{if(!e.isTrusted||e.ctrlKey||Math.abs(e.deltaY)<=Math.abs(e.deltaX)||!cards.length)return;e.preventDefault();const now=performance.now();if(now<wheelLockUntil)return;if(now-wheelAt>180||Math.sign(wheelSum)!==Math.sign(e.deltaY))wheelSum=0;wheelAt=now;wheelSum+=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?feed.clientHeight:1);if(Math.abs(wheelSum)<24)return;const direction=Math.sign(wheelSum);wheelSum=0;wheelLockUntil=now+420;go(currentIndex()+direction,true)},{passive:false,signal});
+ feed.addEventListener('touchstart',e=>{if(!e.isTrusted||e.touches.length!==1){touch=null;return}const t=e.touches[0];touch={x:t.clientX,y:t.clientY,start:closestIndex(),target:null}},{passive:true,signal});
+ feed.addEventListener('touchmove',e=>{if(!touch||e.touches.length!==1)return;const t=e.touches[0],dy=touch.y-t.clientY,dx=touch.x-t.clientX;if(Math.abs(dy)>22&&Math.abs(dy)>Math.abs(dx)*1.35){const i=touch.start+Math.sign(dy);if(intentional(i))touch.target=i}},{passive:true,signal});
+ feed.addEventListener('touchend',e=>{if(!touch)return;const t=e.changedTouches[0];const dy=t?touch.y-t.clientY:0,dx=t?touch.x-t.clientX:0;const i=Math.abs(dy)>=35&&Math.abs(dy)>Math.abs(dx)*1.35?touch.start+Math.sign(dy):touch.target;touch=null;if(e.isTrusted&&Number.isInteger(i)){if(e.cancelable)e.preventDefault();go(i,true)}},{passive:false,signal});
+ feed.addEventListener('touchcancel',()=>{touch=null},{passive:true,signal});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else autoStart(active,explicitPending.has(active))},{signal});
  const motion=matchMedia('(prefers-reduced-motion:reduce)');motion.addEventListener?.('change',e=>{if(e.matches&&!explicitPending.has(active))pause();else autoStart(active,explicitPending.has(active))},{signal});
  if(!Array.isArray(items)||!items.length){status.textContent='No approved originals are available right now. Please try again later.';notify('No approved originals available right now');prev.disabled=next.disabled=true;return {pause,destroy(){disposed=true;lifetime.abort()}}}
@@ -61,7 +73,7 @@ export function mountScrollFeed({feed,status,position,prev,next,template,items,p
   v.addEventListener('canplay',()=>{if(active===i&&!manualPause.has(i)&&v.paused)autoStart(i,explicitPending.has(i))},{signal});
   c.querySelector('h1').textContent=item.title;c.querySelector('p').textContent=item.duration+' seconds · Original 3D scene, not a full episode';
   v.addEventListener('play',()=>{p.textContent='Pause';played.add(i);explicitPending.delete(i);manualPause.delete(i);cards.forEach((other,n)=>{if(n!==i)pauseVideo(other.querySelector('video'))});if(active===i)notify('DIAMOND original · '+item.title+' · Playing muted · '+(i+1)+'/'+items.length)},{signal});
-  v.addEventListener('pause',()=>{p.textContent=v.ended?'Replay':'Play';if(systemPause.has(v))systemPause.delete(v);else if(played.has(i)&&!v.ended){manualPause.add(i);explicitPending.delete(i);v.autoplay=false}},{signal});
+  v.addEventListener('pause',()=>{p.textContent=v.ended?'Replay':'Play';if(systemPause.has(v))systemPause.delete(v);else if(played.has(i)&&!v.ended&&active===i&&visibleIndex()===i){manualPause.add(i);explicitPending.delete(i);v.autoplay=false}},{signal});
   v.addEventListener('error',()=>{c.querySelector('p').textContent='Video temporarily unavailable.';if(active===i)notify('Original video temporarily unavailable')},{signal});
   p.addEventListener('click',()=>{if(v.paused){if(v.ended)v.currentTime=0;manualPause.delete(i);v.play().catch(()=>{})}else{manualPause.add(i);explicitPending.delete(i);v.autoplay=false;v.pause()}},{signal});
   c.querySelector('.fullscreen').addEventListener('click',async()=>{try{if(v.requestFullscreen)await v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}catch{}},{signal});
@@ -69,7 +81,7 @@ export function mountScrollFeed({feed,status,position,prev,next,template,items,p
   feed.append(c);cards.push(c);
  }
  const end=document.createElement('article');end.className='end';const h=document.createElement('h1');h.textContent='You’re caught up.';const p=document.createElement('p');p.textContent='More original clips appear after review. Nothing repeats automatically.';end.append(h,p);feed.append(end);cards.push(end);
- const ratios=new Map();observer=new IntersectionObserver(es=>{es.forEach(e=>ratios.set(e.target,e.intersectionRatio));let best=-1,m=.55;cards.forEach((c,i)=>{if((ratios.get(c)||0)>m){m=ratios.get(c);best=i}});sync(best)},{root:feed,threshold:[0,.55,.8,1]});cards.forEach(c=>observer.observe(c));
+ observer=new IntersectionObserver(()=>{const best=visibleIndex();sync(best,Boolean(pendingIntent(best)))},{root:feed,threshold:[0,.55,.8,1]});cards.forEach(c=>observer.observe(c));
  // Explicit host gesture starts the first approved clip synchronously, even if reduced motion disables background autoplay.
  sync(0,explicitStart);const retry=setTimeout(()=>{if(active===0)autoStart(0,explicitPending.has(0))},600);
  return {pause,destroy(){disposed=true;clearTimeout(retry);observer?.disconnect();lifetime.abort();pause();cards.forEach(c=>{const v=c.querySelector('video');if(v){v.removeAttribute('src');v.load()}});cards=[]}};
