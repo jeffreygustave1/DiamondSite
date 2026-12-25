@@ -88,7 +88,7 @@ test("local index uses one narrowed AND query and bounded result count",async()=
   await fetchLocalIndex({DB},"Apple iPhone 17",0);
   assert.equal(calls,1);
   assert.equal(bound[0],'"apple" AND "iphone" AND "17"');
-  assert.equal(bound[2],24);
+  assert.deepEqual(bound.slice(1),[241,"%apple iphone 17%",25,0]);
 });
 
 test("Wikipedia API requests a bounded topic and genuine article URLs",async()=>{
