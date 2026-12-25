@@ -18,6 +18,8 @@ try{
  const entry=join(dir,'src/index.ts');await writeFile(entry,(await readFile(entry,'utf8')).replace('database: env.DB,','database: env.DB.native,'));
  const bundle=join(dir,'worker.mjs');execFileSync(join(bot,'node_modules/.bin/esbuild'),[entry,'--bundle','--platform=node','--format=esm','--packages=external','--outfile='+bundle],{stdio:'ignore'});
  const {default:worker}=await import(bundle);sqlite=new DatabaseSync(join(dir,'issuer.sqlite'));sqlite.exec('PRAGMA foreign_keys=ON');for(const f of (await readdir(join(bot,'worker/migrations'))).filter(f=>f.endsWith('.sql')).sort())sqlite.exec(await readFile(join(bot,'worker/migrations',f),'utf8'));
+ // Enable only the dedicated photo client in this disposable DB fixture.
+ sqlite.prepare('UPDATE oauthClient SET disabled=0 WHERE clientId=?').run('AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');
  const issuerEnv={DB:wrap(sqlite),APP_ORIGIN:origin,BETTER_AUTH_SECRET:randomBytes(48).toString('hex'),DIAMOND_SITE_PROFILE_SCOPE_ENABLED:'1'};
  const call=(path,options={})=>worker.fetch(new Request(origin+path,options),issuerEnv);
  const password=randomBytes(24).toString('hex');
@@ -81,5 +83,56 @@ try{
  const fromCloud=await call('/api/identity/profile-photo',{headers:{origin,cookie:issuerCookie}});assert.equal(fromCloud.status,200);const saved=new Uint8Array(await fromCloud.arrayBuffer());assert.ok(saved.length>100&&saved.length<=131072);
  sqlite.prepare("UPDATE oauthAccessToken SET revoked=datetime('now') WHERE userId=? AND clientId=?").run(user.id,'AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU');
  const revoked=await bff(site+'/api/profile-photo',{headers:{cookie:authority,'x-diamond-profile':'1','x-diamond-expected-sub':user.id}});assert.equal(revoked.status,401);
- await context.close();console.log('PASS actual signed Better Auth dedicated scope consent, browser local picker/crop, same-origin BFF canonical Cloud save, revoked token and guest/mismatch denied');
+ await context.close();
+ if(process.argv[3]){
+  // The next browser has no photo capability. Selecting and cropping remains
+  // local, then the explicit button opens the actual Cloud consent surface.
+  // Route fulfillment simulates two origins; only actual fixture cookies are
+  // assigned, including the BFF's pending/capability cookies from responses.
+  const cloudRoot=resolve(process.argv[3]),{identityGateway}=await import(join(cloudRoot,'functions/identity/[action].js'));
+  sqlite.prepare('DELETE FROM oauthConsent WHERE clientId=? AND userId=?').run('AgB4VQm1xL3k9C0fN6wR2vP7dY5sH8zU',user.id);
+  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),p=await ctx.newPage();
+  for(const pair of issuerCookie.split('; ')){const at=pair.indexOf('=');await ctx.addCookies([{name:pair.slice(0,at),value:pair.slice(at+1),domain:'diamondcloud.pages.dev',path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);}
+  const setBffCookies=async result=>{for(const raw of result.headers.getSetCookie()){const [part]=raw.split(';'),at=part.indexOf('='),name=part.slice(0,at),value=part.slice(at+1);if(!value){await ctx.clearCookies({name});continue;}await ctx.addCookies([{name,value,domain:'diamondsite.pages.dev',path:'/',secure:true,httpOnly:true,sameSite:raw.includes('SameSite=Lax')?'Lax':'Strict'}]);}};
+  let localWrites=0;
+  await ctx.route('**/*',async route=>{
+   const r=route.request(),u=new URL(r.url()),headers=await r.allHeaders(),body=r.postDataBuffer();
+   if(u.origin===cloud){
+    if(u.pathname==='/diamond-identity.js')return route.fulfill({body:fixture,contentType:'text/javascript'});
+    if(u.pathname.startsWith('/identity/')){
+     const action=u.pathname.split('/').at(-1),original=globalThis.fetch;
+     try{
+      globalThis.fetch=(target,opt)=>{const dest=new URL(target);return call(dest.pathname+dest.search,{...opt,...(opt?.body?{duplex:'half'}:{})});};
+      if(r.method()==='POST')headers.origin=cloud;
+      const result=await identityGateway({request:new Request(u,{method:r.method(),headers,...(body?{body}:{})}),params:{action}});
+      return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:Buffer.from(await result.arrayBuffer())});
+     }finally{globalThis.fetch=original;}
+    }
+    if(u.pathname==='/consent'||u.pathname==='/cloud-login.js'){const file=u.pathname==='/consent'?'consent.html':'cloud-login.js';return route.fulfill({body:await readFile(join(cloudRoot,file)),contentType:u.pathname==='/consent'?'text/html':'text/javascript'});}
+    return route.fulfill({status:404,body:''});
+   }
+   if(u.origin!==site)return route.abort();
+   if(u.pathname.startsWith('/api/profile-photo')){
+    if(r.method()==='POST')headers.origin=site;headers['cf-connecting-ip']='127.0.0.1';
+    if(u.pathname==='/api/profile-photo'&&r.method()==='POST')localWrites++;
+    const response=await bff(u,{method:r.method(),headers,...(body?{body}:{})});await setBffCookies(response);
+    // Browser cookie installation above preserves both distinct response
+    // cookies; route.fulfill's scalar header map cannot preserve duplicates.
+    const out=Object.fromEntries(response.headers);delete out['set-cookie'];return route.fulfill({status:response.status,headers:out,body:Buffer.from(await response.arrayBuffer())});
+   }
+   if(u.pathname.startsWith('/api/'))return route.fulfill({body:'{}',contentType:'application/json'});
+   try{const file=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!file.startsWith(root+'/')||!(await stat(file)).isFile())throw Error();return route.fulfill({body:await readFile(file),contentType:types[extname(file)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}
+  });
+  await p.goto(site,{waitUntil:'domcontentloaded'});await p.locator('#memberAvatar').click();await p.locator('#diamondSiteProfilePicture').click();
+  const choose=p.waitForEvent('filechooser');await p.locator('#diamondSiteProfilePhotoEditor').click();await (await choose).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
+  await p.locator('#diamondSiteCrop[open]').waitFor();await p.waitForFunction(()=>document.getElementById('diamondSiteCropSave').textContent==='Authorize profile update');
+  assert.equal(ctx.pages().length,1);assert.equal(new URL(p.url()).origin,site);assert.equal(localWrites,0);
+  const popupEvent=ctx.waitForEvent('page');await p.locator('#diamondSiteCropSave').click();const popup=await popupEvent;
+  await popup.getByRole('heading',{name:'Allow profile picture update'}).waitFor();assert.match(await popup.locator('#description').textContent(),/replace your own DIAMOND account profile picture/);
+  await popup.locator('#allow').click();try{await popup.getByRole('heading',{name:'Profile picture update authorized'}).waitFor({timeout:8000});}catch(e){console.log('POPUP',new URL(popup.url()).origin,new URL(popup.url()).pathname,await popup.locator('body').innerText());throw e;}
+  await popup.close();await p.waitForFunction(()=>document.getElementById('diamondSiteCropSave').textContent==='Save profile picture');assert.equal(localWrites,0);assert.equal(new URL(p.url()).origin,site);
+  await p.locator('#diamondSiteCropCancel').click();await p.locator('#diamondSiteCrop').waitFor({state:'hidden'});await ctx.close();
+  console.log('PASS actual Cloud consent prompt after local picker/crop, separate explicit Allow, no navigation of DiamondSite and zero upload before save');
+ }
+ console.log('PASS actual signed Better Auth dedicated scope consent, browser local picker/crop, same-origin BFF canonical Cloud save, revoked token and guest/mismatch denied');
 }finally{await browser?.close();db?.close();sqlite?.close();await rm(dir,{recursive:true,force:true});}

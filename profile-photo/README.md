@@ -1,0 +1,44 @@
+# DiamondSite owner profile picture
+Only source-owned, explicitly cropped member photos are submitted. Photo selection
+and crop are local in DiamondSite, do not open a website, and never upload until
+the user chooses Save and the dedicated authority has granted permission.
+An existing ordinary DIAMOND identity access token is used solely to check the
+immutable verified subject when initiating the separate authorization grant, not
+as write authority. The dedicated public PKCE client requests exactly
+`openid profile profile_photo:write`; the explicit Cloud consent window is only
+opened when the user chooses Authorize profile update after cropping. The
+original DiamondSite stays open and the chosen photo stays in memory. Denial,
+expiry, revoke, account switching, loss of verified session and cancellation do
+not claim success. An authorized member saves the cropped JPEG and only sees the
+canonical returned image, never a fake locally saved picture.
+
+## Deployment gates
+- Deploy exact reviewed issuer branch with migration **0036** dedicated disabled
+  client (other ordinary identity and community clients retain read-only
+  scopes). Enable `DIAMOND_SITE_PROFILE_SCOPE_ENABLED` and the exact client only
+  after integrated verification; production defaults fail closed.
+- Deploy Cloud exact dedicated callback allowlist and scope-specific consent copy.
+- Bind `SITEPROFILE_AUTH_DB` to the existing **isolated DiamondSite account DB**
+  (no additional database required), apply `migrations/0001_scope_bff.sql` only,
+  use separate `SITEPROFILE_AUTH_SECRET` (at least 64 random characters; never
+  embed in frontend), configure the existing community edge guard binding.
+- Leave `SITEPROFILE_AUTH_ENABLED` unset until tested. No public storage URL,
+  external photo transport, issuer-cookie proxy, or normal access token write.
+- Crypto: one-time PKCE state/pending cookie, verified issuer JWK signature,
+  exact client audience, nonce, at_hash, approved subject, exact dedicated
+  scope; short-lived scoped opaque token encrypted AES-GCM at rest in private
+  BFF session table, host-only HttpOnly cookie, revoked/deleted issuer
+  sessions and tokens denied on every photo operation. Browser checks expected
+  subject only as mismatch protection. The canonical private JPEG validator
+  and atomic issuer quota remain shared with Cloud.
+- Existing verified registry and account IDs remain unchanged. No phone
+  verification, email delivery, community grants or public avatar claims
+  added by this feature. Browser guest/private sessions obtain no authority.
+- Test with isolated synthetic JPEG only; never upload an actual member
+  picture during deployment validation.
+
+Tests: `node tests/profile-card-browser.mjs [local reviewed public SDK file]`;
+`node tests/profile-photo-e2e.mjs <reviewed disposable issuer checkout> [reviewed Cloud checkout]`
+uses actual browser, disposable issuer and BFF databases, real signed OAuth,
+canonical Cloud photo read-back, no real accounts/files. Optional Cloud checkout
+exercises its exact displayed consent flow; no live access is required.
