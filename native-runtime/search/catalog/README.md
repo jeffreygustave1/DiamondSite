@@ -50,3 +50,18 @@ matching records than that window is explicitly marked `windowLimited`.
 authorization or external origins. The original native web results remain a
 separate section, with exact duplicate display URLs removed from supplemental
 metadata links. No production listener or public relay is enabled here.
+
+Static browser discovery path: a local small proof (`static_probe.py`) computes
+hash-bucketed postings and compressed document blocks without publishing files.
+The 11,364-record NASA/Roblox proof measured 256 term buckets / 526,646 B and
+89 document buckets / 305,632 B (gzip). The specific Roblox Luau query matched
+48 links exactly and would fetch about 23 KB postings + 6 KB document blocks
+for 20 display records. This is a size proof, not a browser ranking implementation.
+Cloudflare's [official Pages limits](https://developers.cloudflare.com/pages/platform/limits/)
+are 20,000 assets per Free site and 25 MiB per asset. The 1.2M corpus would need
+separately measured posting term distributions, adaptive buckets/chunk sizes,
+unique source merges, a browser decoder and ranking evaluation before any upload.
+Avoid posting full query strings to a new gateway; static asset access patterns
+may still reveal likely searched terms to the hosting network, even with hashed
+bucket IDs. Do not promise anonymous traffic from this proof or activate an
+unreviewed relay, add paid infrastructure, or replace original web search.

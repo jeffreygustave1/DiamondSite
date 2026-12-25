@@ -27,7 +27,7 @@ class VerifiedCatalog:
                 self.total+=sum(sources.values());self.shards.append((path,rev,tuple(sources)))
     def query(self,query,page=1,limit=20):
         if not 1<=limit<=50 or not 1<=page<=10:raise ValueError('Bounded result window')
-        start=time.monotonic(); by_provider=defaultdict(deque); counts=defaultdict(int); exact=True
+        start=time.monotonic(); by_provider=defaultdict(list); counts=defaultdict(int); exact=True
         for path,rev,sources in self.shards:
             for source in sources:
                 if time.monotonic()-start>2:
@@ -36,12 +36,18 @@ class VerifiedCatalog:
                 if not response.get('exact') or response.get('revision')!=rev:
                     exact=False;continue
                 counts[source]+=response['matches']
-                by_provider[source].extend(response['results'])
+                by_provider[source].append(deque(response['results']))
         # Round-robin across publishers, so a large geographical collection
         # cannot drown out a smaller collection with matching results.
         # Within a provider with multiple shards, interleave shard windows.
-        for source in by_provider:
-            by_provider[source]=deque(list(by_provider[source])[:WINDOW])
+        merged={}
+        for source,windows in by_provider.items():
+            selection=deque()
+            while any(windows) and len(selection)<WINDOW:
+                for window in windows:
+                    if window and len(selection)<WINDOW:selection.append(window.popleft())
+            merged[source]=selection
+        by_provider=defaultdict(deque,merged)
         result=[]
         while any(by_provider.values()):
             for source in PROVIDERS:
