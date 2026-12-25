@@ -1,4 +1,5 @@
 import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
+import {privateAction,privateCallReady,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
 const ACCOUNT_VERIFIED="https://diamondbot.pages.dev/claims/diamond_account_verified";
@@ -57,7 +58,7 @@ async function verifyIssuer(token,fetchImpl){
  // Authoritative issuer subject, never a claimed body identity/email. Only a digest is stored.
  return {account_id:await hash(ISSUER+"\0"+profile.sub),handle};
 }
-const notBlocked=(a,b)=>"NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker="+a+" AND b.blocked="+b+") OR (b.blocker="+b+" AND b.blocked="+a+"))";
+const notBlocked=(a,b)=>"NOT EXISTS (SELECT 1 FROM community_blocks b WHERE (b.blocker="+a+" AND b.blocked="+b+") OR (b.blocker="+b+" AND b.blocked="+a+")) AND "+memberNotPublicBlocked(a,b);
 const isFriend=(a,b)=>"EXISTS (SELECT 1 FROM community_friendships f WHERE f.status='accepted' AND f.lo=min("+a+","+b+") AND f.hi=max("+a+","+b+"))";
 const publicFields="handle,display_name,discoverable,dm_allowed";
 const targetLookup=(db,handle)=>first(db,"SELECT account_id,handle,display_name,discoverable,dm_allowed FROM community_members WHERE handle=?1 COLLATE NOCASE",handle);
@@ -74,7 +75,7 @@ function checkPrivate(request){
  // An explicit normal-app context is required. This is not OS incognito detection.
  return request.headers.get("x-diamond-community")==="regular";
 }
-export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=false,memberSession=null}={}){
+export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=false,memberPrivate=false,memberSession=null}={}){
  if(env.COMMUNITY_ENABLED!=="true"||!env.COMMUNITY_DB)return fail("DiamondSite Chat is staged and its isolated member service is not enabled.",503);
  if(request.method!=="POST")return fail("Use the DiamondSite Chat application.",405);
  const origin=new URL(request.url).origin;
@@ -102,13 +103,14 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(isPublicAction(action))return await handlePublic({request,env,db,body,auth,self});
   if(!auth)return fail("Verified DIAMOND membership required for this feature.",401);
   const uid=auth.account_id;
+  if(publicOnly&&privateAction(action)&&(!memberPrivate||(CALL_ACTIONS.has(action)&&!privateCallReady(env))))return fail("Verified member feature is not available.",404);
   if(action==="me"){
    if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
-   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
+   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
   }
   if(action==="activate"){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
-   if(publicOnly&&(body.discoverable||body.dmAllowed))return fail("Private messaging and the directory are not enabled.",403);
+   if(publicOnly&&!memberPrivate&&(body.discoverable||body.dmAllowed))return fail("Private messaging and the directory are not enabled.",403);
    if(!await rate(db,uid,"profile",4))return fail("Too many profile changes. Try again in a minute.",429);
    await run(db,"INSERT INTO community_members(account_id,handle,display_name,discoverable,dm_allowed,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6) ON CONFLICT(account_id) DO UPDATE SET handle=excluded.handle,display_name=excluded.display_name,discoverable=excluded.discoverable,dm_allowed=excluded.dm_allowed,updated_at=excluded.updated_at",uid,auth.handle,body.displayName.trim(),Number(body.discoverable),Number(body.dmAllowed),now());
    if(!body.dmAllowed&&callFeatureEnabled(env))await revokePeerCalls(db,uid);
@@ -128,20 +130,21 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
    return json({friends:rows});
   }
   if(action==="blocks"){
-   return json({blocks:await all(db,"SELECT m.handle,m.display_name FROM community_blocks b JOIN community_members m ON m.account_id=b.blocked WHERE b.blocker=?1 ORDER BY b.at DESC LIMIT 50",uid)});
+   return json({blocks:await all(db,"SELECT m.handle,m.display_name FROM community_members m WHERE EXISTS(SELECT 1 FROM community_blocks b WHERE b.blocker=?1 AND b.blocked=m.account_id) OR EXISTS(SELECT 1 FROM community_public_blocks b WHERE b.blocker_kind='member' AND b.blocked_kind='member' AND b.blocker_id=?1 AND b.blocked_id=m.account_id AND b.expires_at>?2) ORDER BY m.handle LIMIT 50",uid,now())});
   }
   if(action==="report"){
-   if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||!REASONS.has(body.reason))return fail("Choose a valid report reason.");
+   if(!Number.isSafeInteger(body.messageId)||body.messageId<=0||!REASONS.has(body.reason)||(publicOnly&&body.consent!==true))return fail("Choose a valid report reason.");
    if(!await rate(db,uid,"report",5))return fail("Report rate limit reached.",429);
-   const row=await first(db,"INSERT INTO community_reports(message_id,reporter,reason,created_at) SELECT m.id,?1,?2,?3 FROM community_messages m WHERE m.id=?4 AND m.hidden=0 AND m.sender<>?1 AND "+notBlocked("?1","m.sender")+" AND (m.recipient IS NULL OR m.recipient=?1) ON CONFLICT(message_id,reporter) DO NOTHING RETURNING id",uid,body.reason,now(),body.messageId);
+   const row=await first(db,"INSERT INTO community_reports(message_id,reporter,reason,created_at) SELECT m.id,?1,?2,?3 FROM community_messages m WHERE m.id=?4 AND m.hidden=0 AND m.sender<>?1 AND "+notBlocked("?1","m.sender")+" AND "+(publicOnly?"m.recipient=?1 AND m.created_at>"+(now()-86400*30):"(m.recipient IS NULL OR m.recipient=?1)")+" ON CONFLICT(message_id,reporter) DO NOTHING RETURNING id",uid,body.reason,now(),body.messageId);
    return row?json({ok:true},201):fail("Message unavailable or already reported.",404);
   }
   if(action==="moderation-list"||action==="moderation-hide"||action==="moderation-review"){
    // The allowlist is a server-only configuration of issuer-subject digests, never public handles.
-   const allowed=String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").map(v=>v.trim());
+   const allowed=String((publicOnly?env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS:env.COMMUNITY_MODERATOR_ACCOUNTS)||"").split(",").map(v=>v.trim());
    if(!allowed.includes(uid))return fail("Not authorized.",403);
-   if(action==="moderation-list")return json({reports:await all(db,"SELECT r.id,r.reason,r.created_at,m.body,p.handle FROM community_reports r JOIN community_messages m ON m.id=r.message_id JOIN community_members p ON p.account_id=m.sender WHERE r.status='open' ORDER BY r.id DESC LIMIT 50")});
+   if(action==="moderation-list")return json({reports:await all(db,"SELECT r.id,r.reason,r.created_at,m.body,p.handle FROM community_reports r JOIN community_messages m ON m.id=r.message_id JOIN community_members p ON p.account_id=m.sender WHERE r.status='open'"+(publicOnly?" AND m.recipient IS NOT NULL AND m.created_at>"+(now()-86400*30):"")+" ORDER BY r.id DESC LIMIT 50")});
    if(!Number.isSafeInteger(body.reportId)||body.reportId<=0)return fail("Choose a report.");
+   if(publicOnly&&!await first(db,"SELECT 1 FROM community_reports r JOIN community_messages m ON m.id=r.message_id WHERE r.id=?1 AND m.recipient IS NOT NULL",body.reportId))return fail("Report unavailable.",404);
    if(action==="moderation-hide")await db.batch([stmt(db,"UPDATE community_messages SET hidden=1 WHERE id=(SELECT message_id FROM community_reports WHERE id=?1 AND status='open')",body.reportId),stmt(db,"UPDATE community_reports SET status='reviewed' WHERE id=?1",body.reportId)]);
    else await run(db,"UPDATE community_reports SET status='reviewed' WHERE id=?1",body.reportId);
    return json({ok:true});
@@ -151,7 +154,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   const target=await targetLookup(db,handle);if(!target)return fail("Member unavailable.",404);
   const peer=target.account_id,[lo,hi]=pair(uid,peer);
   if(action==="unblock"){
-   const removed=await first(db,"DELETE FROM community_blocks WHERE blocker=?1 AND blocked=?2 RETURNING blocker",uid,peer);return removed?json({ok:true}):fail("Member unavailable.",404);
+   const owned=await first(db,"SELECT 1 WHERE EXISTS(SELECT 1 FROM community_blocks WHERE blocker=?1 AND blocked=?2) OR EXISTS(SELECT 1 FROM community_public_blocks WHERE blocker_kind='member' AND blocked_kind='member' AND blocker_id=?1 AND blocked_id=?2 AND expires_at>?3)",uid,peer,now());if(!owned)return fail("Member unavailable.",404);await db.batch([stmt(db,"DELETE FROM community_blocks WHERE blocker=?1 AND blocked=?2",uid,peer),stmt(db,"DELETE FROM community_public_blocks WHERE blocker_kind='member' AND blocked_kind='member' AND blocker_id=?1 AND blocked_id=?2",uid,peer)]);return json({ok:true});
   }
   if(action==="block"){
    if(!await rate(db,uid,"relationship",15))return fail("Too many relationship changes.",429);
@@ -192,7 +195,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
     const row=await first(db,"INSERT INTO community_messages(sender,recipient,body,created_at) SELECT ?1,?2,?3,?4 WHERE "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) RETURNING id",uid,peer,body.text.trim(),now());
     return row?json({id:row.id},201):fail("Private messages are not available.",403);
    }
-   const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE ((m.sender=?1 AND m.recipient=?2) OR (m.sender=?2 AND m.recipient=?1)) AND m.hidden=0 AND m.id<?3 AND "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) ORDER BY m.id DESC LIMIT 51",uid,peer,capBefore(body.before));
+   const rows=await all(db,"SELECT m.id,m.body,m.created_at,p.handle,p.display_name,CASE WHEN m.sender=?1 THEN 1 ELSE 0 END AS own FROM community_messages m JOIN community_members p ON p.account_id=m.sender WHERE ((m.sender=?1 AND m.recipient=?2) OR (m.sender=?2 AND m.recipient=?1)) AND m.hidden=0 AND m.id<?3 AND m.created_at>"+(now()-86400*30)+" AND "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2")+" AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?1 AND dm_allowed=1) AND EXISTS(SELECT 1 FROM community_members WHERE account_id=?2 AND dm_allowed=1) ORDER BY m.id DESC LIMIT 51",uid,peer,capBefore(body.before));
    return json({messages:rows.slice(0,50).reverse(),next:rows.length>50?rows[49].id:null});
   }
   return fail("Unknown community action.",404);

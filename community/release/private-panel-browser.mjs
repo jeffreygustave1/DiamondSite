@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync,lstatSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {privateFixture} from './member-private.test.mjs';
+const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright');
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+const f=await privateFixture(),SITE='https://diamondsite.pages.dev',root=resolve(new URL('../..',import.meta.url).pathname),canonical=process.env.DIAMOND_CANONICAL_ASSETS;
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg'};
+async function device(cookie,dims){
+ const context=await browser.newContext({viewport:dims,isMobile:dims.width<600,hasTouch:dims.width<600,reducedMotion:'reduce'}),operations=[];
+ const split=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,split),value:cookie.slice(split+1),domain:'diamondsite.pages.dev',path:'/',secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await context.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.origin==='https://diamondchat.pages.dev'&&canonical&&['/diamond-composer.js','/diamond-composer.css'].includes(u.pathname))return route.fulfill({contentType:mime[extname(u.pathname)],body:readFileSync(canonical+u.pathname)});
+  if(u.origin!==SITE)return route.abort();
+  if(u.pathname==="/community/home-bridge.js"&&process.env.DIAMOND_HOME_BRIDGE_FIXTURE)return route.fulfill({contentType:"text/javascript",body:readFileSync(process.env.DIAMOND_HOME_BRIDGE_FIXTURE)});
+  if(u.pathname==='/api/community'&&req.method()==='POST'){
+   const headers=await req.allHeaders(),body=JSON.parse(req.postData()),r=await f.call(body.action,Object.fromEntries(Object.entries(body).filter(([k])=>k!=='action')),headers.cookie||'',SITE,f.env,{origin:headers.origin,'x-diamond-community':headers['x-diamond-community'],'content-type':headers['content-type']});
+   operations.push(body.action);return route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:await r.text()});
+  }
+  if(u.pathname.startsWith('/api/'))return route.fulfill({status:404});
+  const path=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(path.startsWith(root+'/')&&existsSync(path)&&lstatSync(path).isFile()&&mime[extname(path)])return route.fulfill({contentType:mime[extname(path)],body:readFileSync(path)});return route.fulfill({status:404});
+ });
+ const page=await context.newPage();page.on('dialog',d=>d.accept());await page.goto(SITE+'/',{waitUntil:'domcontentloaded'});const frame=page.frameLocator('#homeGlobalCommunity');await frame.locator('#composer[data-locked=false]').waitFor();return {context,page,frame,operations,mobile:dims.width<600};
+}
+try{
+ const a=await device(f.a,{width:1366,height:900}),b=await device(f.b,{width:390,height:844});
+ const select=async(d,mode)=>{await d.page.bringToFront();const button=d.page.locator('[data-community-preview-view="'+mode+'"]');if(d.mobile&&process.env.DIAMOND_MOBILE_FRAME_ONLY==="1"){await d.page.evaluate(mode=>document.getElementById("homeGlobalCommunity").contentWindow.postMessage({type:"diamond-community:view",view:mode},location.origin),mode);}else if(d.mobile)await button.tap();else await button.click();await d.frame.locator('#'+mode+'Panel').waitFor();};
+ await select(a,'members');await a.frame.locator('#directory').waitFor();await a.frame.locator('#prefix').fill('member-beta');await a.frame.locator('#directorySearch button').click();
+ await a.frame.getByText('Beta · member-beta@Diamond.com',{exact:true}).waitFor();await a.frame.locator('#memberRows button').click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
+ await a.frame.getByText('outgoing request',{exact:true}).waitFor();await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByText('Alpha · member-alpha@Diamond.com · Friend',{exact:true}).waitFor();
+ await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
+ await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
+ await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
+ // Verify no direct call UI exposed before transport/client launch.
+ await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows .row').filter({hasText:'Alpha · member-alpha@Diamond.com'}).getByRole('button',{name:'View profile'}).click();
+ await b.frame.getByRole('button',{name:'Audio call · not available'}).waitFor();assert.equal(await b.frame.getByRole('button',{name:'Audio call · not available'}).isDisabled(),true);
+ await b.frame.getByRole('button',{name:'Block',exact:true}).click();await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
+ await select(a,'private');await a.frame.getByText('No accepted friends yet.',{exact:true}).waitFor();assert.equal(await a.frame.locator('#privateRows button').count(),0);
+ await a.page.evaluate(()=>document.body.classList.add('browser-private-mode'));await a.page.locator('#homeGlobalCommunity').waitFor({state:'detached'});
+ console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
+ await a.context.close();await b.context.close();
+}finally{await browser.close();f.db.raw.close();f.account.raw.close();}

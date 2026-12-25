@@ -1,3 +1,4 @@
+import {memberNotPublicBlocked} from "./_community_private.mjs";
 // Member call signaling only. No media recording, device access or Apple FaceTime API.
 const json=(value,status=200)=>Response.json(value,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
 const fail=(error,status=400)=>json({error},status);
@@ -14,7 +15,7 @@ const eligible=(a,b)=>[
  "EXISTS(SELECT 1 FROM community_members m JOIN community_call_preferences p ON p.account_id=m.account_id WHERE m.account_id="+a+" AND m.dm_allowed=1 AND p.allowed=1)",
  "EXISTS(SELECT 1 FROM community_members m JOIN community_call_preferences p ON p.account_id=m.account_id WHERE m.account_id="+b+" AND m.dm_allowed=1 AND p.allowed=1)",
  "EXISTS(SELECT 1 FROM community_friendships f WHERE f.lo=min("+a+","+b+") AND f.hi=max("+a+","+b+") AND f.status='accepted')",
- "NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker="+a+" AND b.blocked="+b+") OR (b.blocker="+b+" AND b.blocked="+a+"))"
+ "NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker="+a+" AND b.blocked="+b+") OR (b.blocker="+b+" AND b.blocked="+a+"))",memberNotPublicBlocked(a,b)
 ].join(" AND ");
 const participant=(id)=>"(c.caller="+id+" OR c.callee="+id+")";
 const validString=(v,min,max)=>typeof v==="string"&&v.length>=min&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v);

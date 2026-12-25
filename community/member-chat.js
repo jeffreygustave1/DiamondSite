@@ -3,7 +3,7 @@
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
  let composerControl=null,plusControl=null,messageMenu=null,messageMenuSerial=0;
  let active=false,profile=null,guest=false,view="global",pendingView="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
- const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="";
+ const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="",memberPrivate=!publicOnly,privateModerator=false;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;if(embedded)tell("diamond-community:status",{message:text});};
  // Presentation only: all API requests keep the immutable short issuer handle.
@@ -35,7 +35,7 @@
   $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
  }
  function hideAll(){
-  profile=null;guest=false;moderator=false;verifiedHandle="";syncAccountMenu();peer=null;view="global";clearThread();if($("moderationPanel")){$("moderationPanel").hidden=true;$("moderationRows").replaceChildren();}if($("moderationButton"))$("moderationButton").hidden=true;
+  profile=null;guest=false;moderator=false;privateModerator=false;memberPrivate=!publicOnly;verifiedHandle="";syncAccountMenu();peer=null;view="global";clearThread();if($("moderationPanel")){$("moderationPanel").hidden=true;$("moderationRows").replaceChildren();}if($("moderationButton"))$("moderationButton").hidden=true;
   for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
@@ -44,17 +44,17 @@
  function setNav(mode){
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
-   b.disabled=!publicOnly&&guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
+   b.disabled=guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
   }
  }
- function showAccess(){hideAll();$("access").hidden=false;note("Global Chat is unavailable. Refresh to reconnect as a guest.");}
+ function showAccess(){hideAll();$("access").hidden=false;note("Sign in with a verified DIAMOND ID to join Community Chat.");}
  function showWorkspace(){
   $("previewStatus").hidden=true;
   $("access").hidden=true;$("profileForm").hidden=true;$("workspace").hidden=false;
-  $("showSettings").hidden=!profile;$("guestSignIn").hidden=true;$("leaveGuest").hidden=!guest;if($("moderationButton"))$("moderationButton").hidden=!(moderator&&profile);
+  $("showSettings").hidden=!profile;$("guestSignIn").hidden=true;$("leaveGuest").hidden=!guest;if($("moderationButton"))$("moderationButton").hidden=!((moderator||privateModerator)&&profile);
  }
  function editProfile(){
-  if(guest)return;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
+  if(guest)return;$("discoverable").closest("label").hidden=!memberPrivate;$("dmAllowed").closest("label").hidden=!memberPrivate;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
  }
  async function initialize(){
   if(!active)return;hideAll();note("Connecting to Global…");
@@ -63,7 +63,7 @@
    let data;try{data=await api("me");}catch(e){if(e.status!==401||!publicOnly)throw e;if(generation!==epoch||!active)return;try{await api("guest-session");}catch(g){if(g.status===404)throw e;if(g.status!==403)throw g;}if(generation!==epoch||!active)return;data=await api("me");}if(generation!==epoch)return;
 
    if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView(pendingView);return;}
-   profile=data.profile;moderator=data.moderator===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
+   profile=data.profile;moderator=data.moderator===true;privateModerator=data.privateModerator===true;memberPrivate=!publicOnly||data.memberPrivateEnabled===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
    if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
    showWorkspace();note("Verified member · regular browser tab");await switchView(pendingView);
   }catch(e){if(e.status===401)showAccess();else handleError(e);}
@@ -75,7 +75,7 @@
   const el=node("article");el.className="community-message";
   const label=m.display_name+(m.handle?" · "+publicId(m.handle):"");
   const heading=node("div");heading.className="community-message-heading";
-  heading.append(!publicOnly&&profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label),node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})));
+  heading.append(memberPrivate&&profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label),node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})));
   el.append(heading,node("p",m.body));
   if(!m.own){
    const trigger=button("…",()=>{if(messageMenu?.trigger===trigger){closeMessageMenu(true);return;}closeMessageMenu();messageMenu={trigger,menu};menu.hidden=false;trigger.setAttribute("aria-expanded","true");menu.querySelector('input:not([disabled])')?.focus({preventScroll:true});menu.scrollIntoView({block:"nearest"});});trigger.className="community-message-options";trigger.setAttribute("aria-label","Message options");trigger.setAttribute("aria-expanded","false");trigger.setAttribute("aria-haspopup","dialog");
@@ -86,10 +86,10 @@
    }
    const actions=node("div");actions.className="community-message-actions";
    const report=button("Report",async()=>{if(!reason||busy)return;if(!confirm("Send this message and selected reason to community moderators?"))return;busy=true;report.disabled=true;block.disabled=true;
-    try{await api(mode==="private"?"report":"report-public",{...(mode==="private"?{messageId:m.id}:{feedId:m.feedId}),reason});closeMessageMenu(true);note("Reported for review.");}
+    try{await api(mode==="private"?"report":"report-public",{...(mode==="private"?{messageId:m.id,consent:true}:{feedId:m.feedId}),reason});closeMessageMenu(true);note("Reported for review.");}
     finally{busy=false;report.disabled=!reason;block.disabled=false;}});
    report.disabled=true;
-   const block=button("Block",async()=>{if(busy||!confirm("Block this sender?"))return;busy=true;report.disabled=true;block.disabled=true;try{if(!publicOnly&&profile&&m.handle)await api("block",{handle:m.handle});else await api("block-public",{feedId:m.feedId});closeMessageMenu();note("Sender blocked.");await switchView("global");}finally{busy=false;report.disabled=!reason;block.disabled=false;}});
+   const block=button("Block",async()=>{if(busy||!confirm("Block this sender?"))return;busy=true;report.disabled=true;block.disabled=true;try{if(memberPrivate&&profile&&m.handle)await api("block",{handle:m.handle});else await api("block-public",{feedId:m.feedId});closeMessageMenu();note("Sender blocked.");await switchView("global");}finally{busy=false;report.disabled=!reason;block.disabled=false;}});
    actions.append(report,block);menu.append(field,actions);heading.append(trigger);el.append(menu);
   }return el;
  }
@@ -101,7 +101,7 @@
   try{
    const isDM=mode==="private";
    $("conversationTitle").textContent=isDM?"Private conversation · "+publicId(target):"Global conversation";
-   $("conversationNote").textContent=isDM?"Only you and this accepted friend can access the conversation. Reporting shares the selected message with authorized moderators.":"Global is public to visitors. Guest posts expire after 24 hours; member posts after 30 days. Sending publishes your message to Global.";
+   $("conversationNote").textContent=isDM?"Only you and this accepted friend can access this conversation. Messages expire after 30 days. Reporting shares only the selected message with authorized moderators.":"Global is public to visitors. Guest posts expire after 24 hours; member posts after 30 days. Sending publishes your message to Global.";
    $("message").placeholder=isDM?"Private message":"Message Global";$("message").maxLength=guest?1000:2000;
    const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
    // Never render an older Global or private thread response into a different view.
@@ -116,7 +116,7 @@
  }
  async function switchView(mode){
   if(!active||!Object.hasOwn(tabs,mode))return;pendingView=mode;if(!entitled())return;
-  if(publicOnly&&mode!=="global"){
+  if(!memberPrivate&&mode!=="global"){
    clearThread();view=mode;peer=null;setNav(mode);
    for(const id of ["directory","friends","profileCard","privateConversations","privateEmpty"])$(id).hidden=true;
    for(const key of ["members","private"])$(key+"Locked").hidden=mode!==key;
@@ -124,7 +124,7 @@
    $("composer").hidden=false;lockComposer(true);note(guest?"Guest · public Global only":"Verified member · regular browser tab");return;
   }
   if(guest&&mode!=="global"){note("Verified DIAMOND ID required.");return;}
-  clearThread();view=mode;peer=null;setNav(mode);$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
+  clearThread();view=mode;peer=null;setNav(mode);for(const key of ["members","private"])$(key+"Locked").hidden=true;$("directory").hidden=false;$("friends").hidden=false;$("privateConversations").hidden=false;$("profileCard").hidden=true;$("profileActions").replaceChildren();$("profileBody").replaceChildren();
   if(mode==="global"){$("globalPanel").append($("conversation"));$("conversation").hidden=false;lockComposer(false);await loadMessages();}
   if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
   if(mode==="private"){$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;await loadPrivateFriends();}
@@ -195,8 +195,8 @@
  }
  for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",openIdentity);
  $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});await initialize();}catch(e){handleError(e);}});
- $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(publicOnly&&view!=="global")return;else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
- $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:publicOnly?false:$("discoverable").checked,dmAllowed:publicOnly?false:$("dmAllowed").checked,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
+ $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(!memberPrivate&&view!=="global")return;else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
+ $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:memberPrivate?$("discoverable").checked:false,dmAllowed:memberPrivate?$("dmAllowed").checked:false,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
  $("cancelProfile").addEventListener("click",()=>{showWorkspace();switchView("global").catch(handleError);});
  $("showSettings").addEventListener("click",editProfile);
  for(const [mode,id] of Object.entries(tabs))$(id).addEventListener("click",()=>switchView(mode).catch(handleError));
@@ -272,6 +272,20 @@
  });
  document.addEventListener("visibilitychange",()=>{if(document.hidden){clearThread();if(standalone){active=false;hideAll();}}else if(standalone){active=true;initialize();}else if(active&&entitled()&&view!=="members")loadMessages();});
  setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded&&!messageMenu)loadMessages();},30000);
- if($("moderationButton"))$("moderationButton").addEventListener("click",()=>void (async()=>{if(!moderator||!profile)return;const panel=$("moderationPanel");panel.hidden=!panel.hidden;$("moderationRows").replaceChildren();if(panel.hidden)return;const results=await api("public-moderation-list");if(!moderator||!profile||document.hidden)return;for(const r of results.reports||[]){const box=node("article");box.append(node("strong",r.public_sender),node("p",r.body),node("span",r.reason),button("Hide reported message",async()=>{if(confirm("Hide this reported public message?")){await api("public-moderation-hide",{reportId:r.id});box.remove();note("Public message hidden.");await loadMessages();}}),button("Mark reviewed",async()=>{await api("public-moderation-review",{reportId:r.id});box.remove();note("Report reviewed.");}));$("moderationRows").append(box);}if(!results.reports?.length)$("moderationRows").append(node("p","No reports awaiting review."));})().catch(handleError));
+ if($("moderationButton"))$("moderationButton").addEventListener("click",()=>void (async()=>{
+  if(!(moderator||privateModerator)||!profile)return;
+  const panel=$("moderationPanel"),rows=$("moderationRows");panel.hidden=!panel.hidden;rows.replaceChildren();if(panel.hidden)return;
+  const sections=[...(moderator?[{label:"Public reports",action:"public-moderation",isPrivate:false}]:[]),...(privateModerator?[{label:"Private message reports · selected message only",action:"moderation",isPrivate:true}]:[])];
+  for(const section of sections){
+   const result=await api(section.action+"-list");if(!profile||!active||document.hidden)return;
+   rows.append(node("h3",section.label));
+   for(const r of result.reports||[]){
+    const box=node("article");
+    box.append(node("strong",section.isPrivate?publicId(r.handle):r.public_sender),node("p",r.body),node("span",r.reason),button("Hide reported message",async()=>{if(confirm("Hide this selected reported "+(section.isPrivate?"private":"public")+" message?")){await api(section.action+"-hide",{reportId:r.id});box.remove();note("Reported message hidden.");await loadMessages();}}),button("Mark reviewed",async()=>{await api(section.action+"-review",{reportId:r.id});box.remove();note("Report reviewed.");}));
+    rows.append(box);
+   }
+   if(!result.reports?.length)rows.append(node("p","No reports awaiting review."));
+  }
+ })().catch(handleError));
  if(standalone){active=!document.hidden;if(active)initialize();}else if(embedded)tell("diamond-community:ready");else{note("Open DiamondSite Chat in the regular DiamondSite browser workspace.");$("access").hidden=false;$("signin").hidden=true;$("joinGuest").hidden=true;}
 })();

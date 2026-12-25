@@ -1,5 +1,6 @@
 // Exact origin public-only launch adapter. No raw issuer token or public admin route.
 import {communityRequest} from './_community.mjs';
+import {privateAction,privateReady,privateCallReady,CALL_ACTIONS} from "./_community_private.mjs";
 import {signedGuestToken} from './_community_public.mjs';
 const ORIGINS=new Set(['https://diamondsite.pages.dev','https://diamondsitechat.pages.dev']);
 const ALLOWED=new Set(['me','activate','global','send-global','report-public','block-public','public-moderation-list','public-moderation-hide','public-moderation-review']);
@@ -13,7 +14,7 @@ export async function publicRequest(request,env,{origin,memberSession=null}={}){
  if(request.method!=='POST')return fail('Use the community application.',405);
  if(request.headers.get('origin')!==origin||request.headers.get('x-diamond-community')!=='regular'||request.headers.get('content-type')!=='application/json'||(request.headers.has('sec-fetch-site')&&request.headers.get('sec-fetch-site')!=='same-origin'))return fail('Same-origin community request required.',403);
  if(!ready(env))return fail('Global Chat is currently unavailable. Please try again later.',503);
- const parsed=await readRequest(request),action=parsed?.action;if(!ALLOWED.has(action)&&!(env.COMMUNITY_GUEST_ENABLED==='true'&&GUEST_ALLOWED.has(action)))return fail('This community operation is not available.',404);
+ const parsed=await readRequest(request),action=parsed?.action,privateEnabled=privateReady(env),isPrivate=privateAction(action);if(!ALLOWED.has(action)&&!(env.COMMUNITY_GUEST_ENABLED==='true'&&GUEST_ALLOWED.has(action))&&!(isPrivate&&privateEnabled&&(!CALL_ACTIONS.has(action)||privateCallReady(env))))return fail('This community operation is not available.',404);
  const ip=request.headers.get('CF-Connecting-IP')||'';if(!/^[0-9a-f:.]{3,64}$/i.test(ip))return fail('Community network could not be verified.',403);
  try{
   const day=Math.floor(Date.now()/86400000),enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(env.COMMUNITY_GUEST_RATE_SALT),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -29,19 +30,19 @@ export async function publicRequest(request,env,{origin,memberSession=null}={}){
   // Only a cryptographically valid, current signed cookie may consume the
   // separate shared lookup budget. This bounds revoked-token DB abuse without
   // letting anonymous requests spend the verified-member conversation budget.
-  const reserveAuth=async()=>{await guard('member');return Boolean(await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<5000 RETURNING count").bind('public-auth-day:'+day,(day+1)*86400).first());};
+  const reserveAuth=async()=>{await guard(isPrivate?'private':'member');return Boolean(await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<?3 RETURNING count").bind((isPrivate?'private-auth-day:':'public-auth-day:')+day,(day+1)*86400,isPrivate?1800:5000).first());};
   const member=memberSession?await memberSession(request,env,reserveAuth):null;
   const guestEnabled=env.COMMUNITY_GUEST_ENABLED==='true';
   if(!member&&!guestEnabled)return fail('Verified DIAMOND ID required.',401);
   if(!member){
-   if(!GUEST_ALLOWED.has(action))return fail('Verified DIAMOND ID required.',401);
+   if(!GUEST_ALLOWED.has(action)||isPrivate)return fail('Verified DIAMOND ID required.',401);
    if(action!=='guest-session'&&!await signedGuestToken(request,env))return fail('Temporary guest session required.',401);
    await guard('guest');
   }else if(action==='guest-session'||action==='guest-leave')return fail('Use your verified DIAMOND ID.',403);
   // Strict shared 2,500 requests/day across both application origins. No individual row writes after cap.
-  const budget=await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<?3 RETURNING count").bind((member?'public-day:':'public-guest-day:')+day,(day+1)*86400,member?2500:1000).first();
+  const budget=await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<?3 RETURNING count").bind((member?(isPrivate?'private-day:':'public-day:'):'public-guest-day:')+day,(day+1)*86400,member?(isPrivate?1200:2500):1000).first();
   if(!budget)return fail('Today’s community capacity is reached. Please try tomorrow.',429);
   const clean=new Request(request.url,{method:"POST",headers:request.headers,body:parsed.bytes});
-  return await communityRequest(clean,env,fetch,{publicOnly:true,memberSession:async()=>member});
+  return await communityRequest(clean,env,fetch,{publicOnly:true,memberPrivate:privateEnabled,memberSession:async()=>member});
  }catch(error){if(error?.status===429)return fail('Today’s member verification capacity is reached. Please try tomorrow.',429);return fail('Global Chat is temporarily unavailable.',503);}
 }
