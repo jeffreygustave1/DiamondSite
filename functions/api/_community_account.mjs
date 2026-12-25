@@ -150,9 +150,10 @@ export async function accountRequest(request,env,fetchImpl=fetch){
 }
 
 // Read proof from exact signed account BFF session, never a submitted handle/token. No provider call per chat request.
-export async function communityAccount(request,env){
+export async function communityAccount(request,env,reserveLookup){
  if(!enabled(env)||env.SITEHOME_COMMUNITY_SUBJECT_ENABLED!=="true"||new URL(request.url).origin!==ORIGIN||!sameOrigin(request))return null;
  const token=await openCookie(request,env,MEMBER,/^[a-f0-9]{64}$/);if(!token)return null;
+ if(typeof reserveLookup==="function"&&!await reserveLookup())throw Object.assign(Error("Member verification capacity."),{status:429});
  const row=await query(env.SITEHOME_ACCOUNT_DB,"SELECT s.handle,p.account_id FROM sitehome_account_sessions s JOIN sitehome_account_subjects p ON p.token_hash=s.token_hash WHERE s.token_hash=?1 AND s.expires_at>?2 AND p.expires_at>?2",await hexsha(token),now()).first();
  return row&&/^[a-f0-9]{64}$/.test(row.account_id)&&/^[a-z0-9._-]{3,32}$/.test(row.handle)?row:null;
 }

@@ -21,12 +21,16 @@ export async function publicRequest(request,env,{origin,memberSession=null}={}){
   if(edge.status===429)return fail('Community capacity reached. Try again shortly.',429);
   if(edge.status!==204)return fail('Global Chat is currently unavailable.',503);
   const db=env.COMMUNITY_DB;
+  // Only a cryptographically valid, current signed cookie may consume the
+  // separate shared lookup budget. This bounds revoked-token DB abuse without
+  // letting anonymous requests spend the verified-member conversation budget.
+  const reserveAuth=async()=>Boolean(await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<5000 RETURNING count").bind('public-auth-day:'+day,(day+1)*86400).first());
+  const member=memberSession?await memberSession(request,env,reserveAuth):null;
+  if(!member)return fail('Verified DIAMOND ID required.',401);
   // Strict shared 2,500 requests/day across both application origins. No individual row writes after cap.
   const budget=await db.prepare("INSERT INTO community_guest_ingress(digest,expires_at,count) VALUES(?1,?2,1) ON CONFLICT(digest) DO UPDATE SET count=count+1 WHERE count<2500 RETURNING count").bind('public-day:'+day,(day+1)*86400).first();
   if(!budget)return fail('Today’s community capacity is reached. Please try tomorrow.',429);
-  const member=memberSession?await memberSession(request,env):null;
-  if(!member)return fail('Verified DIAMOND ID required.',401);
   const clean=new Request(request.url,{method:"POST",headers:request.headers,body:parsed.bytes});
   return await communityRequest(clean,env,fetch,{publicOnly:true,memberSession:async()=>member});
- }catch{return fail('Global Chat is temporarily unavailable.',503);}
+ }catch(error){if(error?.status===429)return fail('Today’s member verification capacity is reached. Please try tomorrow.',429);return fail('Global Chat is temporarily unavailable.',503);}
 }
