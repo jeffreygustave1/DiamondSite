@@ -42,3 +42,22 @@ Tests: `node tests/profile-card-browser.mjs [local reviewed public SDK file]`;
 uses actual browser, disposable issuer and BFF databases, real signed OAuth,
 canonical Cloud photo read-back, no real accounts/files. Optional Cloud checkout
 exercises its exact displayed consent flow; no live access is required.
+
+## Normal DIAMOND sign-in update
+The new Site account menu signs in via the exact dedicated server PKCE flow. It
+discloses the profile permission at ordinary Cloud consent, stores the scoped
+token exclusively in the encrypted same-origin BFF session, and restores verified
+name/ID on reload through live issuer validation. The valid profile session can
+save repeatedly (subject to issuer quota) without a second consent or popup.
+An older read-only session is not a write grant: reconnect once using the
+normal DIAMOND sign-in. If the old Cloud login is current, the issuer uses SSO;
+previously consented exact scope does not trigger another consent prompt.
+No private selected photo is persisted across navigation. Reconnect before
+choosing a file or reselect afterward; there is no automatic redirect at picker
+or save. Logout, revoked/expired token and subject mismatch deny all private
+operations. The BFF authority shares the issuer's short access-token expiry
+(up to ten minutes); expired sessions require normal reconnect.
+Apply additive `0002_scope_account_mode.sql` only after a fresh encrypted backup
+and in-memory replay of the existing account database. Existing pending rows
+default to the old popup flow. New account flow uses same exact registered
+client and callback; no new issuer registration or permission expansion.

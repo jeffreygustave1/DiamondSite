@@ -4,15 +4,15 @@
 (()=>{
 'use strict';
 const get=id=>document.getElementById(id);
-const file=get('diamondSiteProfilePhotoFile'),dialog=get('diamondSiteCrop'),preview=get('diamondSiteCropPreview'),zoom=get('diamondSiteCropZoom'),x=get('diamondSiteCropX'),y=get('diamondSiteCropY'),save=get('diamondSiteCropSave'),cancel=get('diamondSiteCropCancel'),reset=get('diamondSiteCropReset'),status=get('diamondSiteCropStatus');
-if([file,dialog,preview,zoom,x,y,save,cancel,reset,status].some(v=>!v))return;
-let crop=null,busy=false,drag=null,subject='',epoch=0,readAccount=()=>'',readProof=()=>null,saved=()=>{},abort=null,poll=null,authorized=false;
+const file=get('diamondSiteProfilePhotoFile'),dialog=get('diamondSiteCrop'),preview=get('diamondSiteCropPreview'),zoom=get('diamondSiteCropZoom'),x=get('diamondSiteCropX'),y=get('diamondSiteCropY'),save=get('diamondSiteCropSave'),cancel=get('diamondSiteCropCancel'),reset=get('diamondSiteCropReset'),status=get('diamondSiteCropStatus'),reconnect=get('diamondSiteCropReconnect');
+if([file,dialog,preview,zoom,x,y,save,cancel,reset,status,reconnect].some(v=>!v))return;
+let crop=null,busy=false,drag=null,subject='',epoch=0,readAccount=()=>'',saved=()=>{},abort=null,authorized=false;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function area(){const {im,zoom,x,y}=crop,side=Math.min(im.width,im.height)/zoom;return {side,left:(im.width-side)*x,top:(im.height-side)*y};}
 function draw(canvas,size){const {left,top,side}=area(),ctx=canvas.getContext('2d',{alpha:false});canvas.width=canvas.height=size;ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.drawImage(crop.im,left,top,side,side,0,0,size,size);}
 function update(){if(!crop)return;zoom.value=String(crop.zoom);x.value=String(Math.round(crop.x*1000));y.value=String(Math.round(crop.y*1000));const {side}=area();x.disabled=busy||crop.im.width-side<.01;y.disabled=busy||crop.im.height-side<.01;draw(preview,320);}
 function controls(value){busy=value;for(const c of [zoom,save,cancel,reset])c.disabled=value;update();}
-function clear(){++epoch;clearInterval(poll);poll=null;authorized=false;save.textContent='Save profile picture';abort?.abort();abort=null;drag=null;if(crop){URL.revokeObjectURL(crop.source);crop.im.width=crop.im.height=1;crop=null;}preview.getContext('2d').clearRect(0,0,preview.width,preview.height);subject='';busy=false;status.textContent='';file.value='';if(dialog.open)dialog.close();}
+function clear(){++epoch;authorized=false;save.textContent='Save profile picture';reconnect.hidden=true;abort?.abort();abort=null;drag=null;if(crop){URL.revokeObjectURL(crop.source);crop.im.width=crop.im.height=1;crop=null;}preview.getContext('2d').clearRect(0,0,preview.width,preview.height);subject='';busy=false;status.textContent='';file.value='';if(dialog.open)dialog.close();}
 function valid(expected){return !!expected&&readAccount()===expected;}
 function move(dx,dy){if(!crop||busy)return;const {side}=area(),w=crop.im.width-side,h=crop.im.height-side;if(w>.01)crop.x=clamp(crop.x+dx*side/w,0,1);if(h>.01)crop.y=clamp(crop.y+dy*side/h,0,1);update();}
 async function open(chosen,expected,seq){
@@ -43,31 +43,15 @@ async function checkAuth(expected,seq){
   if(seq!==epoch||!valid(expected))return;
   if(!r.ok){authorized=false;status.textContent='Secure profile picture service is unavailable. Your photo has not been sent.';return;}
   authorized=(await r.json())?.authorized===true;
-  if(authorized){clearInterval(poll);poll=null;save.textContent='Save profile picture';status.textContent='Ready to securely save your cropped picture.';}
-  else{save.textContent='Authorize profile update';if(!poll)status.textContent='To save your crop, authorize this account once. Your picture stays here.';}
+  save.textContent='Save profile picture';reconnect.hidden=authorized;
+  if(authorized){status.textContent='Ready to securely save your cropped picture.';}
+  else{status.textContent='Reconnect your DIAMOND ID once to enable profile saving. Your photo has not been sent; reconnecting will close this crop, so choose it again afterward.';}
  }catch{if(seq===epoch)status.textContent='Secure profile picture service is unavailable.';}
 }
+reconnect.addEventListener('click',async()=>{if(!crop||busy||!valid(subject))return;const expected=subject;try{await window.DiamondSiteScopedAccount.signIn(expected);}catch(e){status.textContent=e.message||'Could not reconnect DIAMOND ID.';}});
 save.addEventListener('click',async()=>{
  if(!crop||busy||!valid(subject))return;const expected=subject,seq=epoch;
- if(!authorized){
-  const accessToken=readProof();if(!accessToken){status.textContent='Reconnect your DIAMOND account before saving. Your picture has not been sent.';return;}
-  // Open only after the member explicitly chooses authorization, never on
-  // file selection or crop. The crop and original page remain untouched.
-  const popup=window.open('about:blank','_blank','popup,width=460,height=700');
-  if(!popup){status.textContent='Allow the secure authorization window to continue. Your photo has not been sent.';return;}
-  try{popup.opener=null;}catch{}
-  controls(true);status.textContent='Opening secure profile authorization…';
-  try{
-   const r=await fetch('/api/profile-photo/start',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json','X-Diamond-Profile':'1'},body:JSON.stringify({sub:expected,accessToken})});
-   if(!r.ok)throw Error('Could not authorize this account. Your picture has not been sent.');
-   const data=await r.json(),u=new URL(data.authorizationURL);
-   if(u.origin!=='https://diamondcloud.pages.dev'||u.pathname!=='/identity/authorize')throw Error('Invalid authorization route.');
-   if(seq!==epoch||!valid(expected)){popup.close();return;}
-   popup.location.replace(u.href);status.textContent='Approve the profile update in the secure window, then return here.';
-   controls(false);let checks=0;clearInterval(poll);poll=setInterval(()=>{if(++checks>20||seq!==epoch||!valid(expected)){clearInterval(poll);poll=null;return;}checkAuth(expected,seq);},5000);
-  }catch(e){try{popup.close()}catch{}if(seq===epoch){controls(false);status.textContent=e.message;}}
-  return;
- }
+ if(!authorized){await checkAuth(expected,seq);if(!authorized){reconnect.hidden=false;status.textContent='Reconnect your DIAMOND ID once before saving. Your photo has not been sent; reconnecting will close this crop, so choose it again afterward.';return;}}
  controls(true);status.textContent='Saving profile picture…';abort=new AbortController();
  try{
   const blob=await encode();if(seq!==epoch||!valid(expected))return;
@@ -84,5 +68,5 @@ save.addEventListener('click',async()=>{
 });
 window.addEventListener('focus',()=>{if(crop&&!busy&&!authorized)checkAuth(subject,epoch);});
 window.addEventListener('pagehide',clear);
-window.DiamondSiteProfileCrop=Object.freeze({bind({account,proof,onSaved}){readAccount=account;readProof=proof;saved=onSaved;},choose(expected){if(!valid(expected))return;clear();subject=expected;file.click();},clear});
+window.DiamondSiteProfileCrop=Object.freeze({bind({account,onSaved}){readAccount=account;saved=onSaved;},choose(expected){if(!valid(expected))return;clear();subject=expected;file.click();},clear});
 })();
