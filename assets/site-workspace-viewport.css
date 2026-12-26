@@ -1,0 +1,16 @@
+/* Site-specific anchor for the centrally reviewed visualViewport contract.
+ * The workspace shell itself stays 100% flex; only the fixed outer panel
+ * is resized. No second keyboard inset or independent viewport height. */
+#aiPanel[data-diamond-viewport-active="true"] {
+  top:var(--diamond-vv-top)!important;
+  bottom:auto!important;
+  height:var(--diamond-vv-height)!important;
+  max-height:var(--diamond-vv-height)!important;
+  min-height:0!important;
+}
+#aiPanel[data-diamond-workspace-shell][data-diamond-viewport-active="true"] .ai-compose {
+  margin-bottom:max(10px,var(--diamond-vv-safe-bottom,env(safe-area-inset-bottom,0px)))!important;
+}
+#aiPanel[data-diamond-workspace-shell][data-diamond-viewport-keyboard-open="true"] .ai-compose {
+  margin-bottom:0!important;
+}
