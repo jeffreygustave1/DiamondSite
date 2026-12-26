@@ -48,7 +48,7 @@ try{
  assert.equal(await a.page.locator('[data-community-preview-view="members"]').getAttribute('aria-selected'),'true');
  await a.frame.getByRole('button',{name:'View profile picture',exact:true}).click();await a.frame.locator('.community-member-picture').waitFor();assert.equal(await a.frame.locator('.community-member-picture').evaluate(img=>img.complete&&img.naturalWidth===160),true);
  await a.frame.getByRole('button',{name:'Close picture',exact:true}).click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
- await a.frame.getByText('outgoing request',{exact:true}).waitFor();await a.context.close();
+ await a.frame.locator('#profileBody').getByText('outgoing request',{exact:true}).waitFor();await a.context.close();
  b=await device(f.b,{width:390,height:844});await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByRole('button',{name:'View profile of Alpha',exact:true}).waitFor();await b.frame.locator('#friendRows').getByText('Friend',{exact:true}).waitFor();await b.context.close();
  a=await device(f.a,{width:1366,height:900});await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
  await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
