@@ -5,11 +5,18 @@
 const panel=document.getElementById("diamondChristmasMusic"),form=document.getElementById("searchForm");
 if(!panel||!form||window.top!==window.self||document.body.classList.contains("browser-private-mode"))return;
 const volume=document.getElementById("diamondChristmasVolume"),output=document.getElementById("diamondChristmasVolumeValue"),button=document.getElementById("diamondChristmasMute"),mode=document.getElementById("diamondChristmasMusicMode"),message=document.getElementById("diamondChristmasMusicStatus");
+const previous=document.getElementById("diamondChristmasPrevious"),next=document.getElementById("diamondChristmasNext"),title=document.getElementById("diamondChristmasTrackTitle");
+if(!previous||!next||!title)return;
+const TRACKS=Object.freeze([
+ {id:"winter-lanterns",title:"Winter Lanterns",path:"/assets/diamond-winter-lanterns.wav?v=1"},
+ {id:"candlelight-on-the-fir",title:"Candlelight on the Fir",path:"/assets/diamond-candlelight-on-the-fir.mp3?v=1"},
+ {id:"snowglass-reverie",title:"Snowglass Reverie",path:"/assets/diamond-snowglass-reverie.mp3?v=1"}
+]);
+const trackById=id=>TRACKS.find(track=>track.id===id)||TRACKS[0];
 const KEY="diamondsite-christmas-music-v1",LEASE="diamondsite-christmas-audio-owner-v1",LOCK="diamondsite-christmas-audio";
-const defaults={volume:10,muted:false,behavior:"continue",lastBehavior:"continue"};
 const safeRead=(key)=>{try{return JSON.parse(localStorage.getItem(key)||"null")}catch{return null}};
-function read(){const r=safeRead(KEY)||{};return {volume:Number.isFinite(r.volume)?Math.round(Math.min(100,Math.max(0,r.volume))):10,muted:r.muted===true,behavior:["continue","home","off"].includes(r.behavior)?r.behavior:"continue",lastBehavior:r.lastBehavior==="home"?"home":"continue"};}
-let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false,bufferSource=null,decodedBuffer=null,autoAttempted=false,buttonIntent=null;
+function read(){const r=safeRead(KEY)||{};return {volume:Number.isFinite(r.volume)?Math.round(Math.min(100,Math.max(0,r.volume))):10,muted:r.muted===true,behavior:["continue","home","off"].includes(r.behavior)?r.behavior:"continue",lastBehavior:r.lastBehavior==="home"?"home":"continue",track:trackById(r.track).id};}
+let prefs=read(),audio=null,ctx=null,gain=null,release=null,claiming=false,heartbeat=null,generation=0,pageGone=false,blocked=false,otherTab=false,started=false,requested=false,lastVisibleHome=false,bufferSource=null,decodedBuffer=null,decodedTrack="",autoAttempted=false,buttonIntent=null,playRevision=0,activeTrack="",mediaTransition=false;
 const owner=globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(prefs))}catch{}render()}
 function seasonal(){const d=new Date(),root=document.documentElement.dataset;return d.getMonth()===11&&d.getDate()===25&&root.background==="live"&&root.liveBackground==="diamond"&&!document.body.classList.contains("browser-private-mode")}
@@ -20,7 +27,7 @@ function canKeep(){return wants()&&(prefs.behavior==="continue"||home()&&!docume
 function status(text){if(message.textContent!==text)message.textContent=text}
 function isPlaying(){return !!release&&ctx?.state==="running"&&(!!bufferSource||!!audio&&!audio.paused)}
 function render(){
- volume.value=String(prefs.volume);output.textContent=prefs.volume+"%";mode.value=prefs.behavior;
+ volume.value=String(prefs.volume);output.textContent=prefs.volume+"%";mode.value=prefs.behavior;const selected=trackById(prefs.track);title.textContent=selected.title;panel.dataset.track=selected.id;
  const playing=isPlaying();
  button.textContent=playing?"Mute":"Play music";
  button.setAttribute("aria-label",playing?"Mute Christmas music":"Play or unmute Christmas music");
@@ -29,12 +36,12 @@ function render(){
  panel.dataset.playing=String(playing);
  if(prefs.behavior==="off"||prefs.muted)status("Music is muted. It stays muted when you return.");
  else if(prefs.volume===0)status("Volume is 0%.");
- else if(playing)status("Playing · Winter Lanterns, original DIAMOND instrumental");
+ else if(playing)status("Playing · "+selected.title+", original DIAMOND instrumental");
  else if(otherTab)status("Music is active in another DiamondSite tab.");
  else if(prefs.behavior==="home"&&!home())status("Paused while browsing. Returns on the homepage.");
  else if(blocked)status("Tap Play music to start (browser autoplay protection).");
- else if(claiming)status("Preparing music…");
- else status("Original Christmas instrumental · Loop");
+ else if(claiming||mediaTransition)status("Preparing music…");
+ else status("Original DIAMOND Christmas instrumentals · Playlist");
 }
 function createAudio(){
  if(ctx)return true;
@@ -42,9 +49,14 @@ function createAudio(){
  if(!Audio){blocked=true;render();return false}
  try{
   ctx=new Audio();gain=ctx.createGain();gain.gain.value=prefs.volume/100;
-  audio=document.createElement("audio");audio.id="diamondChristmasTrack";audio.loop=true;audio.preload="none";audio.setAttribute("playsinline","");audio.hidden=true;panel.append(audio);
+  audio=document.createElement("audio");audio.id="diamondChristmasTrack";audio.loop=false;audio.preload="none";audio.setAttribute("playsinline","");audio.hidden=true;panel.append(audio);
   const source=ctx.createMediaElementSource(audio);source.connect(gain);gain.connect(ctx.destination);
-  for(const event of ["play","pause","ended","error"])audio.addEventListener(event,()=>{if(event==="error"){blocked=true;stop()}else if((event==="pause"||event==="ended")&&release&&audio.paused&&!bufferSource){stop()}render()});
+  for(const event of ["play","pause","ended","error"])audio.addEventListener(event,()=>{
+   if(event==="ended"&&release&&!bufferSource&&audio.ended&&!mediaTransition&&activeTrack===prefs.track){selectTrack(1,false);return}
+   if(event==="error"&&release&&audio.error){blocked=true;stop()}
+   else if(event==="pause"&&release&&audio.paused&&!audio.ended&&!bufferSource&&!mediaTransition){stop()}
+   render();
+  });
   ctx.addEventListener?.("statechange",render);
   return true;
  }catch{blocked=true;ctx=null;gain=null;audio=null;render();return false}
@@ -53,10 +65,13 @@ function clearLease(){
  if(heartbeat){clearInterval(heartbeat);heartbeat=null}
  try{if(safeRead(LEASE)?.owner===owner)localStorage.removeItem(LEASE)}catch{}
 }
-function stop(){
- generation++;claiming=false;
+function stopSources(){
  if(bufferSource){const node=bufferSource;bufferSource=null;try{node.stop()}catch{}try{node.disconnect()}catch{}}
  if(audio&&!audio.paused)audio.pause();
+}
+function stop(){
+ generation++;playRevision++;claiming=false;mediaTransition=false;activeTrack="";
+ stopSources();
  if(release){const fn=release;release=null;fn()}
  clearLease();render();
 }
@@ -65,28 +80,65 @@ function stop(){
 // after the visitor has deliberately requested music and the context is
 // running, a decoded local buffer can use that already permitted context.
 // It remains under the same exclusive-tab lock, gain and stop policies.
-async function startBuffer(seq){
- if(!requested||ctx?.state!=="running"||seq!==generation||!canKeep()||!release){blocked=true;stop();return}
+const playingRequest=(seq,revision,track)=>seq===generation&&revision===playRevision&&release&&activeTrack===track.id&&prefs.track===track.id;
+async function startBuffer(seq,revision,track){
+ if(!playingRequest(seq,revision,track))return;
+ if(!requested||ctx?.state!=="running"||!canKeep()){blocked=true;stop();return}
  try{
-  if(!decodedBuffer){
-   const r=await fetch("/assets/diamond-winter-lanterns.wav?v=1",{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache"});
+  let decoded=decodedTrack===track.id?decodedBuffer:null;
+  if(!decoded){
+   const r=await fetch(track.path,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache"});
    if(!r.ok)throw Error("audio unavailable");const bytes=await r.arrayBuffer();if(bytes.byteLength>3000000)throw Error("audio size");
-   decodedBuffer=await ctx.decodeAudioData(bytes);
+   if(!playingRequest(seq,revision,track))return;
+   decoded=await ctx.decodeAudioData(bytes);
+   if(!playingRequest(seq,revision,track))return;
+   decodedBuffer=decoded;decodedTrack=track.id;
   }
-  if(seq!==generation||!canKeep()||!release||ctx.state!=="running")return;
-  const node=ctx.createBufferSource();node.buffer=decodedBuffer;node.loop=true;node.connect(gain);bufferSource=node;
-  node.onended=()=>{if(bufferSource===node){bufferSource=null;stop()}};
-  node.start();started=true;blocked=false;otherTab=false;render();
- }catch{if(seq===generation){blocked=true;stop()}}
+  if(!playingRequest(seq,revision,track)||!canKeep()||ctx.state!=="running")return;
+  const node=ctx.createBufferSource();node.buffer=decoded;node.loop=false;node.connect(gain);bufferSource=node;
+  node.onended=()=>{
+   if(bufferSource===node&&playingRequest(seq,revision,track)){bufferSource=null;try{node.disconnect()}catch{}if(canKeep())selectTrack(1,false);else stop()}
+  };
+  node.start();started=true;blocked=false;otherTab=false;mediaTransition=false;render();
+ }catch{if(playingRequest(seq,revision,track)){blocked=true;stop()}}
 }
 function startPlayback(seq){
  if(seq!==generation||!canKeep()||!release||!audio||ctx?.state!=="running"){stop();return}
- if(!audio.hasAttribute("src"))audio.src="/assets/diamond-winter-lanterns.wav?v=1";
- audio.loop=true;audio.volume=1;gain.gain.value=prefs.volume/100;
- const result=audio.play();Promise.resolve(result).then(()=>{
-  if(seq!==generation||!canKeep()||!release){audio.pause();return}
-  started=true;blocked=false;otherTab=false;render();
- }).catch(error=>{if(seq===generation&&error?.name==="NotAllowedError"&&requested&&ctx?.state==="running")startBuffer(seq);else if(seq===generation){blocked=true;stop()}});
+ const track=trackById(prefs.track),revision=++playRevision;
+ mediaTransition=true;stopSources();activeTrack=track.id;
+ const url=new URL(track.path,location.href).href;
+ if(audio.src!==url){audio.src=track.path;}
+ // A new selection restarts at its beginning; an existing home/continue
+ // pause can resume where the media element stopped.
+ if(audio.ended)audio.currentTime=0;
+ audio.loop=false;audio.volume=1;gain.gain.value=prefs.volume/100;
+ render();
+ let result;
+ try{result=audio.play()}catch(error){result=Promise.reject(error)}
+ Promise.resolve(result).then(()=>{
+  if(!playingRequest(seq,revision,track)){
+   // A stale play promise must not pause the succeeding selection.
+   if(!release&&audio&&!audio.paused)audio.pause();
+   return
+  }
+  if(!canKeep()){stop();return}
+  started=true;blocked=false;otherTab=false;mediaTransition=false;render();
+ }).catch(error=>{
+  if(!playingRequest(seq,revision,track))return;
+  if(error?.name==="NotAllowedError"&&requested&&ctx?.state==="running")void startBuffer(seq,revision,track);
+  else{blocked=true;stop()}
+ });
+}
+function selectTrack(direction,gesture=false){
+ // The same preference is shared across site tabs. The existing exclusive
+ // owner changes track without releasing the lock. Muted/off selections
+ // persist but do not request sound, and an automatic end advances the loop.
+ if(gesture&&(!seasonal()||!home()))return;
+ const index=TRACKS.findIndex(track=>track.id===prefs.track);
+ prefs.track=TRACKS[(index+direction+TRACKS.length)%TRACKS.length].id;save();
+ if(!canKeep()){stop();return}
+ if(release&&ctx?.state==="running")startPlayback(generation);
+ else if(gesture)tryStart(true);
 }
 function ownStorageLease(seq){
  // Only needed on browsers without Web Locks. Settle competing claims before
@@ -153,6 +205,8 @@ button.addEventListener("click",()=>{
  prefs.muted=false;if(prefs.behavior==="off")prefs.behavior=prefs.lastBehavior;if(prefs.volume===0)prefs.volume=10;
  save();blocked=false;otherTab=false;tryStart(true);
 });
+previous.addEventListener("click",()=>selectTrack(-1,true));
+next.addEventListener("click",()=>selectTrack(1,true));
 volume.addEventListener("input",()=>{prefs.volume=Number(volume.value);save();if(prefs.volume===0)stop();else if(!prefs.muted&&prefs.behavior!=="off")tryStart(true)});
 mode.addEventListener("change",()=>{
  prefs.behavior=mode.value;
@@ -161,7 +215,7 @@ mode.addEventListener("change",()=>{
  save();sync();if(!prefs.muted)tryStart(true);
 });
 window.addEventListener("storage",event=>{
- if(event.key===KEY){prefs=read();sync();if(!canKeep())stop();return}
+ if(event.key===KEY){const trackBefore=prefs.track;prefs=read();sync();if(!canKeep())stop();else if(release&&trackBefore!==prefs.track&&activeTrack!==prefs.track)startPlayback(generation);return}
  if(event.key===LEASE&&!navigator.locks?.request&&release&&safeRead(LEASE)?.owner!==owner){otherTab=true;stop()}
 });
 document.addEventListener("visibilitychange",()=>{sync();if(!document.hidden&&home()&&started&&!prefs.muted)tryStart(false)});
@@ -171,7 +225,7 @@ new MutationObserver(sync).observe(document.documentElement,{attributes:true,att
 new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:["class"]});
 setInterval(sync,60000);
 // Browsers that explicitly allow autoplay may start on a visible homepage.
-// Otherwise the first intentional Play/Unmute action starts the looping track.
+// Otherwise the first intentional Play/Unmute action starts the playlist.
 if(document.visibilityState==="visible")tryStart(false);
 sync();
 })();
