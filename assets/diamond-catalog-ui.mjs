@@ -1,4 +1,4 @@
-import {searchStatic,sameOriginStaticLoader} from './diamond-catalog-search.mjs?v=4';
+import {searchStatic,sameOriginStaticLoader} from './diamond-catalog-search.mjs?v=4.1';
 const BASE='/assets/discovery-v4/',PREVIOUS='/assets/discovery-v3/',FALLBACK='/assets/discovery-v2/';
 const knownSources={
  'Wikipedia':{name:'Wikipedia · Dec 2026 nonredirect article title snapshot · CC BY-SA 4.0',url:'https://en.wikipedia.org/wiki/Wikipedia:Copyrights'},
@@ -34,6 +34,11 @@ function validLink(item){
 export function mountCatalog({parent,query,category,isCurrent}){
  if(!parent||typeof query!=='string'||query.length>160||!['all','web'].includes(category)||!isCurrent()||document.body.classList.contains('browser-private-mode')||/(?:^|\s)(?:-?site|inurl|intitle|filetype):|["]/i.test(query))return;
  parent.querySelector('[data-catalog-discovery]')?.remove();
+ parent.querySelector('[data-catalog-overview]')?.remove();
+ const overview=element('div',undefined,'diamond-catalog-overview');overview.dataset.catalogOverview='';
+ const overviewText=element('span','Searching DIAMOND’s indexed catalog…');overviewText.setAttribute('aria-live','polite');
+ const jump=element('button','Catalog results','go');jump.type='button';
+ overview.append(overviewText,jump);parent.prepend(overview);
  const panel=element('section',undefined,'diamond-catalog-discovery');panel.dataset.catalogDiscovery='';panel.setAttribute('aria-label','Independent discovery catalog');
  const title=element('h2','DIAMOND Discovery');const desc=element('p','Explore additional public catalog and official documentation links. Live web results above remain separate.');
  const status=element('p','','catalog-status');status.setAttribute('aria-live','polite');
@@ -48,18 +53,24 @@ export function mountCatalog({parent,query,category,isCurrent}){
  license.append(sources);const wLicense=element('p','Wikipedia titles adapted from the December 2026 public page metadata snapshot, with underscores displayed as spaces. Title metadata is available under CC BY-SA 4.0; each article link credits its source. DIAMOND is not affiliated with or endorsed by Wikimedia.');const wLink=element('a',' CC BY-SA 4.0 license');wLink.href='https://creativecommons.org/licenses/by-sa/4.0/';wLink.rel='noopener noreferrer';wLink.target='_blank';wLicense.append(wLink);license.append(wLicense);panel.append(title,desc,status,list,controls,license);parent.append(panel);
  let manifest=null,busy=false,page=1;
  const active=()=>panel.isConnected&&isCurrent();
+ const updateOverview=text=>{if(active())overviewText.textContent=text};
+ jump.addEventListener('click',()=>{if(active())panel.scrollIntoView({block:'start'})});
+ // Stop starting additional static asset downloads when navigation changes;
+ // each existing fetch already has a hard timeout and strict byte cap.
+ function guardedLoader(base){const load=sameOriginStaticLoader(base);return (path,size)=>{if(!active())throw Error('Catalog view changed');return load(path,size)}}
  async function render(requested){
   if(!active()||busy)return;
   if(typeof DecompressionStream!=='function'||!globalThis.crypto?.subtle||typeof AbortSignal.timeout!=='function'||typeof Object.hasOwn!=='function'){
-   status.textContent='This browser cannot open compressed catalog files. The live web results remain available.';return
+   status.textContent='This browser cannot open compressed catalog files. The live web results remain available.';updateOverview('Catalog unavailable in this browser.');return
   }
   busy=true;btn.disabled=previous.disabled=next.disabled=true;status.textContent='Searching public catalog…';
   try{
    if(!manifest){try{manifest=await readManifest(BASE)}catch{try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)}}}
    if(!active())return;
-   let result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested});
-   if(manifest.version===4&&!result.exact&&!result.results.length){try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)};result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested})}
-   if(manifest.version===3&&!result.exact&&!result.results.length){manifest=await readManifest(FALLBACK);result=await searchStatic(manifest,query,{load:sameOriginStaticLoader(new URL(FALLBACK,location.origin)),page:requested})}
+   updateOverview(new Intl.NumberFormat().format(manifest.indexedCatalogRecords)+' catalog records indexed · Finding matching links…');
+   let result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested});
+   if(manifest.version===4&&!result.exact&&!result.results.length){try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)};result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested})}
+   if(manifest.version===3&&!result.exact&&!result.results.length){manifest=await readManifest(FALLBACK);result=await searchStatic(manifest,query,{load:guardedLoader(new URL(FALLBACK,location.origin)),page:requested})}
    if(!active())return;
    const wikipediaSource=sources.querySelector('[data-catalog-source=Wikipedia]');if(wikipediaSource)wikipediaSource.hidden=manifest.version<4;wLicense.hidden=manifest.version<4;
    const known=new Set([...parent.querySelectorAll('[data-search-result]')].map(x=>String(x.dataset.searchResult||'').replace(/\/+$/,'')));
@@ -67,13 +78,17 @@ export function mountCatalog({parent,query,category,isCurrent}){
    page=requested;list.replaceChildren();
    const count=new Intl.NumberFormat().format(result.indexedCatalogRecords);
    const scope=manifest.version===4?'':manifest.version===3?'Previous catalog fallback (latest catalog unavailable) · ':'Original catalog fallback (expanded catalog unavailable) · ';status.textContent=scope+(result.exact?new Intl.NumberFormat().format(result.matches)+' matching catalog records · '+count+' indexed records across the catalog. Not a live-web result count.':'Catalog count incomplete because the transfer or source limit was reached · '+count+' records indexed. Live web results remain separate.');
+   updateOverview(scope+(result.exact?new Intl.NumberFormat().format(result.matches)+' catalog matches · '+rows.length+' additional links on page '+page+' · '+count+' indexed records':'Catalog count incomplete · '+count+' indexed records')+' · Separate from live web');
    if(!rows.length)list.append(element('p',result.exact&&result.matches===0?'No matching catalog links.':'No additional unique links on this catalog page.'));
    for(const row of rows){const card=element('article',undefined,'catalog-link');const a=element('a',row.title);a.href=row.url;a.dataset.searchOpenUrl=row.url;const p=element('p',row.snippet,'snippet');const badge=element('span',knownSources[row.source].name,'source');card.append(a,p,badge);list.append(card)}
    if(result.windowLimited)list.append(element('small','Showing a limited, source-balanced set of catalog links. Refine your search for additional relevant records.'));
    btn.hidden=true;previous.hidden=page<=1;next.hidden=!result.hasMore||page>=10;
-  }catch(error){if(active())status.textContent='Catalog temporarily unavailable. Your live web results are unchanged.'}
+  }catch(error){if(active()){status.textContent='Catalog temporarily unavailable. Your live web results are unchanged.';updateOverview('Catalog temporarily unavailable · Live web results remain separate.')}}
   finally{busy=false;if(active())btn.disabled=previous.disabled=next.disabled=false}
  }
  btn.addEventListener('click',()=>render(1));previous.addEventListener('click',()=>render(page-1));next.addEventListener('click',()=>render(page+1));
+ // Ordinary results are already rendered; only this bounded first page
+ // starts automatically. More pages remain explicit to limit transfer.
+ void render(1);
  return panel
 }

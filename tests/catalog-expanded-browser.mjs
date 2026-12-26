@@ -40,10 +40,11 @@ try{
   await page.goto(base,{waitUntil:'domcontentloaded'});
   assert.equal(requests.length,0,'No catalog load on homepage');
   const query=mobile?'Houston':'Roblox Luau';await page.locator('#browserAddress').fill(query);await page.locator('#browserAddress').press('Enter');
-  const panel=page.locator('[data-catalog-discovery]');await panel.waitFor({timeout:15000});assert.equal(requests.length,0,'Catalog opt-in lazy');
-  const start=performance.now();await panel.locator('[data-catalog-search]').click();
+  const panel=page.locator('[data-catalog-discovery]');await panel.waitFor({timeout:15000});assert.equal(await page.locator('[data-catalog-overview]').count(),1,'Overview visible above results');
+  const start=performance.now();
   await panel.locator('.catalog-link').first().waitFor({timeout:30000});
   const status=await panel.locator('.catalog-status').innerText();if(blockExpanded){assert.match(status,/Original catalog fallback/);assert.match(status,/1,198,908 indexed records/);assert.match(status,/48 matching/)}else{assert(status.includes(new Intl.NumberFormat().format(expected.total)+' indexed records'));assert(status.includes(new Intl.NumberFormat().format(expected.counts[query])+' matching'))}
+  assert.match(await page.locator('[data-catalog-overview]').innerText(),/matches.*indexed records/);
   const first=await panel.locator('.catalog-link a').evaluateAll(x=>x.map(a=>a.href));assert(first.length>0&&first.length<=20);const links=await panel.locator('.catalog-link').count();
   assert.equal(await panel.evaluate(e=>e.getBoundingClientRect().right<=innerWidth+2),true,'No viewport overflow');
   assert.equal(await panel.evaluate(e=>getComputedStyle(e).borderTopColor),'rgba(220, 184, 133, 0.2)','Catalog default border is quiet champagne');

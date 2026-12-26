@@ -57,11 +57,15 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
   if(category==='postings'&&reservedPostings+size>POSTING_BUDGET)throw Error('Posting transfer budget');
   if(category==='docs'&&(reservedDocs+size>DOC_BUDGET||blocks>=MAX_DOC_BLOCKS))throw Error('Document transfer budget');
   if(category==='postings')reservedPostings+=size;else{reservedDocs+=size;blocks++}
-  const bytes=await load(path,size);
-  if(bytes.byteLength!==size)throw Error('Static asset size mismatch');
-  if(category==='postings')transferredPostings+=size;else transferredDocs+=size;
-  const value=await decode(bytes);
-  cache.set(path,value);return value
+  // Reserve once, including requests already in-flight. Parallel result
+  // windows can otherwise download the same metadata block twice.
+  const pending=(async()=>{
+   const bytes=await load(path,size);
+   if(bytes.byteLength!==size)throw Error('Static asset size mismatch');
+   if(category==='postings')transferredPostings+=size;else transferredDocs+=size;
+   return decode(bytes);
+  })();
+  cache.set(path,pending);return pending
  }
  if(!terms.length)return {matches:0,exact:true,indexedCatalogRecords:manifest.indexedCatalogRecords,results:[]};
  async function evaluateShard(shard){
@@ -103,13 +107,21 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
  const candidates=[];
  while([...ordered.values()].some(x=>x.length))for(const source of providers){const queue=ordered.get(source);if(queue.length)candidates.push(queue.shift())}
  const results=[];let displayLimited=false;
- for(const candidate of candidates.slice((page-1)*limit,page*limit)){
+ const requested=candidates.slice((page-1)*limit,page*limit);
+ async function readCandidate(candidate){
   try{
    const key=Math.floor(candidate.rid/manifest.blockSize),data=await read(candidate.shard,key,'d'+key+'.json.gz','docs');
    const row=data?.[String(candidate.rid)];
    if(!Array.isArray(row)||row.length!==4||row[0]!==candidate.provider||!/^https:\/\//.test(row[2]))throw Error('Invalid metadata record');
-   results.push({source:row[0],title:row[1],url:row[2],snippet:row[3]})
-  }catch{displayLimited=true}
+   return {source:row[0],title:row[1],url:row[2],snippet:row[3]};
+  }catch{return null}
+ }
+ // Download at most three metadata blocks concurrently, retaining ranked
+ // output order, existing transfer caps and the cache's in-flight dedupe.
+ for(let i=0;i<requested.length;i+=3){
+  for(const row of await Promise.all(requested.slice(i,i+3).map(readCandidate))){
+   if(row)results.push(row);else displayLimited=true;
+  }
  }
  return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:exact&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started)}
 }

@@ -149,3 +149,14 @@ test("Web deadline also includes a stalled local index and still returns direct 
     assert(data.results.length>=6);assert.equal(webPublisher(data.results[0]),"apple.com");assert(Date.now()-start<3000,"Waited on stalled D1 despite diverse direct sources");
   }finally{globalThis.fetch=oldFetch}
 });
+
+test("bare service name prefers its returned root homepage and excludes transient auth URLs",()=>{
+  const homepage=result("YouTube","https://www.youtube.com/");
+  const channel=result("YouTube - YouTube","https://www.youtube.com/youtube");
+  const others=[result("About YouTube - YouTube","https://about.youtube/"),result("YouTube history","https://en.wikipedia.org/wiki/YouTube")];
+  const maliciousLookalike=result("YouTube official website","https://youtube.example.org/");
+  const oauth=result("YouTube sign in","https://accounts.example.com/?client_id=example&response_type=code&redirect_uri=https%3A%2F%2Fexample.com&code_challenge=redacted");
+  assert.equal(rankWebResults([channel,...others,maliciousLookalike,oauth,homepage],"YouTube")[0].url,homepage.url);
+  assert(!rankWebResults([oauth,homepage],"YouTube").some(item=>item.url===oauth.url));
+  assert.equal(rankWebResults([homepage,channel],"YouTube channel")[0].url,channel.url);
+});

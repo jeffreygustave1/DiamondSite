@@ -138,6 +138,14 @@ function webResultRank(item,query,m=webMatch(item,query)){
   // A government page mentioning a number cannot outrank actual phone sites.
   if(topic){
     if(m.terms.includes(publisher.split(".")[0])&&!isWikipedia(item))score+=7;
+    // A bare brand query is often navigational. Prefer the already returned
+    // brand homepage over its social account/channel, without constructing a URL
+    // or boosting a lookalike hostname whose registered domain differs.
+    if(m.terms.length===1&&m.terms[0].length>=3&&m.terms[0]===publisher.split(".")[0]&&!isWikipedia(item)){
+      try{const u=new URL(item.url),h=u.hostname.toLowerCase().replace(/^www\./,"");
+        if(h===publisher&&u.pathname==="/"&&!u.search&&m.titleHits)score+=20;
+      }catch{}
+    }
     if(/(?:^|\.)gov$/.test(host)||/(?:^|\.)gov\.[a-z]{2}$/.test(host))score+=4;
     else if(/(?:^|\.)edu$/.test(host)||/(?:^|\.)ac\.[a-z]{2}$/.test(host))score+=3;
     if(/(?:^|\.)(?:who\.int|un\.org|europa\.eu|nationalacademies\.org)$/.test(host))score+=2;
@@ -164,6 +172,9 @@ function isDirectWebResult(item){
   if(!webURLKey(item))return false;
   try{
     const u=new URL(item.url),host=u.hostname.toLowerCase().replace(/^www\./,"");
+    // Authorization URLs are transient login challenges, not indexable pages.
+    // Do not present a provider-returned OAuth state/challenge as a normal result.
+    if(u.searchParams.has("client_id")&&(u.searchParams.has("code_challenge")||u.searchParams.has("response_type")&&u.searchParams.has("redirect_uri")))return false;
     return !(/(?:^|\.)(?:bing\.com|google\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)&&(/^\/(?:search|aclick|url|l|ck\/a)(?:\/|$)/i.test(u.pathname)||u.searchParams.has("uddg")));
   }catch{return false}
 }
