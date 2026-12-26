@@ -1,8 +1,14 @@
 // Separate private feature capability: never changes the host's OIDC boundary.
 export const PRIVATE_ACTIONS=new Set(['directory','friends','blocks','profile','friend-request','friend-accept','friend-remove','block','unblock','dm','send-dm','export-dm','remove-dm','report','moderation-list','moderation-hide','moderation-review','call-capabilities','profile-photo','profile-photo-save','profile-photo-remove']);
 export const CALL_ACTIONS=new Set(['call-preferences','call-start','call-inbox','call-accept','call-decline','call-state','call-signal','call-signals','call-end']);
+// Report capture/retention and reviewer authorization are independent. Empty
+// roster is deliberately valid for private conversations, but grants nobody
+// reviewer access. Malformed nonempty configuration fails closed.
+const validReviewerRoster=env=>typeof env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS==='string'&&/^[a-f0-9]{64}(?:,[a-f0-9]{64})*$/.test(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS);
+export const privateReportReviewEnabled=env=>validReviewerRoster(env);
 export function privateReady(env){
- return env.COMMUNITY_MEMBER_PRIVATE_ENABLED==='true'&&env.COMMUNITY_PRIVATE_RETENTION_READY==='true'&&env.COMMUNITY_PRIVATE_MODERATION_READY==='true'&&typeof env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS==='string'&&/^[a-f0-9]{64}(?:,[a-f0-9]{64})*$/.test(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS);
+ const roster=env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS;
+ return env.COMMUNITY_MEMBER_PRIVATE_ENABLED==='true'&&env.COMMUNITY_PRIVATE_RETENTION_READY==='true'&&env.COMMUNITY_PRIVATE_MODERATION_READY==='true'&&(roster===undefined||roster===''||validReviewerRoster(env));
 }
 export const photosReady=env=>privateReady(env)&&env.COMMUNITY_PROFILE_PHOTOS_READY==="true"&&env.COMMUNITY_ERASURE_SCHEMA_READY==="true";
 export function privateCallReady(env){

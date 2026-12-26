@@ -1,5 +1,5 @@
 import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
-import {privateAction,privateCallReady,photosReady,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
+import {privateAction,privateCallReady,photosReady,privateReportReviewEnabled,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
 import {ERASURE_ACTIONS,schemaReady,erasureReady,tombstone,privacyAction} from "./_community_erasure.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
@@ -131,7 +131,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(publicOnly&&privateAction(action)&&(!memberPrivate||(CALL_ACTIONS.has(action)&&!privateCallReady(env))))return fail("Verified member feature is not available.",404);
   if(action==="me"){
    if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
-   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,communityErasureEnabled:erasureReady(env),privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env),profilePhotosEnabled:memberPrivate&&photosReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
+   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,communityErasureEnabled:erasureReady(env),privateReportReviewAvailable:memberPrivate&&privateReportReviewEnabled(env),privateModerator:memberPrivate&&privateReportReviewEnabled(env)&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env),profilePhotosEnabled:memberPrivate&&photosReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
   }
   if(action==="activate"){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
@@ -184,7 +184,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(action==="moderation-list"||action==="moderation-hide"||action==="moderation-review"){
    // The allowlist is a server-only configuration of issuer-subject digests, never public handles.
    const allowed=String((publicOnly?env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS:env.COMMUNITY_MODERATOR_ACCOUNTS)||"").split(",").map(v=>v.trim());
-   if(!allowed.includes(uid))return fail("Not authorized.",403);
+   if(publicOnly&&!privateReportReviewEnabled(env)||!allowed.includes(uid))return fail("Not authorized.",403);
    if(action==="moderation-list")return json({reports:await all(db,"SELECT r.id,r.reason,r.created_at,m.body,p.handle FROM community_reports r JOIN community_messages m ON m.id=r.message_id JOIN community_members p ON p.account_id=m.sender WHERE r.status='open'"+(publicOnly?" AND m.recipient IS NOT NULL AND m.created_at>"+(now()-86400*30):"")+" ORDER BY r.id DESC LIMIT 50")});
    if(!Number.isSafeInteger(body.reportId)||body.reportId<=0)return fail("Choose a report.");
    if(publicOnly&&!await first(db,"SELECT 1 FROM community_reports r JOIN community_messages m ON m.id=r.message_id WHERE r.id=?1 AND m.recipient IS NOT NULL",body.reportId))return fail("Report unavailable.",404);

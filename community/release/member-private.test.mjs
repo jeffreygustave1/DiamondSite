@@ -204,3 +204,20 @@ if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('Community picture is independ
   assert.equal((await call('profile-photo',{handle:'member-alpha'},c)).status,404);
  }finally{db.raw.close();f.account.raw.close();}
 });
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('private conversations and consented reports work with no private reviewer; all reviewer access stays denied',async()=>{
+ const f=await privateFixture(),{call,env,db,a,b,signIn}=f;
+ try{
+  delete env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS;
+  const me=await(await call('me',{},a)).json();assert.equal(me.memberPrivateEnabled,true);assert.equal(me.privateReportReviewAvailable,false);assert.equal(me.privateModerator,false);
+  assert.equal((await call('friend-request',{handle:'member-beta'},a)).status,201);
+  assert.equal((await call('friend-accept',{handle:'member-alpha'},b)).status,200);
+  const sent=await call('send-dm',{handle:'member-beta',text:'Synthetic private selected report'},a);assert.equal(sent.status,201);const messageId=(await sent.json()).id;
+  assert.equal((await call('report',{messageId,reason:'spam',consent:true},b)).status,201);
+  assert.equal(db.raw.prepare("SELECT count(*) n FROM community_reports").get().n,1);
+  const globalMod=await signIn('mod-sub','member-mod');assert.equal((await call('activate',{displayName:'Public reviewer',consent:true,discoverable:false,dmAllowed:false},globalMod)).status,200);
+  for(const cookie of [a,b,globalMod])for(const action of ['moderation-list','moderation-hide','moderation-review'])assert.equal((await call(action,{reportId:1},cookie)).status,403);
+  assert.equal((await call('friends',{},a,undefined,{...env,COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS:'malformed'})).status,404);
+  assert.equal((await call('dm',{handle:'member-beta'},a)).status,200);
+ }finally{db.raw.close();f.account.raw.close();}
+});

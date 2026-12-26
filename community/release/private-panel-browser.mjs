@@ -9,6 +9,7 @@ const f=await privateFixture(),SITE='https://diamondsite.pages.dev',root=resolve
 f.db.raw.exec(readFileSync(root+"/community/release/fixtures/0006_community_erasure.sql","utf8"));dbPhoto();
 function dbPhoto(){f.db.raw.exec(readFileSync(new URL("./fixtures/0007_member_profile_photos.sql",import.meta.url),"utf8"));}
 Object.assign(f.env,{COMMUNITY_ERASURE_SCHEMA_READY:"true",COMMUNITY_ERASURE_READY:"true",COMMUNITY_PROFILE_PHOTOS_READY:"true"});
+delete f.env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS;
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg'};
 async function device(cookie,dims){
  const context=await browser.newContext({viewport:dims,isMobile:dims.width<600,hasTouch:dims.width<600,reducedMotion:'reduce'}),operations=[];
@@ -58,6 +59,8 @@ try{
  await a.frame.locator('.community-message').filter({hasText:'Synthetic removable authored message'}).getByRole('button',{name:'Remove my message'}).click();await a.frame.getByText('Synthetic removable authored message',{exact:true}).waitFor({state:'detached'});
  await a.context.close();
  b=await device(f.b,{width:390,height:844});await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();assert.equal(await b.frame.getByText('Synthetic removable authored message',{exact:true}).count(),0);assert.equal(await b.frame.getByRole('button',{name:'Remove my message'}).count(),0);
+ await b.frame.locator('.community-message').filter({hasText:'Synthetic private browser delivery'}).getByRole('button',{name:'Message options'}).click();
+ await b.frame.locator('.community-message-menu:not([hidden])').getByLabel('Spam').check();await b.frame.locator('.community-message-menu:not([hidden])').getByRole('button',{name:'Report',exact:true}).click();await b.frame.getByText('Private report saved. No private reviewer is currently enabled.',{exact:true}).waitFor();
  // Verify no direct call UI exposed before transport/client launch.
  await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows').getByRole('button',{name:'View profile of Alpha',exact:true}).click();
  await b.frame.getByText('Voice and video calls are not yet available.',{exact:false}).waitFor();assert.equal(await b.frame.getByRole('button',{name:/Audio call|Video call/}).count(),0);
