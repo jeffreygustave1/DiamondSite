@@ -147,7 +147,16 @@
  }
  document.addEventListener("pointerdown",e=>{if(messageMenu&&!messageMenu.menu.contains(e.target)&&!messageMenu.trigger.contains(e.target))closeMessageMenu();});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&messageMenu){e.preventDefault();closeMessageMenu(true);}});
- async function loadMessages(before=null){
+ function closeRevokedPrivateConversation(error,fromRead=false){
+  if(view!=="private"||!peer||(![403,404].includes(error?.status)&&!(fromRead&&error?.status===429)))return false;
+  clearThread();peer=null;$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;
+  // No cached relationship info is authoritative after access was denied.
+  $("privateRows").replaceChildren();
+  if(error.status===429){note("Private conversation paused while access cannot be verified. Refresh after the limit resets.");return true;}
+  note("This private conversation is no longer accessible.");void loadPrivateFriends().catch(handleError);
+  return true;
+ }
+ async function loadMessages(before=null,checkOnly=false){
   if(!entitled()||!active||view==="members"||(view==="private"&&!peer)||read)return;
   const generation=epoch,mode=view,target=peer,controller=new AbortController();read=controller;
   try{
@@ -159,12 +168,13 @@
    const response=await api(isDM?"dm":"global",{...(isDM?{handle:target}:{}),...(before?{before}:{})},controller.signal);
    // Never render an older Global or private thread response into a different view.
    if(generation!==epoch||mode!==view||target!==peer||!active||read!==controller)return;
+   if(checkOnly)return;
    closeMessageMenu();const elements=response.messages.map(m=>renderMessage(m,mode));
    if(before){const old=$("messages").scrollHeight;$("messages").prepend(...elements);$("messages").scrollTop+=$("messages").scrollHeight-old;olderLoaded=true;}
    else{$("messages").replaceChildren(...elements);olderLoaded=false;$("messages").scrollTop=$("messages").scrollHeight;}
    messageCursor=response.next;$("older").hidden=!messageCursor;$("composer").hidden=false;lockComposer(false);
    if(!response.messages.length&&!before)$("messages").append(node("p","No messages yet."));
-  }catch(e){if(generation===epoch&&e.name!=="AbortError"){$("composer").hidden=true;handleError(e);}}
+  }catch(e){if(generation===epoch&&e.name!=="AbortError"){if(mode==="private"&&target===peer&&closeRevokedPrivateConversation(e,true))return;$("composer").hidden=true;handleError(e);}}
   finally{if(read===controller)read=null;}
  }
  async function switchView(mode){
@@ -204,9 +214,12 @@
  async function loadFriends(){
   const generation=epoch,data=await api("friends");if(view!=="members"||generation!==epoch)return;
   $("friendRows").replaceChildren();
-  for(const m of data.friends){
+  // Show actionable incoming requests before accepted/outgoing rows.
+  const priority=m=>m.status==="pending"&&m.direction==="incoming"?0:m.status==="accepted"?1:2;
+  for(const m of [...data.friends].sort((a,b)=>priority(a)-priority(b))){
    const row=node("div");row.className="row";row.append(memberLink(m),node("span",m.status==="accepted"?"Friend":m.direction+" request"));
    if(m.status==="pending"&&m.direction==="incoming")row.append(button("Accept",async()=>{await api("friend-accept",{handle:m.handle});await loadFriends();}));
+   if(m.status==="accepted"){const message=button("Message",()=>openPrivate(m.handle));message.setAttribute("aria-label","Message "+m.display_name);row.append(message);}
    row.append(button(m.status==="accepted"?"Remove friend":m.direction==="incoming"?"Decline":"Cancel request",async()=>{await api("friend-remove",{handle:m.handle});closeMemberProfile();await loadFriends();}));$("friendRows").append(row);
   }
   if(!data.friends.length)$("friendRows").append(node("p","No friends or pending requests."));
@@ -327,7 +340,7 @@
   closeComposerPopovers();sending=true;refreshComposerActions();try{
    await api(mode==="private"?"send-dm":"send-global",{text,...(mode==="private"?{handle:target}:{}),...(guest?{consent:true}:{})});
    if(generation===epoch&&mode===view&&target===peer){$("message").value="";if(read){read.abort();read=null;}await loadMessages();}
-  }catch(err){if(generation===epoch)handleError(err);}finally{sending=false;refreshComposerActions();}
+  }catch(err){if(generation===epoch&&!(mode==="private"&&target===peer&&closeRevokedPrivateConversation(err)))handleError(err);}finally{sending=false;refreshComposerActions();}
  }
  function chooseEmoji(){
   if(!composingAllowed())return;
@@ -384,7 +397,11 @@
  document.addEventListener("visibilitychange",()=>{if(document.hidden)suspendCommunity();else resumeCommunity();});
  window.addEventListener("pagehide",()=>{pageSuspended=true;suspendCommunity();});
  window.addEventListener("pageshow",event=>{if(!event.persisted)return;pageSuspended=false;resumeCommunity();});
- setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded&&!messageMenu)loadMessages();},30000);
+ setInterval(()=>{
+  if(!active||!entitled()||document.hidden||view==="members")return;
+  if(view==="private"&&peer&&(olderLoaded||messageMenu)){void loadMessages(null,true);return;}
+  if(!olderLoaded&&!messageMenu)void loadMessages();
+ },30000);
  if($("moderationButton"))$("moderationButton").addEventListener("click",()=>void (async()=>{
   if(!(moderator||privateModerator)||!profile)return;
   const panel=$("moderationPanel"),rows=$("moderationRows");panel.hidden=!panel.hidden;rows.replaceChildren();if(panel.hidden)return;
