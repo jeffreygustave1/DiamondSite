@@ -30,7 +30,7 @@ function mount(){
  });
  if(siteWorkspaceShell){
   aiPanel.inert=!aiPanel.classList.contains("open");
-  if(window.DiamondVisualViewport?.version==="1.0.0"){
+  if(window.DiamondVisualViewport?.version==="1.1.0"){
    aiPanel.dataset.diamondViewportAnchor="fixed";
    window.DiamondVisualViewport.mount({root:aiPanel,editor:"#aiPrompt"});
   }
