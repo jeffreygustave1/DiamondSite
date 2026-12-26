@@ -1,4 +1,4 @@
-import {searchStatic,sameOriginStaticLoader} from './diamond-catalog-search.mjs?v=4.1';
+import {searchStatic,sameOriginStaticLoader,createSearchSession} from './diamond-catalog-search.mjs?v=4.2';
 const BASE='/assets/discovery-v4/',PREVIOUS='/assets/discovery-v3/',FALLBACK='/assets/discovery-v2/';
 const knownSources={
  'Wikipedia':{name:'Wikipedia · Dec 2026 nonredirect article title snapshot · CC BY-SA 4.0',url:'https://en.wikipedia.org/wiki/Wikipedia:Copyrights'},
@@ -51,7 +51,7 @@ export function mountCatalog({parent,query,category,isCurrent}){
  const sources=element('ul');
  for(const [key,source] of Object.entries(knownSources)){const li=element('li');li.dataset.catalogSource=key;const a=element('a',source.name);a.href=source.url;a.rel='noopener noreferrer';a.target='_blank';li.append(a);sources.append(li)}
  license.append(sources);const wLicense=element('p','Wikipedia titles adapted from the December 2026 public page metadata snapshot, with underscores displayed as spaces. Title metadata is available under CC BY-SA 4.0; each article link credits its source. DIAMOND is not affiliated with or endorsed by Wikimedia.');const wLink=element('a',' CC BY-SA 4.0 license');wLink.href='https://creativecommons.org/licenses/by-sa/4.0/';wLink.rel='noopener noreferrer';wLink.target='_blank';wLicense.append(wLink);license.append(wLicense);panel.append(title,desc,status,list,controls,license);parent.append(panel);
- let manifest=null,busy=false,page=1;
+ let manifest=null,busy=false,page=1;const searchSession=createSearchSession();
  const active=()=>panel.isConnected&&isCurrent();
  const updateOverview=text=>{if(active())overviewText.textContent=text};
  jump.addEventListener('click',()=>{if(active())panel.scrollIntoView({block:'start'})});
@@ -68,9 +68,9 @@ export function mountCatalog({parent,query,category,isCurrent}){
    if(!manifest){try{manifest=await readManifest(BASE)}catch{try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)}}}
    if(!active())return;
    updateOverview(new Intl.NumberFormat().format(manifest.indexedCatalogRecords)+' catalog records indexed · Finding matching links…');
-   let result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested});
-   if(manifest.version===4&&!result.exact&&!result.results.length){try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)};result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested})}
-   if(manifest.version===3&&!result.exact&&!result.results.length){manifest=await readManifest(FALLBACK);result=await searchStatic(manifest,query,{load:guardedLoader(new URL(FALLBACK,location.origin)),page:requested})}
+   let result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested,session:searchSession});
+   if(manifest.version===4&&!result.exact&&!result.results.length){try{manifest=await readManifest(PREVIOUS)}catch{manifest=await readManifest(FALLBACK)};result=await searchStatic(manifest,query,{load:guardedLoader(new URL(manifest.version>=3?'/assets/':FALLBACK,location.origin)),page:requested,session:searchSession})}
+   if(manifest.version===3&&!result.exact&&!result.results.length){manifest=await readManifest(FALLBACK);result=await searchStatic(manifest,query,{load:guardedLoader(new URL(FALLBACK,location.origin)),page:requested,session:searchSession})}
    if(!active())return;
    const wikipediaSource=sources.querySelector('[data-catalog-source=Wikipedia]');if(wikipediaSource)wikipediaSource.hidden=manifest.version<4;wLicense.hidden=manifest.version<4;
    const known=new Set([...parent.querySelectorAll('[data-search-result]')].map(x=>String(x.dataset.searchResult||'').replace(/\/+$/,'')));

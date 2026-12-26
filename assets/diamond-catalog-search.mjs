@@ -2,7 +2,10 @@
 // server query storage, external origin or publication. Existing web results stay first.
 const providers=['Roblox Creator Hub','MDN Web Docs','NASA','PubMed / NLM','Project Gutenberg','Wikipedia','GeoNames'];
 const ASSET_LIMIT=25*1024*1024, POSTING_BUDGET=3*1024*1024, DOC_BUDGET=1200*1024;
-const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16;
+const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16, MAX_SOURCE_WINDOW=200;
+// One view-owned, in-memory query plan. The WeakMap does not retain a removed panel.
+const plans=new WeakMap();
+export function createSearchSession(){return Object.freeze({})}
 function intersect(a,b){
   if(a==null)return b;
   const out=[];let i=0,j=0;
@@ -41,10 +44,12 @@ function posting(value,version){if(version===2&&Array.isArray(value)&&value.leng
  for(const list of value)for(let i=0;i<list.length;i++)if(!Number.isSafeInteger(list[i])||list[i]<1||(i&&list[i]<=list[i-1]))throw Error('Invalid posting ID');
  return value
 }
-export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
+export async function searchStatic(manifest,query,{load,page=1,limit=20,session=null}={}){
  if(![1,2,3,4].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>(manifest.version===4?16:12)||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>10||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Invalid manifest or pagination');
- const terms=tokens(query),idsByProvider=new Map(providers.map(p=>[p,[]])),counts={},postingCache=new Map(),docCache=new Map();
- let transferredPostings=0,transferredDocs=0,reservedPostings=0,reservedDocs=0,exact=true,matchCount=0,blocks=0;const started=performance.now();
+ const terms=tokens(query),planKey=terms.join("\u0000"),prior=session&&plans.get(session),reusePlan=prior?.manifest===manifest&&prior.key===planKey;
+ const idsByProvider=new Map(providers.map(p=>[p,[]])),counts=reusePlan?{...prior.counts}:{},postingCache=new Map(),docCache=new Map();
+ if(session&&!reusePlan)plans.delete(session);
+ let transferredPostings=0,transferredDocs=0,reservedPostings=0,reservedDocs=0,exact=true,matchCount=reusePlan?prior.matchCount:0,blocks=0;const started=performance.now();
  async function read(shard,key,name,category){
   const cache=category==='postings'?postingCache:docCache;
   const sizes=category==='postings'?shard.termSizes:shard.docSizes;
@@ -82,7 +87,7 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
     if(!providers.includes(provider)||!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||last<first)throw Error('Unrecognized source range');
     let n=0;const strong=[],weak=[];
     for(const rid of all)if(rid>=first&&rid<=last){
-     n++;const list=titleSet.has(rid)?strong:weak;if(list.length<80)list.push({shard,rid,provider,strong:titleSet.has(rid)})
+     n++;const list=titleSet.has(rid)?strong:weak;if(list.length<MAX_SOURCE_WINDOW)list.push({shard,rid,provider,strong:titleSet.has(rid)})
     }
     counts[provider]=(counts[provider]||0)+n;
     idsByProvider.get(provider).push([...strong,...weak])
@@ -90,7 +95,7 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
   }catch(err){exact=false}
  }
  // Bounded three-shard concurrency reduces mobile RTT without overbooking bytes.
- for(let i=0;i<manifest.shards.length;i+=3)await Promise.all(manifest.shards.slice(i,i+3).map(evaluateShard));
+ if(!reusePlan)for(let i=0;i<manifest.shards.length;i+=3)await Promise.all(manifest.shards.slice(i,i+3).map(evaluateShard));
  // Multiple shards from the same provider are interleaved, while explicit
  // title matches come first. No huge geographic collection can crowd out
  // the small NASA/Roblox/Gutenberg collections with relevant matches.
@@ -100,12 +105,19 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
   const out=[];
   for(const strength of [true,false]){
    const queues=windows.map(w=>w.filter(v=>v.strong===strength));
-   while(queues.some(q=>q.length)&&out.length<80)for(const q of queues)if(q.length&&out.length<80)out.push(q.shift())
+   while(queues.some(q=>q.length)&&out.length<MAX_SOURCE_WINDOW)for(const q of queues)if(q.length&&out.length<MAX_SOURCE_WINDOW)out.push(q.shift())
   }
   ordered.set(provider,out)
  }
- const candidates=[];
- while([...ordered.values()].some(x=>x.length))for(const source of providers){const queue=ordered.get(source);if(queue.length)candidates.push(queue.shift())}
+ const candidates=reusePlan?prior.candidates:[];
+ if(!reusePlan){
+  // Rank all title matches before weaker metadata matches while preserving
+  // round-robin source diversity within each relevance group.
+  for(const strength of [true,false]){const queues=new Map(providers.map(source=>[source,ordered.get(source).filter(item=>item.strong===strength)]));while([...queues.values()].some(x=>x.length))for(const source of providers){const queue=queues.get(source);if(queue.length)candidates.push(queue.shift())}}
+  // Partial scans may be incomplete due to budget/transport; never cache
+  // their candidate sequence or suggest the resulting count is exact.
+  if(session&&exact)plans.set(session,{manifest,key:planKey,candidates,counts:{...counts},matchCount})
+ }
  const results=[];let displayLimited=false;
  const requested=candidates.slice((page-1)*limit,page*limit);
  async function readCandidate(candidate){
@@ -123,7 +135,9 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20}={}){
    if(row)results.push(row);else displayLimited=true;
   }
  }
- return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:exact&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started)}
+ // Refine only this already loaded page: exact title, then leading phrase; stable ties preserve source balance. No new metadata reads.
+ const normalizedQuery=terms.join(" ");const titleRank=row=>{const title=String(row.title||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ")||"";return title===normalizedQuery?2:title.startsWith(normalizedQuery+" ")?1:0};results.sort((a,b)=>titleRank(b)-titleRank(a));
+ return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:exact&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started),reusedQueryPlan:reusePlan}
 }
 export function sameOriginStaticLoader(baseUrl){
  const base=new URL(baseUrl,location.href);

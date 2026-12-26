@@ -99,7 +99,31 @@ function webURLKey(item){
     return host+(url.port?":"+url.port:"")+path+url.search;
   }catch{return ""}
 }
-// Fold Latin accents for matching only; preserve original display text and URLs.
+// Opaque, bounded pagination identifiers: these are not authentication,
+ // security or proof tokens. Hash canonical public result URLs, not account data.
+ // Two independently seeded 32-bit lanes avoid sending long URLs back to the API.
+ const WEB_CONTINUATION_MAX=MAX_RESULTS*MAX_WEB_PAGE;
+ function webContinuationKey(item){
+   const key=webURLKey(item);if(!key)return "";
+   let a=2166136261,b=0x9e3779b9;
+   for(let i=0;i<key.length;i++){
+     const ch=key.charCodeAt(i);
+     a=Math.imul(a^ch,16777619);
+     b=Math.imul(b^ch,0x85ebca6b);b^=b>>>13;
+   }
+   return (a>>>0).toString(16).padStart(8,"0")+(b>>>0).toString(16).padStart(8,"0");
+ }
+ function parseSeenWebKeys(value){
+   if(value===null)return new Set();
+   if(value.length>WEB_CONTINUATION_MAX*17)return null;
+   const keys=value?value.split(","):[];
+   if(keys.length>WEB_CONTINUATION_MAX||keys.some(x=>!/^[0-9a-f]{16}$/.test(x)))return null;
+   return new Set(keys);
+ }
+ function isNewWeb(item,seen){
+   return !seen?.size||!seen.has(webContinuationKey(item));
+ }
+ // Fold Latin accents for matching only; preserve original display text and URLs.
 function webFold(value){return String(value||"").normalize("NFKD").replace(/(\p{Script=Latin})\p{M}+/gu,"$1").normalize("NFC").toLowerCase().replace(/œ/g,"oe").replace(/æ/g,"ae")}
 function webTerms(value){return [...new Set(webFold(value).match(/[\p{L}\p{N}]+/gu)||[])]}
 const WEB_SCOPE_PATTERN=/(?:^|\s)(-?)(site|inurl|intitle|filetype):(?:"([^"]{1,160})"|([^\s"]{1,160}))/gi;
@@ -396,13 +420,13 @@ function orderWebPublishers(items,perPublisher=2){
   for(const item of items){const key=webPublisher(item),count=counts.get(key)||0;(count<perPublisher?first:overflow).push(item);counts.set(key,count+1)}
   return first.concat(overflow);
 }
-function rankWebResults(items,query){
+function rankWebResults(items,query,seenKeys){
   const seen=new Map();
   const askedWiki=wikiRequested(query),excludedWiki=wikiExcluded(query);
   // Score each candidate once (not once per sort comparison); Workers' free CPU
   // budget should be spent on actual search work, not repeated text tokenization.
   for(const item of items){
-    if(!isDirectWebResult(item)||!matchesSiteOperator(item,query))continue;
+    if(!isDirectWebResult(item)||!matchesSiteOperator(item,query)||!isNewWeb(item,seenKeys))continue;
     const match=webMatch(item,query),wiki=isWikipedia(item),mirror=isWikipediaMirror(item);
     if(!localWebMatch(item,query,match)||(excludedWiki&&(wiki||mirror)))continue;
     const key=webURLKey(item),prior=seen.get(key),score=webResultRank(item,query,match);
@@ -1476,20 +1500,21 @@ async function settleWebProviders(tasks, query, softBudgetMs=1500, hardBudgetMs=
     tasks.forEach((task,index)=>Promise.resolve(task).then(value=>{
       const rows=Array.isArray(value)?value:[];
       outcomes[index]={status:"fulfilled",value:rows};
-      qualities[index]=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query)).map(item=>({key:webURLKey(item),publisher:webPublisher(item),wiki:isWikipedia(item),mirror:isWikipediaMirror(item),coverage:webMatch(item,query).coverage}));
+      qualities[index]=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query)&&isNewWeb(x,options.seenKeys)).map(item=>({key:webURLKey(item),publisher:webPublisher(item),wiki:isWikipedia(item),mirror:isWikipediaMirror(item),coverage:webMatch(item,query).coverage}));
     },reason=>{outcomes[index]={status:"rejected",reason,value:[]}}).finally(()=>{remaining--;maybeFinish()}));
     if(!remaining)finish();
   });
 }
-function webProviderSummary(outcome,name,disabled="",page=0,query=""){
+function webProviderSummary(outcome,name,disabled="",page=0,query="",seenKeys){
  if(disabled)return {name,status:disabled,candidateCount:0,morePossible:false};
  if(outcome?.status!=="fulfilled")return {name,status:outcome?.status==="rejected"?"unavailable":outcome?.status||"unavailable",candidateCount:0,morePossible:false};
  const rows=Array.isArray(outcome.value)?outcome.value:[],usable=rows.filter(x=>isDirectWebResult(x)&&matchesSiteOperator(x,query));
  const count=new Set(usable.map(webURLKey)).size;
+ const newCount=seenKeys?.size?new Set(usable.filter(x=>isNewWeb(x,seenKeys)).map(webURLKey)).size:count;
  const state=rows.indexError|| (count?"available":"no-results");
  const paged=["DuckDuckGo","Bing","Mojeek","Brave Search","DiamondSite Index"].includes(name)&&page<MAX_WEB_PAGE;
- const morePossible=paged&&state==="available"&&(["Brave Search","DiamondSite Index"].includes(name)?rows.moreAvailable===true:count>=3);
- return {name,status:state,candidateCount:count,morePossible};
+ const morePossible=paged&&state==="available"&&newCount>0&&(["Brave Search","DiamondSite Index"].includes(name)?rows.moreAvailable===true:count>=3);
+ return {name,status:state,candidateCount:count,newCandidateCount:newCount,morePossible};
 }
 
 // Category pages are bounded independently. Only explicitly supported provider
@@ -1524,6 +1549,8 @@ export async function onRequestGet({ request, env }) {
   const kind = url.searchParams.get("kind") || "web";
   const requestedPage=Math.max(0,Number.parseInt(url.searchParams.get("page")||"0",10)||0);
   const page = Math.min(MAX_WEB_PAGE,requestedPage);
+  const seenKeys=kind==="web"&&page>0?parseSeenWebKeys(url.searchParams.get("seen")):new Set();
+  if(!seenKeys)return Response.json({error:"Invalid web continuation."},{status:400,headers:{"Cache-Control":"no-store"}});
   const imageFilters = { size: url.searchParams.get("size") || "any", orientation: url.searchParams.get("orientation") || "any", type: url.searchParams.get("type") || "any", color: url.searchParams.get("color") || "any", safeSearch: url.searchParams.get("safeSearch") || "moderate" };
   const imageFiltersActive = imageFilters.size !== "any" || imageFilters.orientation !== "any" || imageFilters.type !== "any" || imageFilters.color !== "any" || imageFilters.safeSearch !== "moderate";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
@@ -1715,7 +1742,7 @@ export async function onRequestGet({ request, env }) {
     ? fetchWikipediaSearch(query,2,2500) : Promise.resolve([]);
   let settledProviders, indexed, referenceFallback=[],localOutcome=null,referenceOutcome=null;
   if(kind==="web"){
-    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query,1500,4200,{externalCount:providerTasks.length,controller:webController});
+    const outcomes=await settleWebProviders([...providerTasks,indexedPromise,ordinaryReferenceFallback],query,1500,4200,{externalCount:providerTasks.length,controller:webController,seenKeys});
     settledProviders=outcomes.slice(0,providerTasks.length);
     localOutcome=outcomes[providerTasks.length];indexed=localOutcome.status==="fulfilled"?localOutcome.value:[];
     const fallback=outcomes[providerTasks.length+1];referenceOutcome=fallback;
@@ -1790,7 +1817,7 @@ export async function onRequestGet({ request, env }) {
   // Rank broad Web results toward query relevance and primary sources.
   // Encyclopedias remain available, but should not dominate ordinary searches.
   if (kind === "web") {
-    results=rankWebResults(results,query);
+    results=rankWebResults(results,query,seenKeys);
     // A limited reference fallback is better than invented websites when
     // every free index returns no usable links. Never pad ordinary results with Wiki.
     if(!results.length&&!wikiExcluded(query)&&!wikiRequested(query)&&page===0){
@@ -1815,11 +1842,11 @@ export async function onRequestGet({ request, env }) {
   }
   const onlyWiki=kind==="web"&&results.length>0&&results.every(isWikipedia)&&!wikiRequested(query);
   const providerStatus=kind==="web"?[
-   webProviderSummary(duckResult,"DuckDuckGo",selected("duckduckgo")?"":"not-selected",page,query),webProviderSummary(bingResult,"Bing",selected("bing")?"":"not-selected",page,query),
-   webProviderSummary(braveResult,"Brave Search",!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",page,query),webProviderSummary(mojeekResult,"Mojeek",selected("mojeek")?"":"not-selected",page,query),
-   webProviderSummary(localOutcome,"DiamondSite Index",localWebStatus,page,query),
-   webProviderSummary({status:"fulfilled",value:editorial},"DiamondSite Editorial",page>0?"first-page-only":editorialEnabled?"":"not-needed",page,query),
-   webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query)
+   webProviderSummary(duckResult,"DuckDuckGo",selected("duckduckgo")?"":"not-selected",page,query,seenKeys),webProviderSummary(bingResult,"Bing",selected("bing")?"":"not-selected",page,query,seenKeys),
+   webProviderSummary(braveResult,"Brave Search",!env?.BRAVE_SEARCH_API_KEY?"disabled":selected("brave")?"":"not-selected",page,query,seenKeys),webProviderSummary(mojeekResult,"Mojeek",selected("mojeek")?"":"not-selected",page,query,seenKeys),
+   webProviderSummary(localOutcome,"DiamondSite Index",localWebStatus,page,query,seenKeys),
+   webProviderSummary({status:"fulfilled",value:editorial},"DiamondSite Editorial",page>0?"first-page-only":editorialEnabled?"":"not-needed",page,query,seenKeys),
+   webProviderSummary(wikiRequested(query)?wikiResult:referenceOutcome,"Wikipedia",page>0?"first-page-only":wikiExcluded(query)?"excluded":"",page,query,seenKeys)
   ].map(x=>({...x,returnedCount:results.filter(r=>r.source===x.name).length})):[];
   const partial=kind==="web"&&providerStatus.some(x=>["unavailable","timed-out","deferred","quota-paused"].includes(x.status));
   const providerIds={"DuckDuckGo":"duckduckgo","Bing":"bing","Brave Search":"brave","Mojeek":"mojeek","DiamondSite Index":"index"};
@@ -1831,7 +1858,10 @@ export async function onRequestGet({ request, env }) {
   if(kind==="web"){
     if(results.some(x=>x.editorial))notice+=" · Includes handpicked official/reference links, not a live editorial news feed.";
     if(partial)notice+=" · Partial coverage: some sources are unavailable, quota-paused or outside the response budget.";
-    return Response.json({results,sources,notice,page,hasMore:webHasMore,nextPage:webHasMore?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus},{headers:{"Cache-Control":"public, max-age=60"}});
+    const pageKeys=[...new Set(results.map(webContinuationKey).filter(Boolean))];
+    const repeatedProviders=providerStatus.filter(p=>p.candidateCount>0&&p.newCandidateCount===0).map(p=>p.name);
+    if(!results.length&&repeatedProviders.length)notice="Live sources repeated previously shown links; no new unique links were returned.";
+    return Response.json({results,sources,notice,page,hasMore:webHasMore,nextPage:webHasMore?page+1:null,nextSources,pageLimit:MAX_WEB_PAGE,partial,providerStatus,pageKeys,repeatedProviders},{headers:{"Cache-Control":seenKeys.size?"private, no-store":"public, max-age=60"}});
   }
   if(kind==="news")return pagedCategoryResponse(results,[...new Set(results.map(x=>x.source))],results.length?results.length+" news article links · Dates shown when supplied by their source.":"No current matching article links were available.",page,[
     categoryProvider("DuckDuckGo News","duckduckgo",duckResult,selected("duckduckgo")?"":"not-selected",true,page),categoryProvider("Bing News","bing",bingResult,selected("bing")?"":"not-selected",true,page),
