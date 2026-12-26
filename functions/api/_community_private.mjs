@@ -1,9 +1,10 @@
 // Separate private feature capability: never changes the host's OIDC boundary.
-export const PRIVATE_ACTIONS=new Set(['directory','friends','blocks','profile','friend-request','friend-accept','friend-remove','block','unblock','dm','send-dm','export-dm','remove-dm','report','moderation-list','moderation-hide','moderation-review','call-capabilities']);
+export const PRIVATE_ACTIONS=new Set(['directory','friends','blocks','profile','friend-request','friend-accept','friend-remove','block','unblock','dm','send-dm','export-dm','remove-dm','report','moderation-list','moderation-hide','moderation-review','call-capabilities','profile-photo','profile-photo-save','profile-photo-remove']);
 export const CALL_ACTIONS=new Set(['call-preferences','call-start','call-inbox','call-accept','call-decline','call-state','call-signal','call-signals','call-end']);
 export function privateReady(env){
  return env.COMMUNITY_MEMBER_PRIVATE_ENABLED==='true'&&env.COMMUNITY_PRIVATE_RETENTION_READY==='true'&&env.COMMUNITY_PRIVATE_MODERATION_READY==='true'&&typeof env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS==='string'&&/^[a-f0-9]{64}(?:,[a-f0-9]{64})*$/.test(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS);
 }
+export const photosReady=env=>privateReady(env)&&env.COMMUNITY_PROFILE_PHOTOS_READY==="true"&&env.COMMUNITY_ERASURE_SCHEMA_READY==="true";
 export function privateCallReady(env){
  // Independent media gate. Never turn on merely because private messaging is ready.
  return privateReady(env)&&env.COMMUNITY_CALL_SIGNALING_ENABLED==='true'&&env.COMMUNITY_CALL_MEDIA_READY==='true'&&env.COMMUNITY_CALL_RETENTION_READY==='true'&&env.COMMUNITY_CALL_CLIENT_READY==='true';

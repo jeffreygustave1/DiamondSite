@@ -3,7 +3,7 @@
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
  let composerControl=null,plusControl=null,messageMenu=null,messageMenuSerial=0;
  let active=false,profile=null,guest=false,view="global",pendingView="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
- const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="",memberPrivate=!publicOnly,privateModerator=false,erasureEnabled=false,privacyToken=null;
+ const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="",memberPrivate=!publicOnly,privateModerator=false,erasureEnabled=false,privacyToken=null,photoEnabled=false,photoDraft=null,photoSerial=0;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
  const note=text=>{status.textContent=text;if(embedded)tell("diamond-community:status",{message:text});};
  // Presentation only: all API requests keep the immutable short issuer handle.
@@ -29,13 +29,17 @@
  if(embedded&&publicOnly&&$("accountMenu")){
   for(const id of ["showSettings","showPrivacy","leaveGuest","moderationButton","refresh"]){const b=$(id);if(b){$("accountMenu").append(b);b.addEventListener("click",()=>closeAccountMenu());}}
  }
+ function clearPhotoDraft(){photoSerial++;photoDraft=null;if($("profilePhotoFile")){$("profilePhotoFile").value="";$("profilePhotoConsent").checked=false;$("profilePhotoPreview").hidden=true;$("profilePhotoPreview").removeAttribute("src");$("profilePhotoSave").disabled=true;}}
+ function closeMemberProfile(){profileSerial++;$("profileCard").hidden=true;$("profileBody").replaceChildren();$("profileActions").replaceChildren();}
+ $("closeMemberProfile")?.addEventListener("click",closeMemberProfile);
  function clearThread(){
+  closeMemberProfile();clearPhotoDraft();
   if($("exportPrivate"))$("exportPrivate").hidden=true;clearPrivateExport();
   closeMessageMenu();closeComposerPopovers();
   epoch++;if(read)read.abort();read=null;
   $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
  }
- function hideAll(){privacyToken=null;erasureEnabled=false;if($("privacyPanel")){$("privacyPanel").hidden=true;$("privacyConfirmForm").hidden=true;$("privacyConfirmText").value="";$("showPrivacy").hidden=true;}
+ function hideAll(){privacyToken=null;photoEnabled=false;erasureEnabled=false;if($("privacyPanel")){$("privacyPanel").hidden=true;$("privacyConfirmForm").hidden=true;$("privacyConfirmText").value="";$("showPrivacy").hidden=true;}
   profile=null;guest=false;moderator=false;privateModerator=false;memberPrivate=!publicOnly;verifiedHandle="";syncAccountMenu();peer=null;view="global";clearThread();if($("moderationPanel")){$("moderationPanel").hidden=true;$("moderationRows").replaceChildren();}if($("moderationButton"))$("moderationButton").hidden=true;
   for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
@@ -43,6 +47,7 @@
  }
  function handleError(e){if(e?.name==="AbortError")return;if([401,403,404,410,503].includes(e.status))clearPrivateExport();if(e.status===410){void showRemovalStatus().catch(()=>{hideAll();note("Your Community profile was removed.");});return;}if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401&&!(publicOnly&&embedded&&e.status===503);}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
  function setNav(mode){
+  tell("diamond-community:view-changed",{view:mode});
   for(const key of Object.keys(tabs)){
    const b=$(tabs[key]);b.setAttribute("aria-selected",String(key===mode));b.tabIndex=key===mode?0:-1;
    b.disabled=!publicOnly&&guest&&key!=="global";b.setAttribute("aria-disabled",String(b.disabled));$(panels[key]).hidden=key!==mode;
@@ -55,7 +60,7 @@
   $("showSettings").hidden=!profile;if($("showPrivacy"))$("showPrivacy").hidden=!(profile&&erasureEnabled);$("guestSignIn").hidden=true;$("leaveGuest").hidden=!guest;if($("moderationButton"))$("moderationButton").hidden=!((moderator||privateModerator)&&profile);
  }
  function editProfile(){
-  if(guest)return;if($("privateDataNotice"))$("privateDataNotice").hidden=!memberPrivate;$("discoverable").closest("label").hidden=!memberPrivate;$("dmAllowed").closest("label").hidden=!memberPrivate;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;
+  if(guest)return;if($("privateDataNotice"))$("privateDataNotice").hidden=!memberPrivate;$("discoverable").closest("label").hidden=!memberPrivate;$("dmAllowed").closest("label").hidden=!memberPrivate;clearThread();$("workspace").hidden=true;$("profileForm").hidden=false;$("displayName").value=profile?.display_name||"";$("discoverable").checked=!!profile?.discoverable;$("dmAllowed").checked=!!profile?.dm_allowed;$("consent").checked=false;$("cancelProfile").hidden=!profile;$("profilePhotoSettings").hidden=!(profile&&memberPrivate&&photoEnabled);
  }
  async function showRemovalStatus(){
   hideAll();const result=await api("privacy-status");if(!active)return;
@@ -76,7 +81,7 @@
    let data;try{data=await api("me");}catch(e){if(e.status!==401||!publicOnly)throw e;if(generation!==epoch||!active)return;try{await api("guest-session");}catch(g){if(g.status===404)throw e;if(g.status!==403)throw g;}if(generation!==epoch||!active)return;data=await api("me");}if(generation!==epoch)return;
 
    if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView(pendingView);return;}
-   profile=data.profile;erasureEnabled=data.communityErasureEnabled===true;moderator=data.moderator===true;privateModerator=data.privateModerator===true;memberPrivate=!publicOnly||data.memberPrivateEnabled===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
+   profile=data.profile;photoEnabled=data.profilePhotosEnabled===true;erasureEnabled=data.communityErasureEnabled===true;moderator=data.moderator===true;privateModerator=data.privateModerator===true;memberPrivate=!publicOnly||data.memberPrivateEnabled===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
    if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
    showWorkspace();note("Verified member · regular browser tab");await switchView(pendingView);
   }catch(e){if(e.status===410){await showRemovalStatus();}else if(e.status===401)showAccess();else handleError(e);}
@@ -99,7 +104,8 @@
   const el=node("article");el.className="community-message";
   const label=m.display_name+(m.handle?" · "+publicId(m.handle):"");
   const heading=node("div");heading.className="community-message-heading";
-  heading.append(memberPrivate&&profile&&m.handle?button(label,()=>openProfile(m.handle)):node("strong",label),node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})));
+  const author=memberPrivate&&profile&&m.handle?profileLink(label,m.handle,!!m.own):node("strong",label);
+  heading.append(author,node("time",new Date(m.created_at*1000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})));
   el.append(heading,node("p",m.body));
   if(m.own&&mode==="private"&&memberPrivate&&profile)heading.append(button("Remove my message",async()=>{
    if(!confirm("Remove this message from both participants’ conversation? Hidden content is physically removed at expiry; previously reported evidence may remain reviewable until then."))return;
@@ -159,10 +165,22 @@
   if(mode==="members"){$("globalPanel").append($("conversation"));$("conversation").hidden=true;await Promise.all([loadDirectory(),loadFriends()]);}
   if(mode==="private"){$("conversation").hidden=true;$("globalPanel").append($("conversation"));$("privateEmpty").hidden=false;await loadPrivateFriends();}
  }
+ function profileLink(label,handle,own=false){
+  const action=()=>own?editProfile():openProfile(handle);
+  const control=button(label,action);control.className="message-profile-link";
+  control.setAttribute("aria-label",own?"View your Community profile":"View profile of "+label.replace(/ · .*$/,""));
+  control.addEventListener("contextmenu",e=>{e.preventDefault();Promise.resolve(action()).catch(handleError);});
+  return control;
+ }
+ function memberLink(m){
+  const control=profileLink("",m.handle);control.className="member-card-link";control.setAttribute("aria-label","View profile of "+m.display_name);
+  const avatar=node("span",m.display_name.trim().slice(0,1).toUpperCase()||"◇");avatar.className="member-card-avatar";avatar.setAttribute("aria-hidden","true");
+  const words=node("span");words.append(node("strong",m.display_name),node("small",publicId(m.handle)));control.append(avatar,words);return control;
+ }
  async function loadDirectory(after=null){
   const generation=epoch;const data=await api("directory",{prefix:$("prefix").value.trim(),after:after||""});if(view!=="members"||generation!==epoch)return;
   if(!after)$("memberRows").replaceChildren();
-  for(const member of data.members){const row=node("div");row.className="row";row.append(node("strong",member.display_name+" · "+publicId(member.handle)),button("View profile",()=>openProfile(member.handle)));$("memberRows").append(row);}
+  for(const member of data.members){const row=node("div");row.className="row";row.append(memberLink(member));$("memberRows").append(row);}
   if(!data.members.length&&!after)$("memberRows").append(node("p","No discoverable members found."));
   memberCursor=data.next;$("membersMore").hidden=!memberCursor;
  }
@@ -170,9 +188,9 @@
   const generation=epoch,data=await api("friends");if(view!=="members"||generation!==epoch)return;
   $("friendRows").replaceChildren();
   for(const m of data.friends){
-   const row=node("div");row.className="row";row.append(node("strong",m.display_name+" · "+publicId(m.handle)+" · "+(m.status==="accepted"?"Friend":m.direction+" request")));
+   const row=node("div");row.className="row";row.append(memberLink(m),node("span",m.status==="accepted"?"Friend":m.direction+" request"));
    if(m.status==="pending"&&m.direction==="incoming")row.append(button("Accept",async()=>{await api("friend-accept",{handle:m.handle});await loadFriends();}));
-   row.append(button(m.status==="accepted"?"Remove":"Decline / cancel",async()=>{await api("friend-remove",{handle:m.handle});await loadFriends();}),button("Profile",()=>openProfile(m.handle)));$("friendRows").append(row);
+   row.append(button(m.status==="accepted"?"Remove friend":m.direction==="incoming"?"Decline":"Cancel request",async()=>{await api("friend-remove",{handle:m.handle});closeMemberProfile();await loadFriends();}));$("friendRows").append(row);
   }
   if(!data.friends.length)$("friendRows").append(node("p","No friends or pending requests."));
   const blocked=await api("blocks");if(view!=="members"||generation!==epoch)return;$("blockRows").replaceChildren();
@@ -199,15 +217,18 @@
   if(!profile||!active)return;if(view!=="members")await switchView("members");
   const generation=epoch,serial=++profileSerial,data=await api("profile",{handle});if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
   $("profileCard").hidden=false;const m=data.profile,r=data.relationship;
-  $("profileBody").replaceChildren(node("strong",m.display_name),node("p","Public ID: "+publicId(m.handle)),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));
+  const heading=node("div");heading.className="member-profile-identity";const avatar=node("span",m.display_name.trim().slice(0,1).toUpperCase()||"◇");avatar.className="member-profile-avatar";avatar.setAttribute("aria-hidden","true");const identity=node("div");identity.append(node("strong",m.display_name),node("p","Public ID: "+publicId(m.handle)),node("p",r?.status==="accepted"?"Friend":r?.status==="pending"?r.direction+" request":"Not friends"));heading.append(avatar,identity);$("profileBody").replaceChildren(heading);
+  if(data.photoAvailable){
+   const viewPhoto=button("View profile picture",async()=>{const response=await api("profile-photo",{handle});if(view!=="members"||generation!==epoch||serial!==profileSerial)return;if(!response.jpeg){note("This picture is no longer available.");return;}if(!/^[A-Za-z0-9+/=]{32,6700}$/.test(response.jpeg))return;const picture=node("img");picture.alt=m.display_name+"'s Community profile picture";picture.className="community-member-picture";picture.src="data:image/jpeg;base64,"+response.jpeg;const viewer=node("div");viewer.className="member-image-viewer";viewer.append(picture,button("Close picture",()=>{viewer.remove();viewPhoto.hidden=false;viewPhoto.focus();}));viewPhoto.hidden=true;$("profileBody").append(viewer);});
+   $("profileBody").append(viewPhoto);
+  }
   const actions=$("profileActions");actions.replaceChildren();
   if(!r)actions.append(button("Add friend",async()=>{await api("friend-request",{handle});await openProfile(handle);await loadFriends();}));
   if(r?.status==="pending"&&r.direction==="incoming")actions.append(button("Accept friend request",async()=>{await api("friend-accept",{handle});await openProfile(handle);await loadFriends();}));
-  if(r)actions.append(button(r.status==="accepted"?"Remove friend":"Decline / cancel",async()=>{await api("friend-remove",{handle});await openProfile(handle);await loadFriends();}));
+  if(r)actions.append(button(r.status==="accepted"?"Remove friend":r.direction==="incoming"?"Decline":"Cancel request",async()=>{await api("friend-remove",{handle});await openProfile(handle);await loadFriends();}));
   const dm=button("Message",()=>openPrivate(handle));dm.disabled=!data.canDM;actions.append(dm);
-  const capability=await api("call-capabilities");if(view!=="members"||generation!==epoch||serial!==profileSerial)return;
-  const callHint=node("p",capability.notice||"Member audio/video calls are unavailable in this preview.");callHint.className="call-readiness";actions.append(callHint);
-  for(const label of ["Audio call · not available","Video call · not available"]){const control=node("button",label);control.type="button";control.disabled=true;actions.append(control);}
+  // No call control until actual transport, incoming-consent UI and media readiness are proven.
+  const callHint=node("p","Voice and video calls are not yet available. You can exchange private messages with accepted friends.");callHint.className="call-readiness";actions.append(callHint);
   actions.append(button("Block",async()=>{if(confirm("Block "+publicId(handle)+"?")){await api("block",{handle});await switchView("global");}}));
   $("profileCard").scrollIntoView({block:"nearest"});
  }
@@ -226,6 +247,44 @@
  for(const id of ["signin","guestSignIn"])$(id).addEventListener("click",openIdentity);
  $("leaveGuest").addEventListener("click",async()=>{if(!confirm("Leave this guest session and remove your temporary public posts?"))return;try{await api("guest-leave",{removePosts:true});await initialize();}catch(e){handleError(e);}});
  $("refresh").addEventListener("click",()=>{if(!entitled())initialize();else if(!memberPrivate&&view!=="global")return;else if(view==="members")Promise.all([loadDirectory(),loadFriends()]).catch(handleError);else if(view==="private"&&!peer)loadPrivateFriends().catch(handleError);else loadMessages();});
+ // Canvas implementations can add an sRGB ICC APP2 marker even though no
+ // input metadata is preserved. Drop every APP/COM segment before the first
+ // scan; the server still independently validates the bounded JPEG structure.
+ function cleanPhotoJpeg(data){
+  if(typeof data!=="string"||!data.startsWith("data:image/jpeg;base64,"))throw Error("Picture encoding unavailable.");
+  const raw=atob(data.slice("data:image/jpeg;base64,".length));
+  if(raw.length<16||raw.length>100000||raw.charCodeAt(0)!==255||raw.charCodeAt(1)!==216||raw.charCodeAt(raw.length-2)!==255||raw.charCodeAt(raw.length-1)!==217)throw Error("Invalid encoded picture.");
+  let out=raw.slice(0,2),i=2;
+  while(i<raw.length-2){const start=i;if(raw.charCodeAt(i++)!==255)throw Error("Invalid encoded picture.");while(raw.charCodeAt(i)===255)i++;
+   const marker=raw.charCodeAt(i++);if(i+2>raw.length-2)throw Error("Invalid encoded picture.");const size=raw.charCodeAt(i)*256+raw.charCodeAt(i+1);
+   if(size<2||i+size>raw.length-2)throw Error("Invalid encoded picture.");
+   if(marker===218)return "data:image/jpeg;base64,"+btoa(out+raw.slice(start));
+   if(!(marker>=224&&marker<=239)&&marker!==254)out+=raw.slice(start,i+size);
+   i+=size;
+  }
+  throw Error("Invalid encoded picture.");
+ }
+ async function cropProfilePhoto(file){
+  if(!file||file.size>5*1024*1024||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Choose a JPG, PNG or WebP picture up to 5 MB.");
+  let bitmap,source,objectURL;
+  try{
+   if(typeof createImageBitmap==="function"){try{bitmap=await createImageBitmap(file);}catch{}}
+   if(bitmap)source=bitmap;
+   else{objectURL=URL.createObjectURL(file);const image=new Image();await new Promise((ok,bad)=>{image.onload=ok;image.onerror=()=>bad(Error("Could not open this picture."));image.src=objectURL;});source=image;}
+   const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height;
+   if(!width||!height||width*height>24000000)throw Error("Choose a smaller picture.");
+   const c=node("canvas");c.width=c.height=160;const ctx=c.getContext("2d",{alpha:false});ctx.fillStyle="#211a16";ctx.fillRect(0,0,160,160);const sz=Math.min(width,height);ctx.drawImage(source,(width-sz)/2,(height-sz)/2,sz,sz,0,0,160,160);
+   for(const quality of [.72,.6,.48,.36,.24,.16]){const v=cleanPhotoJpeg(c.toDataURL("image/jpeg",quality));if(v.length<=6723)return v;}
+   throw Error("This picture is too detailed; choose a simpler photo.");
+  }finally{bitmap?.close();if(objectURL)URL.revokeObjectURL(objectURL);}
+ }
+ if($("profilePhotoFile")){
+  $("profilePhotoFile").addEventListener("change",async()=>{const file=$("profilePhotoFile").files[0],stamp=++photoSerial;photoDraft=null;$("profilePhotoSave").disabled=true;$("profilePhotoPreview").hidden=true;$("profilePhotoConsent").checked=false;if(!file)return;try{const data=await cropProfilePhoto(file);if(stamp!==photoSerial||!active||!profile||document.hidden)return;photoDraft=data;$("profilePhotoPreview").src=data;$("profilePhotoPreview").hidden=false;}catch(e){note(e.message);}});
+  $("profilePhotoCurrent").addEventListener("click",async()=>{if(!photoEnabled||!profile||!active)return;clearPhotoDraft();const stamp=++photoSerial;try{const r=await api("profile-photo",{handle:profile.handle});if(stamp!==photoSerial||!active||!profile||$("profileForm").hidden||document.hidden)return;if(!r.jpeg){note("No Community picture is shared yet.");return;}if(!/^[A-Za-z0-9+/=]{32,6700}$/.test(r.jpeg))return;$("profilePhotoPreview").src="data:image/jpeg;base64,"+r.jpeg;$("profilePhotoPreview").hidden=false;note("Your current Community profile picture.");}catch(e){handleError(e);}});
+  $("profilePhotoConsent").addEventListener("change",()=>{$("profilePhotoSave").disabled=!photoDraft||!$("profilePhotoConsent").checked;});
+  $("profilePhotoSave").addEventListener("click",async()=>{if(!photoDraft||!$("profilePhotoConsent").checked||!photoEnabled||!profile)return;try{await api("profile-photo-save",{jpeg:photoDraft.slice("data:image/jpeg;base64,".length),consent:true});clearPhotoDraft();note("Community profile picture saved.");}catch(e){handleError(e);}});
+  $("profilePhotoRemove").addEventListener("click",async()=>{if(!photoEnabled||!profile||!confirm("Remove your Community profile picture? Your DIAMOND account picture is unchanged."))return;try{await api("profile-photo-remove");clearPhotoDraft();note("Community profile picture removed.");}catch(e){handleError(e);}});
+ }
  $("profileForm").addEventListener("submit",async e=>{e.preventDefault();try{const data=await api("activate",{displayName:$("displayName").value,discoverable:memberPrivate?$("discoverable").checked:false,dmAllowed:memberPrivate?$("dmAllowed").checked:false,consent:$("consent").checked});profile=data.profile;showWorkspace();note("Community profile saved.");await switchView("global");}catch(err){handleError(err);}});
  $("cancelProfile").addEventListener("click",()=>{showWorkspace();switchView("global").catch(handleError);});
  $("showSettings").addEventListener("click",editProfile);

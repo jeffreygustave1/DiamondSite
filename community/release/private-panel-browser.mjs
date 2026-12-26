@@ -3,9 +3,12 @@ import {readFileSync,existsSync,lstatSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {privateFixture} from './member-private.test.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_PATH||'playwright');
-const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+const portable=process.env.DIAMOND_CHROMIUM_MODULE?(await import(process.env.DIAMOND_CHROMIUM_MODULE)).default:null;
+const browser=await chromium.launch(portable?{headless:true,executablePath:await portable.executablePath(),args:portable.args.filter(x=>!x.includes('disable-web-security')&&!x.includes('disable-site-isolation')&&!x.includes('IsolateOrigins'))}:{headless:true,executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
 const f=await privateFixture(),SITE='https://diamondsite.pages.dev',root=resolve(new URL('../..',import.meta.url).pathname),canonical=process.env.DIAMOND_CANONICAL_ASSETS;
-f.db.raw.exec(readFileSync(root+"/community/release/fixtures/0006_community_erasure.sql","utf8"));Object.assign(f.env,{COMMUNITY_ERASURE_SCHEMA_READY:"true",COMMUNITY_ERASURE_READY:"true"});
+f.db.raw.exec(readFileSync(root+"/community/release/fixtures/0006_community_erasure.sql","utf8"));dbPhoto();
+function dbPhoto(){f.db.raw.exec(readFileSync(new URL("./fixtures/0007_member_profile_photos.sql",import.meta.url),"utf8"));}
+Object.assign(f.env,{COMMUNITY_ERASURE_SCHEMA_READY:"true",COMMUNITY_ERASURE_READY:"true",COMMUNITY_PROFILE_PHOTOS_READY:"true"});
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.gif':'image/gif','.png':'image/png','.json':'application/json','.svg':'image/svg+xml','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg'};
 async function device(cookie,dims){
  const context=await browser.newContext({viewport:dims,isMobile:dims.width<600,hasTouch:dims.width<600,reducedMotion:'reduce'}),operations=[];
@@ -25,17 +28,28 @@ async function device(cookie,dims){
  const page=await context.newPage();page.on('dialog',d=>d.accept());await page.goto(SITE+'/',{waitUntil:'domcontentloaded'});const frame=page.frameLocator('#homeGlobalCommunity');await frame.locator('#composer[data-locked=false]').waitFor();return {context,page,frame,operations,mobile:dims.width<600};
 }
 try{
- let a=await device(f.a,{width:1366,height:900}),b;
+ let b=await device(f.b,{width:1366,height:900}),a;
+ await b.page.locator('#homeCommunityAccountLogo').click();
+ await b.frame.locator('#showSettings').click();await b.frame.locator('#profilePhotoSettings').waitFor();
+ await b.frame.locator('#profilePhotoFile').setInputFiles(new URL('./fixtures/synthetic-profile-photo.png',import.meta.url).pathname);
+ await b.frame.locator('#profilePhotoPreview').waitFor();assert.equal(await b.frame.locator('#profilePhotoSave').isDisabled(),true);
+ await b.frame.locator('#profilePhotoConsent').check();await b.frame.locator('#profilePhotoSave').click();await b.frame.getByText('Community profile picture saved.',{exact:true}).waitFor();
+ await b.frame.locator('#profilePhotoCurrent').click();await b.frame.locator('#profilePhotoPreview').waitFor();assert.equal(await b.frame.locator('#profilePhotoPreview').evaluate(img=>img.complete&&img.naturalWidth===160),true);
+ await b.frame.locator('#cancelProfile').click();await b.frame.locator('#composer[data-locked=false]').waitFor();
+ await b.frame.locator('#message').fill('Synthetic Global profile click');await b.frame.locator('#message').press('Enter');await b.frame.getByText('Synthetic Global profile click',{exact:true}).waitFor();await b.context.close();
+ a=await device(f.a,{width:1366,height:900});
  const select=async(d,mode)=>{await d.page.bringToFront();const button=d.page.locator('[data-community-preview-view="'+mode+'"]');
   if(d.mobile&&process.env.DIAMOND_MOBILE_FRAME_ONLY==="1"){await d.page.evaluate(mode=>document.getElementById("homeGlobalCommunity").contentWindow.postMessage({type:"diamond-community:view",view:mode},location.origin),mode);}
   else if(d.mobile){await button.scrollIntoViewIfNeeded();await d.page.waitForTimeout(250);const rect=await button.boundingBox();assert.ok(rect);await d.page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);}
   else await button.click();
   try{await d.frame.locator('#'+mode+'Panel').waitFor({timeout:10000});}catch(e){console.log('fixture view diagnostic',mode,await d.page.evaluate(()=>({hidden:document.hidden,selected:[...document.querySelectorAll('[data-community-preview-view]')].map(x=>[x.dataset.communityPreviewView,x.getAttribute('aria-selected')])})),await d.frame.locator('#status').textContent(),d.operations);throw e;}
  };
- await select(a,'members');await a.frame.locator('#directory').waitFor();await a.frame.locator('#prefix').fill('member-beta');await a.frame.locator('#directorySearch button').click();
- await a.frame.getByText('Beta · member-beta@Diamond.com',{exact:true}).waitFor();await a.frame.locator('#memberRows .row').filter({hasText:'Beta · member-beta@Diamond.com'}).getByRole('button',{name:'View profile'}).click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
+ await a.frame.locator('.community-message').filter({hasText:'Synthetic Global profile click'}).getByRole('button',{name:'View profile of Beta',exact:true}).click();await a.frame.locator('#profileCard').waitFor();
+ assert.equal(await a.page.locator('[data-community-preview-view="members"]').getAttribute('aria-selected'),'true');
+ await a.frame.getByRole('button',{name:'View profile picture',exact:true}).click();await a.frame.locator('.community-member-picture').waitFor();assert.equal(await a.frame.locator('.community-member-picture').evaluate(img=>img.complete&&img.naturalWidth===160),true);
+ await a.frame.getByRole('button',{name:'Close picture',exact:true}).click();await a.frame.getByRole('button',{name:'Add friend',exact:true}).click();
  await a.frame.getByText('outgoing request',{exact:true}).waitFor();await a.context.close();
- b=await device(f.b,{width:390,height:844});await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByText('Alpha · member-alpha@Diamond.com · Friend',{exact:true}).waitFor();await b.context.close();
+ b=await device(f.b,{width:390,height:844});await select(b,'members');await b.frame.getByRole('button',{name:'Accept',exact:true}).click();await b.frame.locator('#friendRows').getByRole('button',{name:'View profile of Alpha',exact:true}).waitFor();await b.frame.locator('#friendRows').getByText('Friend',{exact:true}).waitFor();await b.context.close();
  a=await device(f.a,{width:1366,height:900});await select(a,'private');await a.frame.locator('#privateRows button').first().click();await a.frame.locator('#composer[data-locked=false]').waitFor();
  await a.frame.locator('#message').fill('Synthetic private browser delivery');await a.frame.locator('#message').press('Enter');await a.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();
  await a.frame.locator('#exportPrivate').click();await a.frame.locator('#privateExportPanel').waitFor();assert.equal(JSON.parse(await a.frame.locator('#privateExportText').inputValue()).messages[0].text,'Synthetic private browser delivery');
@@ -45,8 +59,8 @@ try{
  await a.context.close();
  b=await device(f.b,{width:390,height:844});await select(b,'private');await b.frame.locator('#privateRows button').first().click();await b.frame.getByText('Synthetic private browser delivery',{exact:true}).waitFor();assert.equal(await b.frame.getByText('Synthetic removable authored message',{exact:true}).count(),0);assert.equal(await b.frame.getByRole('button',{name:'Remove my message'}).count(),0);
  // Verify no direct call UI exposed before transport/client launch.
- await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows .row').filter({hasText:'Alpha · member-alpha@Diamond.com'}).getByRole('button',{name:'View profile'}).click();
- await b.frame.getByRole('button',{name:'Audio call · not available'}).waitFor();assert.equal(await b.frame.getByRole('button',{name:'Audio call · not available'}).isDisabled(),true);
+ await select(b,'members');await b.frame.locator('#prefix').fill('member-alpha');await b.frame.locator('#directorySearch button').click();await b.frame.locator('#memberRows').getByRole('button',{name:'View profile of Alpha',exact:true}).click();
+ await b.frame.getByText('Voice and video calls are not yet available.',{exact:false}).waitFor();assert.equal(await b.frame.getByRole('button',{name:/Audio call|Video call/}).count(),0);
  await b.frame.getByRole('button',{name:'Block',exact:true}).click();await b.frame.locator('#globalPanel').waitFor();await b.context.close();
  a=await device(f.a,{width:1366,height:900});await select(a,'global');await a.frame.locator('#globalPanel').waitFor();assert.equal(await a.frame.getByText('Synthetic private browser delivery',{exact:true}).count(),0);
  await select(a,'private');await a.frame.getByText('No accepted friends yet.',{exact:true}).waitFor();assert.equal(await a.frame.locator('#privateRows button').count(),0);
@@ -63,6 +77,6 @@ try{
  await a.frame.getByText('Removal accepted.',{exact:false}).waitFor();assert.equal((await f.call('me',{},f.a)).status,410);
 
  await a.page.evaluate(()=>document.body.classList.add('browser-private-mode'));await a.page.locator('#homeGlobalCommunity').waitFor({state:'detached'});
- console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opted-in directory, add/accept friend, two-way private delivery, selected local export, author-only removal, owner-only Community erasure preview/confirm, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
+ console.log('PASS actual signed-member inline pages (desktop real tab click, mobile '+(process.env.DIAMOND_MOBILE_FRAME_ONLY==='1'?'injected same-origin host view handoff':'real tab tap')+'):  opt-in profile picture, Global author clickable, add/accept friend, two-way private delivery, selected local export, author-only removal, owner-only Community erasure preview/confirm, block/revocation, no Global leak, InPrivate disabled, calls still appropriately unavailable.');
  await a.context.close();
 }finally{await browser.close();f.db.raw.close();f.account.raw.close();}

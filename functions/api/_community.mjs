@@ -1,5 +1,5 @@
 import {isPublicAction,handlePublic,publicGuestMe,revokeGuestForMember} from "./_community_public.mjs";
-import {privateAction,privateCallReady,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
+import {privateAction,privateCallReady,photosReady,CALL_ACTIONS,memberNotPublicBlocked} from "./_community_private.mjs";
 import {ERASURE_ACTIONS,schemaReady,erasureReady,tombstone,privacyAction} from "./_community_erasure.mjs";
 import {callAction,callFeatureEnabled,revokePeerCalls} from "./_community_calls.mjs";
 const ISSUER="https://diamondbot.pages.dev/api/auth/oauth2/userinfo";
@@ -71,6 +71,25 @@ async function rate(db,uid,operation,limit){
 async function permittedDM(db,uid,peer){
  return Boolean(await first(db,"SELECT 1 FROM community_members a JOIN community_members p ON p.account_id=?2 WHERE a.account_id=?1 AND a.dm_allowed=1 AND p.dm_allowed=1 AND "+notBlocked("?1","?2")+" AND "+isFriend("?1","?2"),uid,peer));
 }
+// Fixed-size, canonical, metadata-free JPEG. The UI crops/re-encodes locally;
+ // the server rejects arbitrary data URLs, script formats, oversized frames,
+ // EXIF/ICC/comment metadata and malformed JPEG segments.
+ function validJpeg(value){
+  if(typeof value!=="string"||value.length<32||value.length>6700||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))return false;
+  let bytes;try{const raw=atob(value);if(btoa(raw)!==value)return false;bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));}catch{return false}
+  if(bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)return false;
+  let i=2,frame=false,scan=false;
+  while(i<bytes.length-2){
+   if(bytes[i++]!==255)return false;while(bytes[i]===255)i++;
+   const marker=bytes[i++];if(marker===218){if(!frame||scan||i+2>bytes.length)return false;const n=bytes[i]*256+bytes[i+1];if(n<6||i+n>=bytes.length-2)return false;i+=n;scan=true;while(i<bytes.length-2){if(bytes[i++]!==255)continue;while(bytes[i]===255)i++;const code=bytes[i++];if(code!==0&&(code<208||code>215))return false;}break;}
+   if(i+2>bytes.length)return false;const n=bytes[i]*256+bytes[i+1];if(n<2||i+n>bytes.length-2)return false;
+   if(marker===192){if(frame||n<11||bytes[i+2]!==8)return false;const h=bytes[i+3]*256+bytes[i+4],w=bytes[i+5]*256+bytes[i+6];if(w!==160||h!==160)return false;frame=true;}
+   else if(marker===224){if(n!==16||String.fromCharCode(...bytes.slice(i+2,i+7))!=="JFIF\0"||bytes[i+14]!==0||bytes[i+15]!==0)return false;}
+   else if(![219,196,221].includes(marker))return false;
+   i+=n;
+  }
+  return frame&&scan&&i===bytes.length-2;
+ }
 const validDisplay=value=>typeof value==="string"&&value.trim().length>=1&&value.trim().length<=60&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value);
 function checkPrivate(request){
  // An explicit normal-app context is required. This is not OS incognito detection.
@@ -112,7 +131,7 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   if(publicOnly&&privateAction(action)&&(!memberPrivate||(CALL_ACTIONS.has(action)&&!privateCallReady(env))))return fail("Verified member feature is not available.",404);
   if(action==="me"){
    if(publicOnly&&env.COMMUNITY_GUEST_ENABLED==="true")await revokeGuestForMember(request,db,env);
-   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,communityErasureEnabled:erasureReady(env),privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
+   return json({authenticated:true,handle:auth.handle,profile:self||null,...(publicOnly?{moderator:String(env.COMMUNITY_MODERATOR_ACCOUNTS||"").split(",").includes(uid),memberPrivateEnabled:memberPrivate,communityErasureEnabled:erasureReady(env),privateModerator:memberPrivate&&String(env.COMMUNITY_PRIVATE_MODERATOR_ACCOUNTS||"").split(",").includes(uid),privateCallsEnabled:memberPrivate&&privateCallReady(env),profilePhotosEnabled:memberPrivate&&photosReady(env)}:{})},200,publicOnly?{"set-cookie":"__Host-ds_public_guest=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"}:{});
   }
   if(action==="activate"){
    if(body.consent!==true||!validDisplay(body.displayName)||typeof body.discoverable!=="boolean"||typeof body.dmAllowed!=="boolean")return fail("Choose your public display name and preferences, and confirm consent.");
@@ -124,6 +143,17 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   }
   if(!self||self.handle!==auth.handle)return fail("Choose or update your community profile before using member chat.",403);
   if(typeof action==="string"&&action.startsWith("call-"))return await callAction(db,env,uid,body);
+  if(typeof action==="string"&&action.startsWith("profile-photo")){
+   if(!photosReady(env))return fail("Community profile photos are not enabled.",404);
+   if(action==="profile-photo-save"){
+    if(body.consent!==true||!validJpeg(body.jpeg))return fail("Choose a small Community profile photo and confirm member visibility.");
+    if(!await rate(db,uid,"profile-photo",4))return fail("Too many photo changes.",429);
+    const row=await first(db,"INSERT INTO community_profile_photos(account_id,jpeg_base64,updated_at) SELECT ?1,?2,?3 WHERE NOT EXISTS(SELECT 1 FROM community_erasure_requests WHERE account_id=?1 AND state!='preview') ON CONFLICT(account_id) DO UPDATE SET jpeg_base64=excluded.jpeg_base64,updated_at=excluded.updated_at RETURNING updated_at",uid,body.jpeg,now());
+    return row?json({ok:true}):fail("Community profile unavailable.",404);
+   }
+   if(action==="profile-photo-remove"){if(!await rate(db,uid,"profile-photo",4))return fail("Too many photo changes.",429);await run(db,"DELETE FROM community_profile_photos WHERE account_id=?1",uid);return json({ok:true});}
+   if(action==="profile-photo"&&body.handle===self.handle){const photo=await first(db,"SELECT jpeg_base64 FROM community_profile_photos WHERE account_id=?1",uid);return json({jpeg:photo?.jpeg_base64||null});}
+  }
   if(action==="directory"){
    const prefix=typeof body.prefix==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.prefix)?body.prefix.toLowerCase():"";
    const after=typeof body.after==="string"&&/^[a-z0-9._-]{0,32}$/i.test(body.after)?body.after.toLowerCase():"";
@@ -182,9 +212,13 @@ export async function communityRequest(request,env,fetchImpl=fetch,{publicOnly=f
   const relation=await first(db,"SELECT status,CASE WHEN requester=?1 THEN 'outgoing' ELSE 'incoming' END AS direction FROM community_friendships WHERE lo=?2 AND hi=?3 AND "+notBlockedWithErasure("?1","?4"),uid,lo,hi,peer);
   const unblocked=Boolean(await first(db,"SELECT 1 WHERE "+notBlockedWithErasure("?1","?2"),uid,peer));
   if(!unblocked||(!target.discoverable&&!relation))return fail("Member unavailable.",404);
+  if(action==="profile-photo"){
+   const photo=await first(db,"SELECT p.jpeg_base64 FROM community_profile_photos p JOIN community_members m ON m.account_id=p.account_id WHERE p.account_id=?2 AND "+notBlockedWithErasure("?1","?2")+" AND (m.discoverable=1 OR EXISTS(SELECT 1 FROM community_friendships f WHERE f.lo=min(?1,?2) AND f.hi=max(?1,?2)))",uid,peer);
+   return json({jpeg:photo?.jpeg_base64||null});
+  }
   if(action==="profile"){
    if(!target.discoverable&&!relation)return fail("Member unavailable.",404);
-   return json({profile:{handle:target.handle,display_name:target.display_name,dm_allowed:target.dm_allowed},relationship:relation||null,canDM:await permittedDM(db,uid,peer)});
+   return json({photoAvailable:photosReady(env)&&Boolean(await first(db,"SELECT 1 FROM community_profile_photos WHERE account_id=?1",peer)),profile:{handle:target.handle,display_name:target.display_name,dm_allowed:target.dm_allowed},relationship:relation||null,canDM:await permittedDM(db,uid,peer)});
   }
   if(action==="friend-request"){
    if(!target.discoverable)return fail("Member unavailable.",404);

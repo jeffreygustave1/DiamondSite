@@ -83,3 +83,28 @@ html,body{color:#e8decd}
 .community-message-actions{display:flex;gap:6px;margin-top:9px}
 #messages .community-message-actions button{flex:1;min-height:32px;border-radius:9px;background:rgba(216,183,137,.10);border:1px solid rgba(220,184,133,.4);color:#ead7b5;font-size:12px}
 #messages .community-message-actions button:disabled{opacity:.45;cursor:default}
+
+/* Verified member profile cards and opt-in, private Community-only picture. */
+.member-card-link{background:transparent!important;border:0!important;text-align:left;display:flex;align-items:center;gap:9px;min-height:44px;padding:4px 5px;flex:1 1 160px;color:inherit}
+.member-card-link:hover{background:rgba(220,184,133,.07)!important;border-radius:12px}
+.member-card-link>span:last-child{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.member-card-link strong{font-size:14px;color:#efdabc}
+.member-card-link small{font-size:11px;color:#c5b7a4}
+.member-card-avatar,.member-profile-avatar{display:grid;place-items:center;border-radius:50%;background:rgba(216,183,137,.12);border:1px solid rgba(216,183,137,.36);color:#e5ccaa;font-weight:650;flex:none;width:40px;height:40px}
+.member-profile-avatar{width:64px;height:64px;font-size:24px}
+.profile-card-heading,.member-profile-identity{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.member-profile-identity{justify-content:flex-start}.member-profile-identity div{min-width:0}.member-profile-identity p{margin:4px 0;overflow-wrap:anywhere}
+#profileCard{border-radius:18px;background:rgba(216,183,137,.045);padding:12px}
+#profileCard #closeMemberProfile{width:36px;height:36px;min-height:36px;padding:0;flex:none;font-size:20px;border-radius:50%}
+#profileActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}#profileActions .call-readiness{flex:1 0 100%}
+.member-image-viewer{display:grid;justify-items:center;padding:10px;gap:8px;background:rgba(20,17,14,.32);border-radius:12px}
+.community-member-picture{width:min(100%,210px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:14px}
+#profilePhotoPreview{width:96px;height:96px;object-fit:cover;border-radius:50%;display:block}
+#profilePhotoPreview[hidden]{display:none!important}
+#profilePhotoSettings{border:1px solid rgba(216,183,137,.28);border-radius:12px;padding:12px;margin:10px 0}
+@media(max-width:420px){.member-profile-avatar{width:48px;height:48px;font-size:20px}.member-card-link{flex-basis:120px}.row{flex-wrap:wrap}}
+
+.message-profile-link{border:0!important;padding:2px 3px!important;background:transparent!important;color:#efdabc;text-align:left;font-weight:650;cursor:pointer}
+.message-profile-link:hover{text-decoration:underline}.message-profile-link:focus-visible,.member-card-link:focus-visible{outline:2px solid #d9bb94!important;outline-offset:3px}
+.member-card-link strong{min-width:0}.member-card-link{max-width:100%}.profile-card-heading h2{margin:4px 0}
+@media(max-width:420px){#profileActions button{max-width:100%;overflow-wrap:anywhere}}

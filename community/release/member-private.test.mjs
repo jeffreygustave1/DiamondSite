@@ -169,3 +169,38 @@ if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('Community erasure preview and
   assert.equal((await call('me',{},c)).status,200);
  }finally{db.raw.close();f.account.raw.close();}
 });
+
+if(process.env.DIAMOND_BROWSER_FIXTURE!=='1')test('Community picture is independently opt-in, fixed JPEG, verified-profile-only, revocable and erased',async()=>{
+ const f=await privateFixture(),{call,env,db,a,b,c}=f;
+ try{
+  db.raw.exec(readFileSync(new URL('./fixtures/0006_community_erasure.sql',import.meta.url),'utf8'));
+  db.raw.exec(readFileSync(new URL('./fixtures/0007_member_profile_photos.sql',import.meta.url),'utf8'));
+  Object.assign(env,{COMMUNITY_ERASURE_SCHEMA_READY:'true',COMMUNITY_ERASURE_READY:'true',COMMUNITY_PROFILE_PHOTOS_READY:'true'});
+  const jpeg=readFileSync(new URL('./fixtures/synthetic-profile-photo.jpg',import.meta.url)).toString('base64');
+  assert.equal((await(await call('me',{},a)).json()).profilePhotosEnabled,true);
+  assert.equal((await call('profile-photo-save',{jpeg,consent:true},'',undefined,env)).status,401);
+  assert.equal((await call('profile-photo-save',{jpeg,consent:true},a,undefined,{...env,COMMUNITY_PROFILE_PHOTOS_READY:'false'})).status,404);
+  assert.equal((await call('profile-photo-save',{jpeg,consent:false},a)).status,400);
+  assert.equal((await call('profile-photo-save',{jpeg:'data:image/svg+xml;base64,'+jpeg,consent:true},a)).status,400);
+  const meta=Buffer.concat([Buffer.from(jpeg,'base64').subarray(0,2),Buffer.from([255,225,0,6,69,88,73,70]),Buffer.from(jpeg,'base64').subarray(2)]).toString('base64');
+  assert.equal((await call('profile-photo-save',{jpeg:meta,consent:true},a)).status,400);
+  assert.equal((await call('profile-photo-save',{jpeg,consent:true},a)).status,200);
+  const profile=await(await call('profile',{handle:'member-alpha'},b)).json();assert.equal(profile.photoAvailable,true);assert.equal(Object.hasOwn(profile,'jpeg'),false);
+  assert.equal((await(await call('profile-photo',{handle:'member-alpha'},b)).json()).jpeg,jpeg);
+  assert.equal((await(await call('profile-photo',{handle:'member-alpha'},a)).json()).jpeg,jpeg);
+  assert.equal((await call('profile-photo',{handle:'member-alpha'},'')).status,401);
+  assert.equal((await call('activate',{displayName:'Alpha',consent:true,discoverable:false,dmAllowed:true},a)).status,200);
+  assert.equal((await call('profile-photo',{handle:'member-alpha'},c)).status,404);
+  assert.equal((await call('activate',{displayName:'Alpha',consent:true,discoverable:true,dmAllowed:true},a)).status,200);
+  assert.equal((await call('block',{handle:'member-alpha'},b)).status,200);
+  assert.equal((await call('profile-photo',{handle:'member-alpha'},b)).status,404);
+  assert.equal((await call('profile-photo-remove',{},a)).status,200);
+  assert.equal((await(await call('profile-photo',{handle:'member-alpha'},a)).json()).jpeg,null);
+  assert.equal((await call('profile-photo-save',{jpeg,consent:true},a)).status,200);
+  // Trigger protects picture even while erasure worker cleanup is pending.
+  const me=await(await call('privacy-preview',{},a)).json();
+  assert.equal((await call('privacy-confirm',{confirm:'ERASE COMMUNITY',confirmationToken:me.confirmationToken},a)).status,202);
+  assert.equal(db.raw.prepare("SELECT count(*) n FROM community_profile_photos").get().n,0);
+  assert.equal((await call('profile-photo',{handle:'member-alpha'},c)).status,404);
+ }finally{db.raw.close();f.account.raw.close();}
+});
