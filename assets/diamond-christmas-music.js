@@ -130,11 +130,12 @@ function tryStart(gesture=false){
  render();
 }
 function sync(){
- const active=seasonal();
- panel.hidden=!active;
- if(active&&home()){if(panel.parentNode!==form.parentNode||panel.previousElementSibling!==form)form.after(panel)}
- else if(active&&panel.parentNode!==document.body)document.body.append(panel);
- panel.classList.toggle("diamond-christmas-floating",!home());
+ const active=seasonal(),visibleHome=active&&home();
+ // Controls belong beneath the homepage composer, even while the selected
+ // playback policy keeps the original audio playing on another view.
+ panel.hidden=!visibleHome;
+ if(active&&(panel.parentNode!==form.parentNode||panel.previousElementSibling!==form))form.after(panel);
+ panel.classList.remove("diamond-christmas-floating");
  if(!canKeep()){stop();otherTab=false}
  else if(active&&!document.hidden&&home()&&!lastVisibleHome){tryStart(false)}
  lastVisibleHome=active&&home()&&!document.hidden;

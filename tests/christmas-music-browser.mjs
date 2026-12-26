@@ -66,10 +66,20 @@ try{
   await a.evaluate(e=>{e.currentTime=e.duration-.15});await sleep(550);assert(await a.evaluate(e=>e.currentTime)<1.5);assert.equal(await a.evaluate(e=>e.paused),false);
   // Internal browser tabs/search mode leave the homepage, but keep sound by default.
   await page.evaluate(()=>{document.body.classList.remove('browser-newtab-mode');document.body.classList.add('browser-search-mode')});
-  await page.waitForFunction(()=>document.getElementById('diamondChristmasMusic').classList.contains('diamond-christmas-floating'));
+  await page.locator('#diamondChristmasMusic').waitFor({state:'hidden'});
   assert.equal(await a.evaluate(e=>e.paused),false);
-  await page.locator('#diamondChristmasMusicMode').selectOption('home');await paused(page);assert.equal(await a.evaluate(e=>e.paused),true);
+  assert.equal(await page.locator('#diamondChristmasMusic').evaluate(e=>e.classList.contains('diamond-christmas-floating')),false);
+  await page.evaluate(()=>{document.body.classList.remove('browser-search-mode');document.body.classList.add('browser-mode')});
+  assert.equal(await page.locator('#diamondChristmasMusic').isVisible(),false);
+  assert.equal(await a.evaluate(e=>e.paused),false);
+  await page.evaluate(()=>{document.body.classList.remove('browser-mode');document.body.classList.add('browser-newtab-mode')});
+  await page.locator('#diamondChristmasMusic').waitFor({state:'visible'});
+  await page.locator('#diamondChristmasMusicMode').selectOption('home');
+  await page.evaluate(()=>{document.body.classList.remove('browser-newtab-mode');document.body.classList.add('browser-search-mode')});
+  await paused(page);assert.equal(await a.evaluate(e=>e.paused),true);
+  assert.equal(await page.locator('#diamondChristmasMusic').isVisible(),false);
   await page.evaluate(()=>{document.body.classList.remove('browser-search-mode');document.body.classList.add('browser-newtab-mode')});
+  await page.locator('#diamondChristmasMusic').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.getElementById('diamondChristmasMusic').dataset.playing==='true');
   // User-selectable volume affects real WebAudio gain, not visual state only.
   await page.locator('#diamondChristmasVolume').fill('23');await sleep(150);
