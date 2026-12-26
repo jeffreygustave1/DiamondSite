@@ -15,6 +15,9 @@ export async function onRequestPost({ request, env }) {
   const message = String(body?.message || "").trim();
   if (!message) return json({ error: "Write a message first." }, 400);
   if (message.length > MAX_MESSAGE) return json({ error: "Keep your message under 20,000 characters." }, 413);
+  // The Site adapter is guest-only; do not transfer privileged capture data
+  // to Core or infer a DiamondChat member from a Site profile/client flag.
+  if(body?.screenShareActive===true||body?.screenshotAttached===true||body?.pageContextActive===true||body?.screenImage||Array.isArray(body?.images)&&body.images.length||body?.attachmentText||body?.delivery==="voice")return json({error:"Open DiamondChat and sign in for attachments, voice and live screen tools. Ordinary questions and coding explanations are available here.",errorCode:"MEMBER_REQUIRED"},401);
   const requestedMode = String(body?.mode || "auto").toLowerCase();
   const supportedMode = ["auto", "fast", "think", "intelligent", "creative", "precise"].includes(requestedMode) ? requestedMode : "auto";
   // This public adapter only has an anonymous ds_session identifier, never a verified
