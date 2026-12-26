@@ -2,6 +2,7 @@
  const $=id=>document.getElementById(id),status=$("status");
  const tabs={global:"showGlobal",members:"showMembers",private:"showPrivate"}, panels={global:"globalPanel",members:"membersPanel",private:"privatePanel"};
  let composerControl=null,plusControl=null,messageMenu=null,messageMenuSerial=0;
+ let connectionGeneration=0,reconnectTimer=null,reconnectController=null,reconnectRetries=0,signingOut=false,pageSuspended=false,resumePending=false;
  let active=false,profile=null,guest=false,view="global",pendingView="global",peer=null,epoch=0,profileSerial=0,messageCursor=null,memberCursor=null,olderLoaded=false,read=null,sending=false;
  const embedded=parent!==window,publicOnly=document.documentElement.dataset.communityPublicOnly==="true",standalone=publicOnly&&document.documentElement.dataset.sitechatStandalone==="true"&&!embedded;let moderator=false,verifiedHandle="",memberPrivate=!publicOnly,privateModerator=false,privateReportReviewAvailable=false,erasureEnabled=false,privacyToken=null,photoEnabled=false,photoDraft=null,photoSerial=0;
  const tell=(type,extra={})=>{if(embedded)parent.postMessage({type,...extra},location.origin);};
@@ -11,10 +12,13 @@
  const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
  const button=(text,action)=>{const el=node("button",text);el.type="button";el.addEventListener("click",()=>Promise.resolve(action()).catch(handleError));return el;};
  async function api(action,args={},signal){
-  if(!active||document.hidden)throw Object.assign(Error("Return to this active DiamondSite Chat tab."),{status:403});
-  const response=await fetch("/api/community",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args}),cache:"no-store",signal});
+  if(!active||document.hidden||signingOut||pageSuspended)throw new DOMException("Community connection paused.","AbortError");
+  const generation=connectionGeneration;
+  let response;
+  try{response=await fetch("/api/community",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:JSON.stringify({action,...args}),cache:"no-store",signal});}
+  catch(e){if(e?.name==="AbortError"||generation!==connectionGeneration||!active||document.hidden)throw new DOMException("Community connection paused.","AbortError");throw Object.assign(Error("Community connection temporarily unavailable."),{status:503});}
   const data=await response.json().catch(()=>({}));
-  if(!active)throw Object.assign(Error("Member tab paused."),{status:403});
+  if(!active||document.hidden||signingOut||pageSuspended||generation!==connectionGeneration||signal?.aborted)throw new DOMException("Community connection paused.","AbortError");
   if(!response.ok)throw Object.assign(Error(data.error||"Member service unavailable."),{status:response.status});
   return data;
  }
@@ -39,13 +43,24 @@
   epoch++;if(read)read.abort();read=null;
   $("messages").replaceChildren();$("message").value="";messageCursor=null;olderLoaded=false;$("older").hidden=true;$("composer").hidden=true;
  }
- function hideAll(){privacyToken=null;photoEnabled=false;erasureEnabled=false;if($("privacyPanel")){$("privacyPanel").hidden=true;$("privacyConfirmForm").hidden=true;$("privacyConfirmText").value="";$("showPrivacy").hidden=true;}
+ function hideAll(){connectionGeneration++;privacyToken=null;photoEnabled=false;erasureEnabled=false;if($("privacyPanel")){$("privacyPanel").hidden=true;$("privacyConfirmForm").hidden=true;$("privacyConfirmText").value="";$("showPrivacy").hidden=true;}
   profile=null;guest=false;moderator=false;privateModerator=false;privateReportReviewAvailable=false;memberPrivate=!publicOnly;verifiedHandle="";syncAccountMenu();peer=null;view="global";clearThread();if($("moderationPanel")){$("moderationPanel").hidden=true;$("moderationRows").replaceChildren();}if($("moderationButton"))$("moderationButton").hidden=true;
   for(const id of ["memberRows","friendRows","blockRows","privateRows","profileBody","profileActions"])$(id).replaceChildren();
   $("prefix").value="";$("displayName").value="";$("ownHandle").textContent="";$("discoverable").checked=false;$("dmAllowed").checked=false;$("consent").checked=false;$("guestConsent").checked=false;
   $("workspace").hidden=true;$("profileForm").hidden=true;$("access").hidden=true;$("showSettings").hidden=true;$("guestSignIn").hidden=true;$("leaveGuest").hidden=true;
  }
- function handleError(e){if(e?.name==="AbortError")return;if([401,403,404,410,503].includes(e.status))clearPrivateExport();if(e.status===410){void showRemovalStatus().catch(()=>{hideAll();note("Your Community profile was removed.");});return;}if(e.status===401||e.status===503){hideAll();$("access").hidden=e.status!==401&&!(publicOnly&&embedded&&e.status===503);}$("previewStatus").hidden=!(e.status===503&&/staged|not enabled|preview/i.test(e.message||""));note(e.message||"Could not complete that request.");}
+ // Retry only session discovery, never an uncertain mutation or its draft.
+ function stopReconnect(reset=true){if(reconnectTimer!==null){clearTimeout(reconnectTimer);reconnectTimer=null;}if(reconnectController){reconnectController.abort();reconnectController=null;}if(reset)reconnectRetries=0;}
+ function retrySession(e){
+  if(!active||document.hidden||signingOut||pageSuspended||reconnectTimer!==null)return;
+  stopReconnect(false);hideAll();$("access").hidden=false;
+  $("previewStatus").hidden=!/staged|not enabled|preview/i.test(e?.message||"");
+  if(reconnectRetries>=3){note("Community connection unavailable. Refresh to try again.");return;}
+  const delay=[1000,2000,4000][reconnectRetries++],generation=connectionGeneration;
+  note("Reconnecting to Community Chat…");
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(active&&!document.hidden&&!signingOut&&!pageSuspended&&generation===connectionGeneration)void initialize(true);},delay);
+ }
+ function handleError(e){if(e?.name==="AbortError")return;if([401,403,404,410,503].includes(e.status))clearPrivateExport();if(e.status===410){stopReconnect();void showRemovalStatus().catch(()=>{hideAll();note("Your Community profile was removed.");});return;}if(e.status===503){retrySession(e);return;}if(e.status===401){stopReconnect();hideAll();$("access").hidden=false;}$("previewStatus").hidden=true;note(e.message||"Could not complete that request.");}
  function setNav(mode){
   tell("diamond-community:view-changed",{view:mode});
   for(const key of Object.keys(tabs)){
@@ -74,17 +89,19 @@
  $("privacyConfirmForm")?.addEventListener("submit",e=>{e.preventDefault();void(async()=>{if(!privacyToken||$("privacyConfirmText").value!=="ERASE COMMUNITY"){note("Enter the exact confirmation phrase.");return;}const token=privacyToken;privacyToken=null;await api("privacy-confirm",{confirm:"ERASE COMMUNITY",confirmationToken:token});await showRemovalStatus();})().catch(error=>{if(error.status===409){$("privacyConfirmForm").hidden=true;note("Preview expired. Review again.");}else handleError(error);});});
  $("privacyClose")?.addEventListener("click",()=>{privacyToken=null;$("privacyConfirmText").value="";$("privacyConfirmForm").hidden=true;$("privacyPanel").hidden=true;showWorkspace();void switchView("global").catch(handleError);});
  $("privacyStatus")?.addEventListener("click",()=>void showRemovalStatus().catch(handleError));
- async function initialize(){
-  if(!active)return;hideAll();note("Connecting to Global…");
-  const generation=epoch;
+ async function initialize(retry=false){
+  if(!active||document.hidden||signingOut||pageSuspended)return;resumePending=false;stopReconnect(!retry);hideAll();note("Connecting to Global…");
+  const generation=connectionGeneration,controller=new AbortController();reconnectController=controller;
+  const current=()=>generation===connectionGeneration&&active&&!document.hidden&&!signingOut&&!pageSuspended&&!controller.signal.aborted;
   try{
-   let data;try{data=await api("me");}catch(e){if(e.status!==401||!publicOnly)throw e;if(generation!==epoch||!active)return;try{await api("guest-session");}catch(g){if(g.status===404)throw e;if(g.status!==403)throw g;}if(generation!==epoch||!active)return;data=await api("me");}if(generation!==epoch)return;
-
-   if(data.guest){guest=true;showWorkspace();note("Guest · public Global only");await switchView(pendingView);return;}
+   let data;try{data=await api("me",{},controller.signal);}catch(e){if(e.status!==401||!publicOnly)throw e;if(!current())return;try{await api("guest-session",{},controller.signal);}catch(g){if(g.status===404)throw e;if(g.status!==403)throw g;}if(!current())return;data=await api("me",{},controller.signal);}if(!current())return;
+   if(data?.guest===true&&data.authenticated===false&&data.profile===null){guest=true;showWorkspace();note("Guest · public Global only");await switchView(pendingView);if(current())reconnectRetries=0;return;}
+   if(!data||data.guest===true||data.authenticated!==true||typeof data.handle!=="string"||!data.handle.trim()||!(data.profile===null||data.profile&&typeof data.profile==="object"&&data.profile.handle===data.handle&&typeof data.profile.display_name==="string"))throw Object.assign(Error("Could not verify the Community session."),{status:503});
    profile=data.profile;photoEnabled=data.profilePhotosEnabled===true;erasureEnabled=data.communityErasureEnabled===true;moderator=data.moderator===true;privateModerator=data.privateModerator===true;privateReportReviewAvailable=data.privateReportReviewAvailable===true;memberPrivate=!publicOnly||data.memberPrivateEnabled===true;verifiedHandle=publicId(data.handle);syncAccountMenu();$("ownHandle").textContent=publicId(data.handle);
-   if(!profile){editProfile();note("Choose your member profile before joining the conversation.");return;}
-   showWorkspace();note("Verified member · regular browser tab");await switchView(pendingView);
-  }catch(e){if(e.status===410){await showRemovalStatus();}else if(e.status===401)showAccess();else handleError(e);}
+   if(!profile){reconnectRetries=0;editProfile();note("Choose your member profile before joining the conversation.");return;}
+   showWorkspace();note("Verified member · regular browser tab");await switchView(pendingView);if(current())reconnectRetries=0;
+  }catch(e){if(!current())return;if(e.status===410){stopReconnect();await showRemovalStatus();}else if(e.status===401){stopReconnect();showAccess();}else handleError(e);}
+  finally{if(reconnectController===controller)reconnectController=null;}
  }
  function closeMessageMenu(restore=false){
   if(!messageMenu)return;const current=messageMenu;messageMenu=null;current.menu.hidden=true;current.trigger.setAttribute("aria-expanded","false");if(restore&&current.trigger.isConnected)current.trigger.focus();
@@ -240,7 +257,7 @@
  $("accountToggle").addEventListener("click",()=>{if(!$("accountMenu").hidden){closeAccountMenu();return;}syncAccountMenu();$("accountMenu").hidden=false;$("accountToggle").setAttribute("aria-expanded","true");$("accountMenu").querySelector("button:not([hidden])")?.focus();});
  $("accountSignIn").addEventListener("click",()=>{$("accountSignIn").hidden=true;$("accountContinue").hidden=false;$("accountContinue").focus();});
  $("accountContinue").addEventListener("click",openIdentity);
- $("accountSignOut").addEventListener("click",async()=>{closeAccountMenu();try{const r=await fetch(standalone?"/api/identity/account-logout":"/api/community-auth/logout",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:"{}",cache:"no-store"});if(!r.ok)throw Error("Sign-out could not be completed; this session expires shortly.");await initialize();}catch(e){note(e.message);}});
+ $("accountSignOut").addEventListener("click",async()=>{closeAccountMenu();if(signingOut)return;signingOut=true;stopReconnect();hideAll();try{const r=await fetch(standalone?"/api/identity/account-logout":"/api/community-auth/logout",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json","x-diamond-community":"regular"},body:"{}",cache:"no-store"});if(!r.ok)throw Error("Sign-out could not be completed; this session expires shortly.");signingOut=false;await initialize();}catch(e){signingOut=false;$("access").hidden=false;note(e.message);}});
  document.addEventListener("click",e=>{if(!$("accountMenu").contains(e.target)&&!$("accountToggle").contains(e.target))closeAccountMenu();});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("accountMenu").hidden){closeAccountMenu();$("accountToggle").focus();}});
  }
@@ -350,8 +367,8 @@
  window.addEventListener("message",event=>{
   if(event.origin!==location.origin||event.source!==parent||!embedded||typeof event.data?.type!=="string")return;
   if(event.data.type==="diamond-community:active"){
-   const next=event.data.active===true;if(!next){active=false;hideAll();note("Member tab paused.");return;}
-   if(!active){active=true;initialize();}
+   const next=event.data.active===true;if(!next){active=false;resumePending=false;stopReconnect();hideAll();note("Member tab paused.");return;}
+   if(!active){active=true;if(document.hidden||pageSuspended)resumePending=true;else void initialize();}
   }else if(event.data.type==="diamond-community:account-menu"&&active){if($("accountMenu")?.hidden)$("accountToggle")?.click();if(!$("accountMenu")?.hidden)parent.postMessage({type:"diamond-community:account-menu-open"},location.origin);}
   else if(event.data.type==="diamond-community:view"&&active&&Object.hasOwn(tabs,event.data.view)){pendingView=event.data.view;if(entitled()&&view!==pendingView)switchView(pendingView).catch(handleError);}
   else if(event.data.type==="diamond-community:global"&&active) switchView("global").catch(handleError);
@@ -359,7 +376,14 @@
   else if(event.data.type==="diamond-community:signedout"&&active)initialize();
   else if(event.data.type==="diamond-community:notice")note(String(event.data.message||"Member service unavailable."));
  });
- document.addEventListener("visibilitychange",()=>{if(document.hidden){privacyToken=null;if($("privacyConfirmForm"))$("privacyConfirmForm").hidden=true;clearThread();if(standalone){active=false;hideAll();}}else if(standalone){active=true;initialize();}else if(active&&entitled()&&view!=="members")loadMessages();});
+ // A cached document retains only the parent's activation bit, never account
+ // data. Resume exactly once when both visibility and the page lifecycle allow,
+ // regardless of visibilitychange/pageshow ordering. A parent pause still wins.
+ function suspendCommunity(){resumePending=true;stopReconnect();hideAll();closeAccountMenu();if(standalone)active=false;}
+ function resumeCommunity(){if(!resumePending||document.hidden||pageSuspended||signingOut)return;if(standalone)active=true;if(!active)return;resumePending=false;if(!reconnectController&&reconnectTimer===null&&!entitled())void initialize();}
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)suspendCommunity();else resumeCommunity();});
+ window.addEventListener("pagehide",()=>{pageSuspended=true;suspendCommunity();});
+ window.addEventListener("pageshow",event=>{if(!event.persisted)return;pageSuspended=false;resumeCommunity();});
  setInterval(()=>{if(active&&entitled()&&!document.hidden&&view!=="members"&&!olderLoaded&&!messageMenu)loadMessages();},30000);
  if($("moderationButton"))$("moderationButton").addEventListener("click",()=>void (async()=>{
   if(!(moderator||privateModerator)||!profile)return;
