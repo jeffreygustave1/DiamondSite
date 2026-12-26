@@ -2,10 +2,21 @@
 // server query storage, external origin or publication. Existing web results stay first.
 const providers=['Roblox Creator Hub','MDN Web Docs','NASA','PubMed / NLM','Project Gutenberg','Wikipedia','GeoNames'];
 const ASSET_LIMIT=25*1024*1024, POSTING_BUDGET=3*1024*1024, DOC_BUDGET=1200*1024;
-const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16, MAX_SOURCE_WINDOW=200;
+const MAX_INFLATED=24*1024*1024, MAX_POSTING_IDS=1000000, MAX_DOC_BLOCKS=16;
+// Explicit user-requested pages only. Bounded source-balanced window expands
+// from 200 to 400 links; the same per-page transfer and document limits remain.
+const MAX_PAGE=20, MAX_PAGE_SIZE=20, MAX_SOURCE_WINDOW=MAX_PAGE*MAX_PAGE_SIZE;
 // One view-owned, in-memory query plan. The WeakMap does not retain a removed panel.
 const plans=new WeakMap();
 export function createSearchSession(){return Object.freeze({})}
+// URL identity for supplemental catalog pagination, not a security token.
+// Normalize display-only variations; preserve meaningful query parameters.
+function catalogURLKey(raw){
+ try{const u=new URL(raw);if(u.protocol!=='https:'||u.username||u.password)return '';
+  u.hash='';for(const key of [...u.searchParams.keys()])if(/^(?:utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|_hsenc|_hsmi)$/i.test(key))u.searchParams.delete(key);
+  u.searchParams.sort();return u.hostname.toLowerCase().replace(/^www\./,'')+(u.port?':'+u.port:'')+(u.pathname.replace(/\/+$/,'')||'/')+u.search;
+ }catch{return ''}
+}
 function intersect(a,b){
   if(a==null)return b;
   const out=[];let i=0,j=0;
@@ -45,7 +56,7 @@ function posting(value,version){if(version===2&&Array.isArray(value)&&value.leng
  return value
 }
 export async function searchStatic(manifest,query,{load,page=1,limit=20,session=null}={}){
- if(![1,2,3,4].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>(manifest.version===4?16:12)||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>10||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Invalid manifest or pagination');
+ if(![1,2,3,4].includes(manifest.version)||manifest.bucketCount!==512||manifest.blockSize!==1024||manifest.shards.length>(manifest.version===4?16:12)||manifest.shards.length===0||!Number.isSafeInteger(manifest.indexedCatalogRecords)||manifest.indexedCatalogRecords!==manifest.shards.reduce((n,s)=>n+s.count,0)||typeof load!=='function'||!Number.isInteger(page)||page<1||page>MAX_PAGE||!Number.isInteger(limit)||limit<1||limit>MAX_PAGE_SIZE)throw Error('Invalid manifest or pagination');
  const terms=tokens(query),planKey=terms.join("\u0000"),prior=session&&plans.get(session),reusePlan=prior?.manifest===manifest&&prior.key===planKey;
  const idsByProvider=new Map(providers.map(p=>[p,[]])),counts=reusePlan?{...prior.counts}:{},postingCache=new Map(),docCache=new Map();
  if(session&&!reusePlan)plans.delete(session);
@@ -72,7 +83,7 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20,session=
   })();
   cache.set(path,pending);return pending
  }
- if(!terms.length)return {matches:0,exact:true,indexedCatalogRecords:manifest.indexedCatalogRecords,results:[]};
+ if(!terms.length)return {matches:0,exact:true,indexedCatalogRecords:manifest.indexedCatalogRecords,results:[],page,pageLimit:MAX_PAGE,displayLimit:MAX_PAGE*limit,hasMore:false,windowLimited:false};
  async function evaluateShard(shard){
   try{
    if(!/^\d{1,2}$/.test(shard.shard)||!Number.isSafeInteger(shard.count)||shard.count<0||!Array.isArray(shard.ranges)||shard.ranges.length>10)throw Error('Invalid shard');
@@ -116,9 +127,17 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20,session=
   for(const strength of [true,false]){const queues=new Map(providers.map(source=>[source,ordered.get(source).filter(item=>item.strong===strength)]));while([...queues.values()].some(x=>x.length))for(const source of providers){const queue=queues.get(source);if(queue.length)candidates.push(queue.shift())}}
   // Partial scans may be incomplete due to budget/transport; never cache
   // their candidate sequence or suggest the resulting count is exact.
-  if(session&&exact)plans.set(session,{manifest,key:planKey,candidates,counts:{...counts},matchCount})
+  if(session&&exact)plans.set(session,{manifest,key:planKey,candidates,counts:{...counts},matchCount,displayedByLimit:new Map()})
  }
- const results=[];let displayLimited=false;
+ // Only prior pages in this view and page-size window are compared. The
+ // bounded plan holds URL keys only (not account data or query history), so
+ // revisiting a page is deterministic and source duplicates are never padded.
+ const displayed=exact&&session?plans.get(session)?.displayedByLimit:null;
+ let displayedPages=displayed?.get(limit);
+ if(displayed&&!displayedPages){displayedPages=new Map();displayed.set(limit,displayedPages)}
+ const seenUrls=new Set();
+ if(displayedPages)for(const [priorPage,keys] of displayedPages)if(priorPage<page)for(const key of keys)seenUrls.add(key);
+ const pageUrls=new Set(),results=[];let displayLimited=false;
  const requested=candidates.slice((page-1)*limit,page*limit);
  async function readCandidate(candidate){
   try{
@@ -132,12 +151,15 @@ export async function searchStatic(manifest,query,{load,page=1,limit=20,session=
  // output order, existing transfer caps and the cache's in-flight dedupe.
  for(let i=0;i<requested.length;i+=3){
   for(const row of await Promise.all(requested.slice(i,i+3).map(readCandidate))){
-   if(row)results.push(row);else displayLimited=true;
+   const key=row?catalogURLKey(row.url):"";
+   if(!key||seenUrls.has(key)||pageUrls.has(key)){displayLimited=true;continue}
+   pageUrls.add(key);results.push(row);
   }
  }
+ if(displayedPages)displayedPages.set(page,[...pageUrls]);
  // Refine only this already loaded page: exact title, then leading phrase; stable ties preserve source balance. No new metadata reads.
  const normalizedQuery=terms.join(" ");const titleRank=row=>{const title=String(row.title||"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ")||"";return title===normalizedQuery?2:title.startsWith(normalizedQuery+" ")?1:0};results.sort((a,b)=>titleRank(b)-titleRank(a));
- return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,results,windowLimited:displayLimited||!exact||matchCount>candidates.length,hasMore:exact&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started),reusedQueryPlan:reusePlan}
+ return {indexedCatalogRecords:manifest.indexedCatalogRecords,matches:exact?matchCount:null,exact,providerMatches:counts,page,pageLimit:MAX_PAGE,displayLimit:MAX_PAGE*limit,results,windowLimited:displayLimited||!exact||matchCount>Math.min(candidates.length,MAX_PAGE*limit),hasMore:exact&&page<MAX_PAGE&&candidates.length>page*limit,postingBytes:transferredPostings,documentBytes:transferredDocs,elapsedMilliseconds:Math.round(performance.now()-started),reusedQueryPlan:reusePlan}
 }
 export function sameOriginStaticLoader(baseUrl){
  const base=new URL(baseUrl,location.href);

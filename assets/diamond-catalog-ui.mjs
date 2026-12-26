@@ -1,4 +1,4 @@
-import {searchStatic,sameOriginStaticLoader,createSearchSession} from './diamond-catalog-search.mjs?v=4.2';
+import {searchStatic,sameOriginStaticLoader,createSearchSession} from './diamond-catalog-search.mjs?v=4.3';
 const BASE='/assets/discovery-v4/',PREVIOUS='/assets/discovery-v3/',FALLBACK='/assets/discovery-v2/';
 const knownSources={
  'Wikipedia':{name:'Wikipedia · Dec 2026 nonredirect article title snapshot · CC BY-SA 4.0',url:'https://en.wikipedia.org/wiki/Wikipedia:Copyrights'},
@@ -81,8 +81,10 @@ export function mountCatalog({parent,query,category,isCurrent}){
    updateOverview(scope+(result.exact?new Intl.NumberFormat().format(result.matches)+' catalog matches · '+rows.length+' additional links on page '+page+' · '+count+' indexed records':'Catalog count incomplete · '+count+' indexed records')+' · Separate from live web');
    if(!rows.length)list.append(element('p',result.exact&&result.matches===0?'No matching catalog links.':'No additional unique links on this catalog page.'));
    for(const row of rows){const card=element('article',undefined,'catalog-link');const a=element('a',row.title);a.href=row.url;a.dataset.searchOpenUrl=row.url;const p=element('p',row.snippet,'snippet');const badge=element('span',knownSources[row.source].name,'source');card.append(a,p,badge);list.append(card)}
-   if(result.windowLimited)list.append(element('small','Showing a limited, source-balanced set of catalog links. Refine your search for additional relevant records.'));
-   btn.hidden=true;previous.hidden=page<=1;next.hidden=!result.hasMore||page>=10;
+   const pageLimit=Number.isInteger(result.pageLimit)&&result.pageLimit>=1&&result.pageLimit<=20?result.pageLimit:10;
+   const displayLimit=Number.isInteger(result.displayLimit)&&result.displayLimit>=1&&result.displayLimit<=400?result.displayLimit:pageLimit*20;
+   if(result.windowLimited)list.append(element('small','Browsing is limited to '+new Intl.NumberFormat().format(displayLimit)+' catalog records across '+pageLimit+' pages. Duplicate or unavailable links are omitted. Refine your search for additional relevant records.'));
+   btn.hidden=true;previous.hidden=page<=1;next.hidden=!result.hasMore||page>=pageLimit;
   }catch(error){if(active()){status.textContent='Catalog temporarily unavailable. Your live web results are unchanged.';updateOverview('Catalog temporarily unavailable · Live web results remain separate.')}}
   finally{busy=false;if(active())btn.disabled=previous.disabled=next.disabled=false}
  }
