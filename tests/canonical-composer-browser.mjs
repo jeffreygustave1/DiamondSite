@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const base=(process.env.DIAMONDSITE_URL||'https://diamondsite.pages.dev').replace(/\/$/,'');
 const browser=await chromium.launch({headless:true});
@@ -16,8 +17,8 @@ try{
  await page.route('**/*',route=>route.request().resourceType()==='media'||/tiktok\.com/.test(route.request().url())?route.abort():route.continue());
  await page.route('**/api/assistant',route=>{const body=route.request().postDataJSON();calls.push(body);return route.fulfill({json:{answer:'Canonical Site answer: '+body.message}})});
  await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>Boolean(window.DiamondComposer&&document.querySelector('#siteDiamondOptions[data-diamond-composer]')));
- const shared=await page.request.get('https://diamondchat.pages.dev/diamond-composer.js');assert(shared.ok());assert.match(shared.headers()['cache-control']||'',/no-store|no-cache|max-age=0/);
- assert.equal(await page.locator('script[src="https://diamondchat.pages.dev/diamond-composer.js"]').count(),1);assert.equal(await page.locator('#aiModePicker,#composeScreenShare,#screenShareMenu').count(),0);
+ const shared=await page.request.get('https://diamondchat.pages.dev/diamond-shared-presentation-v1-d35f8d586ecf03feb5d5-diamond-composer.js');assert(shared.ok());assert.match(shared.headers()['cache-control']||'',/immutable/);assert.equal(createHash('sha256').update(await shared.body()).digest('hex'),'12e2c118f033d2ab7c95c8939415234c34efdbb3ee468cd4b5334ef4e91ba06a');
+ assert.equal(await page.locator('script[src="https://diamondchat.pages.dev/diamond-shared-presentation-v1-d35f8d586ecf03feb5d5-diamond-composer.js"][integrity="sha384-O7GpkwjBmxP3Tqr0xtEU3PzdwUDsiBim43bxm2BsKAyf4Bghg5y9uQTqL62PZbQv"][crossorigin="anonymous"]').count(),1);assert.equal(await page.locator('#aiModePicker,#composeScreenShare,#screenShareMenu').count(),0);
  await page.locator('#aiLaunch').click();
  await page.waitForFunction(()=>Boolean(window.DiamondAccountHeader&&document.querySelector('#siteDiamondAccountHeader[data-diamond-account-header]')));
  const account=page.locator('#siteDiamondAccountHeader'),accountButton=account.locator('.diamond-account-header-button'),accountMenu=account.locator('.diamond-account-header-menu');assert.match(await accountButton.locator('img').getAttribute('src'),/diamondchat\.pages\.dev\/api\/brand-logo/);assert.equal(await accountButton.getAttribute('aria-label'),'Open guest account menu');

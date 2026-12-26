@@ -6,11 +6,11 @@ import vm from "node:vm";
 test("DiamondSite mounts canonical DiamondChat composer without copied controls", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const assistant = await readFile(new URL("../functions/api/assistant.js", import.meta.url), "utf8");
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.js"/);
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-composer\.css"/);
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-voice-composer\.js"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-composer\.js"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-composer\.css"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-voice-composer\.js"/);
   assert.match(html, /DiamondComposer\.mount/);
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond-message-renderer\.js/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-message-renderer\.js/);
   assert.match(html, /DiamondMessageRenderer\.render\(node,text\)/);
   assert.match(html, /id="siteDiamondOptions"/);
   assert.match(html, /isMember:\(\)=>false/);
