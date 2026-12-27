@@ -18,7 +18,7 @@ function mount(){
  function allowed(){if(!aiTurnBusy)return true;aiStatus.textContent="Wait for Diamond to finish the current response.";return false;}
  const settings=document.getElementById("aiSettings"),header=aiPanel.querySelector(".ai-head"),context=aiPanel.querySelector(".ai-context");
  const libraryNote=document.createElement("p");libraryNote.hidden=true;libraryNote.textContent="Open your verified DiamondChat workspace for its Library, saved conversations, and approved account tools.";libraryNote.className="settings-group";settings.append(libraryNote);
- siteWorkspaceShell=window.DiamondWorkspaceShell.mount({panel:aiPanel,header,close:aiClose,context,settings,messages:aiMessages,branch:aiBranchToolbar,composer:aiForm,accountHost:document.getElementById("siteDiamondAccountHeader"),
+ siteWorkspaceShell=window.DiamondWorkspaceShell.mount({mode:"embedded",panel:aiPanel,header,close:aiClose,context,settings,messages:aiMessages,branch:aiBranchToolbar,composer:aiForm,accountHost:document.getElementById("siteDiamondAccountHeader"),
   getEntries:entries,hasMessages:()=>aiHistory.length>0,
   onNew:()=>{if(!allowed())return false;if(!aiHistory.length&&!aiPrompt.value.trim()){resetVisual();return true;}keepCurrent();switchTo({id:next++,branchId:0,nextBranch:1,branches:[[0,{label:"Original conversation",history:[]}]],draft:"",label:"New chat"});return true;},
   onSelect:id=>{if(!allowed())return false;if(id===active)return true;const saved=parked.get(id);if(!saved)return false;keepCurrent();switchTo(saved);return true;},
