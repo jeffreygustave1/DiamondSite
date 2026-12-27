@@ -16,19 +16,19 @@ for(const [date,width,scene,calendar] of [["2026-12-25T05:59:40Z",1440,"christma
  await page.waitForFunction(s=>document.documentElement.dataset.diamondScene===s,scene);
  assert.equal(await page.locator("html").getAttribute("data-diamond-celebration"),calendar);
  assert(await page.locator("#homeDiamondScene").isVisible());
- const dialog=await appearance(page),toggle=dialog.getByRole("checkbox",{name:"Automatic holiday backgrounds"});
- assert(await toggle.isChecked());await toggle.uncheck();
- assert.equal(await page.evaluate(()=>DiamondCelebration.isEnabled()),false);
- assert.notEqual(await page.locator("html").getAttribute("data-diamond-scene"),scene);
- assert.equal(await page.locator("html").getAttribute("data-diamond-celebration"),null);
- assert.equal(await page.locator("#siteCelebrationStatus").textContent(),"Holiday backgrounds are off.");
+ const dialog=await appearance(page);
+ assert.equal(await dialog.getByRole("checkbox",{name:"Automatic holiday backgrounds"}).count(),0);
+ assert.equal(await dialog.locator("#siteCelebrationToggle").count(),0);
+ assert.equal(await page.evaluate(()=>DiamondCelebration.setEnabled(false)),false);
+ await page.evaluate(()=>localStorage.setItem("diamond.celebration.enabled.v1","off"));
+ assert.equal(await page.evaluate(()=>DiamondCelebration.isEnabled()),true);
+ assert.equal(await page.locator("html").getAttribute("data-diamond-scene"),scene);
  await dialog.getByRole("button",{name:"Close browser tools"}).click();
- await page.reload();await page.waitForFunction(()=>!!document.documentElement.dataset.diamondScene);
- assert.equal(await page.evaluate(()=>DiamondCelebration.isEnabled()),false);
- assert.notEqual(await page.locator("html").getAttribute("data-diamond-scene"),scene);
- const dialog2=await appearance(page);const box2=dialog2.getByRole("checkbox",{name:"Automatic holiday backgrounds"});
- assert.equal(await box2.isChecked(),false);await box2.check();
- await page.waitForFunction(s=>document.documentElement.dataset.diamondScene===s,scene);
+ await page.reload();await page.waitForFunction(s=>document.documentElement.dataset.diamondScene===s,scene);
+ assert.equal(await page.evaluate(()=>localStorage.getItem("diamond.celebration.enabled.v1")),"off");
+ assert.equal(await page.evaluate(()=>DiamondCelebration.isEnabled()),true);
+ const dialog2=await appearance(page);
+ assert.equal(await dialog2.getByRole("checkbox",{name:"Automatic holiday backgrounds"}).count(),0);
  await dialog2.getByRole("button",{name:"Close browser tools"}).click();
  await page.emulateMedia({forcedColors:"active"});assert.equal(await page.locator("#homeDiamondScene").isVisible(),false);
  await page.emulateMedia({forcedColors:"none"});assert(await page.locator("#homeDiamondScene").isVisible());
@@ -41,6 +41,6 @@ for(const [date,width,scene,calendar] of [["2026-12-25T05:59:40Z",1440,"christma
  await page.waitForFunction(()=>!document.documentElement.dataset.diamondCelebration);
  await page.waitForFunction(s=>document.documentElement.dataset.diamondScene!==s,scene);
  await page.close();
- console.log("PASS "+width+"px actual shared holiday midnight start/end, opt-out and reload, forced colors, website/home navigation");
+ console.log("PASS "+width+"px actual shared holiday midnight start/end, legacy opt-out ignored, reload, forced colors, website/home navigation");
 }
 }finally{await browser.close()}
