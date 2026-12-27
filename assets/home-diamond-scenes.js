@@ -3,7 +3,13 @@
 (function(root){
  "use strict";
  const names={christmas:"Christmas",haiti:"Haitian Flag Day",newyear:"New Year",earth:"Earth Day",summer:"Summer light",autumn:"Autumn gold",winter:"Winter starlight",spring:"Spring bloom",aurora:"Mysterious aurora",ocean:"Ocean at dusk",crystal:"Diamond night",forest:"Forest mist"};
- function holiday(date){const m=date.getMonth()+1,d=date.getDate();if(m===12&&d===25)return "christmas";if(m===5&&d===18)return "haiti";if(m===1&&d===1)return "newyear";if(m===4&&d===22)return "earth";return ""}
+ function holiday(date){
+  // Only the shared owner-approved celebration calendar chooses Christmas/Flag Day.
+  // Existing Site-only New Year/Earth Day illustrations are retained as legacy scenes.
+  const shared=root.DiamondCelebration,selected=shared?.isEnabled()?shared.holiday(date):"";
+  if(selected==="christmas")return "christmas";if(selected==="haitian-flag-day")return "haiti";
+  const m=date.getMonth()+1,d=date.getDate();if(m===1&&d===1)return "newyear";if(m===4&&d===22)return "earth";return ""
+ }
  function number(date){return date.getFullYear()*10000+(date.getMonth()+1)*100+date.getDate()}
  function hash(value){let h=2166136261;for(const c of String(value)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
  function choose(date,{weather=false,news=false,reduced=false}={}){

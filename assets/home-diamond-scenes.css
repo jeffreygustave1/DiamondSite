@@ -78,3 +78,6 @@ html[data-theme=light] #homeDiamondScene[data-scene=christmas] .diamond-scene-ve
  .diamond-christmas-moon{right:8%;top:4%}
  #homeDiamondScene[data-scene=christmas] .diamond-scene-veil{background:linear-gradient(90deg,#08141c25,#08141c62 50%,#08141c25),linear-gradient(180deg,#0914220f,#0b172c38)}
 }
+
+/* Site homepage decoration never overrides high-contrast accessibility. */
+@media(forced-colors:active){#homeDiamondScene{display:none!important}}
