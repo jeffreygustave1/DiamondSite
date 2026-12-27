@@ -18,10 +18,10 @@ test("guest screen status is grounded by trusted Core host adapter with actual A
   const r=await onRequestPost({request,env});assert.equal(r.status,200);const d=await r.json();assert.equal(d.mode,"auto");assert.equal(d.modeRestricted,true);assert.match(d.answer,/Screen sharing is off/);assert.equal(forwarded[0].url,"https://diamond-core-internal/ask");assert.equal(forwarded[0].headers["x-diamond-host-context"],"diamondsite");assert.equal(forwarded[0].body.sitePageContext,undefined);
 });
 
-test("embedded canonical composer is mounted as guest and Site transport remains Auto",async()=>{
+test("embedded canonical composer enables modes only after separately verified Chat account; guest transport remains Auto",async()=>{
  const html=await readFile(new URL("../index.html",import.meta.url),"utf8");
  assert.match(html,/DiamondComposer\.mount/);
- assert.match(html,/isMember:\(\)=>false/);
+ assert.match(html,/isMember:\(\)=>window\.DiamondSiteChatAccount\?\.isConnected\(\)===true/);
  assert.match(html,/mode:'auto',message/);
  assert.doesNotMatch(html,/data-ai-mode=|function setAiMode/);
 });

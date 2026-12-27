@@ -22,7 +22,7 @@ function mount(){
   getEntries:entries,hasMessages:()=>aiHistory.length>0,
   onNew:()=>{if(!allowed())return false;if(!aiHistory.length&&!aiPrompt.value.trim()){resetVisual();return true;}keepCurrent();switchTo({id:next++,branchId:0,nextBranch:1,branches:[[0,{label:"Original conversation",history:[]}]],draft:"",label:"New chat"});return true;},
   onSelect:id=>{if(!allowed())return false;if(id===active)return true;const saved=parked.get(id);if(!saved)return false;keepCurrent();switchTo(saved);return true;},
-  onSettings:open=>{if(open){siteComposer?.close();stopAllScreenSharing();aiPrompt.blur();}else{libraryNote.hidden=true;updateSiteAiBranches();}},
+  onSettings:open=>{if(open){window.DiamondSiteChatAccount?.refresh();siteComposer?.close();stopAllScreenSharing();aiPrompt.blur();}else{libraryNote.hidden=true;updateSiteAiBranches();}},
   onAccount:()=>document.getElementById("siteAiSettingsSignIn")?.click(),
   onLibrary:()=>{libraryNote.hidden=false;document.getElementById("siteAiOpenAccount")?.focus({preventScroll:true});},
   onPrompt:value=>{if(!allowed())return;aiPrompt.value=String(value).slice(0,4000);aiPrompt.dispatchEvent(new Event("input",{bubbles:true}));aiPrompt.focus({preventScroll:true});},
