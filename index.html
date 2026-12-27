@@ -2606,5 +2606,32 @@ function installDiamondTabOrder(strip,reorder){
 <script src="/assets/creator-spotlight-v4.js" defer></script><script src="/assets/fruit-creator-shelf-v3.js" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 <section id="homeScrollOverlay" role="dialog" aria-modal="false" aria-labelledby="homeScrollOverlayTitle" aria-describedby="homeScrollOverlayInfo" hidden><header class="home-scroll-header"><button id="homeScrollDrag" type="button" aria-label="Move Scroll window with arrow keys or drag" title="Drag to move; use arrow keys when focused"><span class="home-scroll-grip" aria-hidden="true">⠿</span><span id="homeScrollOverlayTitle">Scroll</span><small class="home-scroll-drag-label">Drag to move</small></button><button id="homeScrollClose" type="button" aria-label="Close Scroll">×</button></header><div id="homeScrollOverlayInfo" aria-live="polite">DIAMOND originals · Silent previews · Swipe to the next scene</div><div id="homeScrollFrameMount"></div></section><script type="module" src="/assets/home-scroll-overlay-v1.js?v=6"></script>
+<script id="diamondHomeSearchViewportFocus">
+/* Keep the focused homepage search row visible when a narrow visual viewport
+   shrinks. Do not move unfocused pages, desktop views or pinch-zoomed views. */
+(()=>{
+  const query=document.getElementById('query'),main=document.querySelector('body > main');
+  if(!query||!main)return;
+  const viewport=()=>{const v=window.visualViewport;return {height:v?.height??innerHeight,top:v?.offsetTop??0,scale:v?.scale??1}};
+  let previous=viewport().height,frame=0;
+  const reveal=()=>{
+    frame=0;
+    if(document.activeElement!==query||!document.body.classList.contains('browser-newtab-mode')||document.documentElement.clientWidth>820)return;
+    const v=viewport();
+    if(!Number.isFinite(v.height)||!Number.isFinite(v.top)||!Number.isFinite(v.scale)||v.height>600||Math.abs(v.scale-1)>.02)return;
+    const row=query.closest('.search-row')||query,r=row.getBoundingClientRect(),m=main.getBoundingClientRect();
+    const chrome=document.getElementById('browserShell')?.getBoundingClientRect();
+    const top=Math.max(v.top,m.top,chrome?.bottom??0)+8,bottom=Math.min(v.top+v.height,m.bottom)-8;
+    if(bottom-top<r.height)return;
+    const delta=r.bottom>bottom?r.bottom-bottom:r.top<top?r.top-top:0;
+    if(Math.abs(delta)>1)main.scrollTop+=delta;
+  };
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(reveal)};
+  const resized=()=>{const height=viewport().height,shrunk=height<previous-1;previous=height;if(shrunk&&document.activeElement===query)schedule()};
+  query.addEventListener('focus',schedule);
+  window.addEventListener('resize',resized,{passive:true});
+  window.visualViewport?.addEventListener('resize',resized,{passive:true});
+})();
+</script>
 </body>
 </html>
