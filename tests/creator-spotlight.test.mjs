@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {validate,shelfAt,ROTATION_MS,fallback}=require('../assets/creator-spotlight-v4.js');
+const {validate,shelfAt,ROTATION_MS,fallback,embedUrl}=require('../assets/creator-spotlight-v4.js');
 test('three distinct official reviewed titles with no adjacent repeats when stock permits',()=>{
  const items=validate(fallback);assert.equal(items.length,8);
  for(let i=0;i<20;i++){
@@ -19,6 +19,13 @@ test('reopen and time advance: identical epoch yields identical cards; another m
  assert.deepEqual(shelfAt(items,now,1),shelfAt(items,now+ROTATION_MS));
  assert.equal(shelfAt(items.slice(0,2),now).length,2);
  assert.deepEqual(shelfAt([],now),[]);
+});
+test('in-card embed autoplays muted with controls; reduced-motion variant does not autoplay',()=>{
+ const url=new URL(embedUrl('EOLpmYI2A7g'));
+ assert.equal(url.origin+url.pathname,'https://www.youtube-nocookie.com/embed/EOLpmYI2A7g');
+ assert.equal(url.searchParams.get('autoplay'),'1');assert.equal(url.searchParams.get('mute'),'1');
+ assert.equal(url.searchParams.get('playsinline'),'1');assert.equal(url.searchParams.get('controls'),'1');
+ assert.equal(new URL(embedUrl('EOLpmYI2A7g',false)).searchParams.get('autoplay'),null);
 });
 test('reject duplicate invalid metadata and nonexternal playback',()=>{
  const x=fallback.entries[0];

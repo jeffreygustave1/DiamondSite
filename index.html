@@ -1133,7 +1133,10 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
 #homeEntertainment #pineDramaPromo .pinedrama-copy{flex:1;min-width:0}
 </style><style id="diamondCreatorSourceActions">
 #homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-poster{position:relative;cursor:default;min-height:88px}
-#homeEntertainment .creator-poster .creator-watch-badge{pointer-events:none;z-index:4;max-width:calc(100% - 12px);overflow-wrap:anywhere}
+#homeEntertainment .creator-poster .creator-watch-badge{position:absolute;top:6px;left:6px;z-index:4;max-width:calc(100% - 12px);overflow-wrap:anywhere;background:#111d;color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:5px 8px}
+#homeEntertainment .creator-poster iframe.creator-inline-player{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+#homeEntertainment .creator-poster button.creator-sound-button{pointer-events:auto;cursor:pointer;border:1px solid rgba(255,255,255,.35);font:inherit;font-size:11px;font-weight:700}
+#homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-source-link{font-size:12px;opacity:.85;align-self:flex-start;padding:2px 4px}
 #homeEntertainment .creator-poster.creator-image-unavailable{background:linear-gradient(145deg,#3e3028,#201d1d);min-height:88px}
 #homeEntertainment :is(#realisticAIspotlight,#fruitAIspotlight) .creator-shelf .creator-watch-link,#pineDramaPromo .creator-watch-link{border:1px solid rgba(225,190,145,.52);border-radius:10px;background:transparent;display:inline-flex;padding:10px 12px;align-items:center;justify-content:center;min-height:40px;text-decoration:none;font-weight:650}
 #homeEntertainment .creator-watch-link:is(:hover,:focus-visible){border-color:currentColor;text-decoration:underline}
@@ -1353,19 +1356,19 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
             <h3 id="creatorSpotlightTitle">Featured realistic AI dramas</h3>
             <div class="creator-shelf" data-creator-shelf aria-label="Three rotating creator films"></div>
             <noscript><p class="discover-note">Enable JavaScript to browse the rotating creator films, or open the official playlist below.</p></noscript>
-            <a class="creator-watch-link" data-diamond-source-tab="true" data-source-title="BingeBites creator playlist" href="https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg">Open creator playlist · DiamondSite tab</a>
-            <p class="discover-note">The playlist opens in a DiamondSite tab. YouTube’s framing restriction may require explicitly opening the original website to play it.</p>
-            <p class="discover-note creator-disclosure" data-photoreal-note>Inline playback is unavailable for these unapproved creator titles. Watch at source opens a new DiamondSite tab. Continuous in-site video playback requires a verified music-free, authorized film edition; no such stream has been verified for these titles.</p>
+            <a class="creator-watch-link" data-diamond-source-tab="true" data-source-title="BingeBites creator playlist" href="https://www.youtube.com/playlist?list=UUrCM7u5xb9yHw94MzfqzjKg">Play creator playlist inside DiamondSite</a>
+            <p class="discover-note">The playlist plays inside a DiamondSite tab through YouTube’s official player. Use Open on YouTube there if you want the full YouTube site.</p>
+            <p class="discover-note creator-disclosure" data-photoreal-note>These creator dramas autoplay muted inside their card — tap a video for sound and controls. Creator attribution stays on every card, with an Open on YouTube fallback if a video owner disables embedding.</p>
             <p class="discover-note" data-creator-task-status aria-live="polite">Background catalog check starts when this panel is in view.</p><div data-creator-latest class="cinema-catalog-list"></div>
-            <p class="discover-note">To enable continuous inline realistic movies, provide complete authorized video files with verified music-free audio or no soundtrack. Approved films will play in the full-size viewer and advance to the next authorized title.</p>
-            <p class="discover-note" data-creator-status aria-live="polite">Rotating creator spotlights. Each title opens on YouTube.</p>
+            <p class="discover-note">Titles stay put while you watch — they no longer rotate away. Use Previous and Next to browse more creator dramas.</p>
+            <p class="discover-note" data-creator-status aria-live="polite">Creator dramas play inside their card.</p>
             <div class="cinema-actions">
               <button type="button" data-creator-prev aria-label="Previous YouTube drama">‹ Previous</button>
               <button type="button" data-creator-next aria-label="Next YouTube drama">Next ›</button>
               <button type="button" data-creator-pause aria-pressed="false">Pause spotlight</button>
             </div>
             <details class="cinema-catalog" data-creator-browse><summary>Explore creator movies</summary><div data-creator-list class="cinema-catalog-list"></div></details>
-            <div class="spotlight-links"><a data-diamond-source-tab="true" data-source-title="BingeBites Drama" href="https://www.youtube.com/@BingeBitesDrama-m6f">BingeBites Drama · DiamondSite tab</a></div>
+            <div class="spotlight-links"><a data-diamond-source-tab="true" data-source-title="BingeBites Drama" href="https://www.youtube.com/@BingeBitesDrama-m6f">BingeBites Drama · plays inside DiamondSite</a></div>
             <div id="realisticInlineSpotlight" data-cinema-feed="photoreal" hidden>
               <h3 data-feed-title>Photorealistic AI movie</h3><p class="discover-note" data-cinema-live-status>Virtual live · advances on this browser</p><div class="cinema-actions"><button type="button" data-cinema-live>Return to live</button></div><p class="discover-note" data-feed-meta></p><p class="discover-note" data-feed-summary></p>
               <div class="cinema-video-home" data-cinema-video-home><video id="realisticMoviePlayer" class="cinema-video" controls muted playsinline preload="none" aria-label="Full photorealistic AI movie"></video></div>
@@ -1380,11 +1383,11 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
             </div>
           </section>
           <section class="discovery-panel spotlight creator-spotlight" id="fruitAIspotlight" aria-labelledby="fruitShelfTitle">
-            <div class="discovery-panel-title"><span>3D fruit-character AI drama</span><span>CREATOR DISCOVERY · SOURCE LINKS</span></div>
+            <div class="discovery-panel-title"><span>3D fruit-character AI drama</span><span>CREATOR DISCOVERY · PLAYS IN CARD</span></div>
             <h3 id="fruitShelfTitle">Discover 3D animated short dramas</h3>
-            <div class="creator-shelf" data-fruit-creator-shelf aria-label="Verified external 3D animated creator films"></div>
-            <p class="discover-note" data-fruit-creator-status aria-live="polite">Discovering reviewed creator links.</p><div class="spotlight-links"><a data-diamond-source-tab="true" data-source-title="Fruvella AI featured drama" href="https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd">Watch featured Fruvella AI · DiamondSite tab</a><a data-diamond-source-tab="true" data-source-title="Fruvella AI" href="https://www.youtube.com/@FruvellaAii">More from Fruvella AI · DiamondSite tab</a><a data-diamond-external-source="true" href="https://fruitloveisland.ai/episodes/" target="_blank" rel="noopener noreferrer">AI Cinema episode guide archive ↗</a></div>
-            <p class="discover-note">Inline playback is unavailable for these unapproved creator titles. Watch at source opens a new DiamondSite tab; YouTube may require an explicit Open original site action.</p>
+            <div class="creator-shelf" data-fruit-creator-shelf aria-label="3D animated creator films playing in their card"></div>
+            <p class="discover-note" data-fruit-creator-status aria-live="polite">Discovering reviewed creator links.</p><div class="spotlight-links"><a data-diamond-source-tab="true" data-source-title="Fruvella AI featured drama" href="https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd">Watch featured Fruvella AI inside DiamondSite</a><a data-diamond-source-tab="true" data-source-title="Fruvella AI" href="https://www.youtube.com/@FruvellaAii">More from Fruvella AI · plays inside DiamondSite</a><a data-diamond-external-source="true" href="https://fruitloveisland.ai/episodes/" target="_blank" rel="noopener noreferrer">AI Cinema episode guide archive ↗</a></div>
+            <p class="discover-note">These 3D dramas autoplay muted inside their card — tap a video for sound and controls, or use Open on YouTube on a card for the original page.</p>
           </section>
 
           <section class="discovery-panel spotlight" id="pineDramaPromo" aria-labelledby="pineDramaTitle">
@@ -1882,7 +1885,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       const q=input.value.trim();
       if(!q)return;
       if(mobileBrowserChrome.matches)input.blur();
-      if(kind==='all'&&!/^youtube$/i.test(q)&&youtubeDestination(normalizeBrowserUrl(q))){
+      if(kind==='all'&&youtubeDestination(normalizeBrowserUrl(q))){
         openInDiamondBrowser(q);
         return;
       }
@@ -2100,7 +2103,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     function httpBrowserUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}}
     // Only older persisted entries may need their previous embedded preview URL
     // converted back into a publisher destination. New navigation retains the full URL.
-    function browserOriginalUrl(value){const safe=httpBrowserUrl(value);if(!safe)return '';const u=new URL(safe),id=u.hostname==='www.youtube-nocookie.com'&&u.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})$/);return id?'https://www.youtube.com/watch?v='+id[1]:safe}
+    function browserOriginalUrl(value){const safe=httpBrowserUrl(value);if(!safe)return '';const u=new URL(safe);if(u.hostname==='www.youtube-nocookie.com'||u.hostname==='www.youtube.com'){const id=u.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})$/);if(id)return 'https://www.youtube.com/watch?v='+id[1];if(u.pathname==='/embed/videoseries'&&u.searchParams.get('list'))return 'https://www.youtube.com/playlist?list='+encodeURIComponent(u.searchParams.get('list'))}return safe}
     function youtubeDestination(value){
       const safe=httpBrowserUrl(value);
       if(!safe)return null;
@@ -2119,91 +2122,108 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     function youtubePlayerDestination(url){
       return url.protocol==='https:'&&!url.port&&['www.youtube.com','youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(url.hostname)&&/^\/embed\/(?:[A-Za-z0-9_-]{11}|videoseries)\/?$/.test(url.pathname);
     }
+    const YOUTUBE_FEATURED_PLAYLIST='UUrCM7u5xb9yHw94MzfqzjKg';
+    const YOUTUBE_KNOWN_CHANNEL_PLAYLISTS={'@bingebitesdrama-m6f':YOUTUBE_FEATURED_PLAYLIST,'@fruvellaaii':'UUumI0i5Soy-ZcUb9Hdnvzmg'};
+    function youtubeEmbedPlayer(path,extra={}){
+      const player=new URL('https://www.youtube-nocookie.com/embed/'+path);
+      player.searchParams.set('autoplay','1');player.searchParams.set('mute','1');
+      player.searchParams.set('playsinline','1');player.searchParams.set('controls','1');
+      player.searchParams.set('rel','0');player.searchParams.set('enablejsapi','1');
+      for(const [key,value] of Object.entries(extra))if(value)player.searchParams.set(key,value);
+      return player.href;
+    }
+    /* Typing YouTube opens inside DiamondSite through YouTube's official
+       embed player. YouTube's homepage/feed cannot be framed, so they map to
+       the featured creator playlist player, with Open on YouTube as the
+       fallback for the full site. */
     function youtubeVideoPreview(value){
       const url=youtubeDestination(value);
       if(!url||url.port)return '';
-      let id;
-      if(url.hostname==='youtu.be'){
-        id=url.pathname.match(/^\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
-      }else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)){
-        id=url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|live)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+      const host=url.hostname.toLowerCase();
+      const playlist=url.searchParams.get('list');
+      const validList=playlist&&/^[A-Za-z0-9_-]{2,80}$/.test(playlist)?playlist:'';
+      if(host==='youtu.be'||host.endsWith('youtube-nocookie.com')){
+        const id=url.pathname.match(/^\/(?:embed\/)?([A-Za-z0-9_-]{11})\/?$/)?.[1];
+        if(id)return youtubeEmbedPlayer(id,{list:validList});
+        if(url.pathname==='/embed/videoseries'&&validList)return youtubeEmbedPlayer('videoseries',{list:validList});
+        return '';
       }
+      if(host!=='youtube.com'&&!host.endsWith('.youtube.com'))return '';
+      if(url.pathname==='/'||url.pathname.startsWith('/feed/'))
+        return youtubeEmbedPlayer('videoseries',{list:YOUTUBE_FEATURED_PLAYLIST});
+      if(url.pathname==='/playlist')
+        return validList?youtubeEmbedPlayer('videoseries',{list:validList}):'';
+      const handle=url.pathname.match(/^\/(@[A-Za-z0-9_.-]{1,80})\/?$/)?.[1]?.toLowerCase();
+      if(handle)return YOUTUBE_KNOWN_CHANNEL_PLAYLISTS[handle]?youtubeEmbedPlayer('videoseries',{list:YOUTUBE_KNOWN_CHANNEL_PLAYLISTS[handle]}):'';
+      const channel=url.pathname.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})\/?$/)?.[1];
+      if(channel)return youtubeEmbedPlayer('videoseries',{list:'UU'+channel.slice(2)});
+      let id;
+      if(url.pathname==='/watch')id=url.searchParams.get('v');
+      else id=url.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
       if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return '';
-      const player=new URL('https://www.youtube-nocookie.com/embed/'+id);
       const timestamp=url.searchParams.get('start')||url.searchParams.get('t');
       const parts=timestamp?.match(/^(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s)?$/);
       const start=/^\d{1,6}$/.test(timestamp||'')?Number(timestamp):parts?(Number(parts[1]||0)*3600+Number(parts[2]||0)*60+Number(parts[3]||0)):0;
-      if(start>0)player.searchParams.set('start',start);
-      const playlist=url.searchParams.get('list');
-      if(playlist&&/^[A-Za-z0-9_-]{2,80}$/.test(playlist))player.searchParams.set('list',playlist);
-      return player.href;
+      return youtubeEmbedPlayer(id,{start:start>0?String(start):'',list:validList});
     }
-    function youtubeShortLink(value){return youtubeDestination(value)?.hostname==='youtu.be'}
-    function browserRequiresTopLevel(value){return browserIsKnownRestricted(value)||youtubeShortLink(value)}
-    // Match full-site destinations whose publisher requires a top-level page.
-    // An iframe load event cannot establish the reason a cross-origin page is blank.
+    function browserRequiresTopLevel(value){return browserIsKnownRestricted(value)}
+    // Destinations that refuse to be displayed inside other websites
+    // (X-Frame-Options / CSP frame-ancestors). These get an immediate clean
+    // fallback card instead of a blank page. YouTube is not on this list:
+    // anything with an official embed route plays inside DiamondSite, and
+    // only YouTube pages with no embed route fall back. Unknown sites are
+    // still tried in the viewer with an original-site link.
+    const BROWSER_BLOCKED_SITES={'chatgpt.com':'ChatGPT','google.com':'Google','www.google.com':'Google','facebook.com':'Facebook','www.facebook.com':'Facebook','instagram.com':'Instagram','www.instagram.com':'Instagram','x.com':'X','twitter.com':'X','linkedin.com':'LinkedIn','www.linkedin.com':'LinkedIn'};
+    function browserBlockedSiteLabel(value){
+      if(youtubeDestination(value))return 'YouTube';
+      try{return BROWSER_BLOCKED_SITES[new URL(value).hostname.toLowerCase()]||''}catch{return ''}
+    }
     function browserIsKnownRestricted(value){
-      const youtube=youtubeDestination(value);
-      if(youtube)return youtube.hostname!=='youtu.be'&&!youtubePlayerDestination(youtube);
-      try{const url=new URL(value);return url.hostname==='chatgpt.com'&&!url.pathname.startsWith('/embed/')}catch{return false}
+      if(youtubeDestination(value))return !youtubeVideoPreview(value);
+      try{const url=new URL(value);return Boolean(BROWSER_BLOCKED_SITES[url.hostname.toLowerCase()])&&!url.pathname.startsWith('/embed/')}catch{return false}
     }
     let browserViewRequestId=0;
     function showBrowserDestination(tab,entry,forceReload=false){
       const url=entry?.url||tab.url,original=httpBrowserUrl(entry?.originalUrl)||browserOriginalUrl(url),viewId=++browserViewRequestId;if(!original){hideBrowserFrames();browserNote.hidden=false;browserNote.classList.add('restricted','show');browserNote.textContent='This saved address is not a supported HTTP or HTTPS website.';return;}
       const youtube=youtubeDestination(original);
-      const desktopYouTube=windowsDesktopYouTubeLink(youtube);
+      const previewUrl=youtubeVideoPreview(original)||url;
       browserOriginal.href=original;
       browserOriginal.hidden=false;
       const fallback=document.getElementById("browserTopLevelFallback");
       fallback.hidden=false;
       fallback.href=original;
-      fallback.target=youtube&&!desktopYouTube?'_self':'_blank';
-      fallback.textContent=youtube?'Open on YouTube':'Open full website ↗';
-      const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(url),restricted=browserRequiresTopLevel(url),nativeRejected=entry?.nativeRejected===true;
+      fallback.target='_blank';
+      fallback.textContent=youtube?'Open on YouTube ↗':'Open full website ↗';
+      const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(previewUrl),restricted=browserRequiresTopLevel(previewUrl),nativeRejected=entry?.nativeRejected===true&&!youtube;
       document.getElementById("browserNavigationHelp").hidden=false;
       const help=document.getElementById("browserNavigationExplanation");
-      if(desktopYouTube)help.textContent='Full YouTube opens in DiamondSite Desktop.';
-      else help.textContent=youtube&&!restricted&&!nativeRejected?'YouTube player':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"Full website requires a browser tab.":"Embedded preview - full website opens in a separate tab.";
+      help.textContent=youtube&&!restricted?'YouTube player — playing inside DiamondSite':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"This site can't display inside DiamondSite.":"Embedded preview - full website opens in a separate tab.";
       browserNote.hidden=false;browserNote.classList.remove('restricted','show','session-refresh');
       browserNote.dataset.embedStatus=verifiedRestriction?'verified-restriction':restricted?'top-level-link':nativeRejected?'native-unavailable':'unknown';
       if(restricted||nativeRejected){
         browserNote.replaceChildren();
         const explanation=document.createElement('p');
+        const label=browserBlockedSiteLabel(original)||new URL(original).hostname;
+        explanation.textContent=nativeRejected?'Use the link to open the full website in your browser.':label+" doesn't allow itself to be displayed inside other websites."+(label==='ChatGPT'?' You can chat with DIAMOND AI right here in DiamondSite, or open ChatGPT externally.':'');
         const originalLink=document.createElement('a');
         originalLink.href=original;
         originalLink.target='_blank';
         originalLink.rel='noopener noreferrer';
-        originalLink.className='browser-blocked-original';
-        if(youtube){
-          explanation.textContent=desktopYouTube?'Open the full YouTube page with your DiamondSite toolbar.':'Use your browser’s Back button to return to your DiamondSite tabs.';
-          const openHere=document.createElement('a');
-          openHere.href=desktopYouTube||original;
-          openHere.target='_self';
-          openHere.className='browser-youtube-open';
-          openHere.textContent=desktopYouTube?'Open in DiamondSite Desktop':'Open YouTube';
-          originalLink.textContent='Open in new tab ↗';
-          originalLink.setAttribute('aria-label','Open YouTube in a new tab');
-          const actions=document.createElement('div');
-          actions.className='browser-youtube-actions';
-          actions.append(openHere,originalLink);
-          browserNote.append(explanation,actions);
-        }else{
-          explanation.textContent=nativeRejected?'Use the link to open the full website in your browser.':new URL(url).hostname+' requires a separate browser tab.';
-          originalLink.textContent='Open original website ↗';
-          originalLink.setAttribute('aria-label','Open original website in your device browser');
-          browserNote.append(explanation,originalLink);
-        }
+        originalLink.className='browser-blocked-original browser-youtube-open';
+        originalLink.textContent='Open '+label+' externally ↗';
+        originalLink.setAttribute('aria-label','Open '+label+' in a new tab');
+        browserNote.append(explanation,originalLink);
         browserNote.classList.add('restricted','show');frame.hidden=true;if(frame.getAttribute('src'))frame.removeAttribute('src');return;
       }
       // Unknown is not blocked. Attempt the actual URL, and leave the original
       // link accessible even if Safari/network/publisher policy prevents display.
       frame.hidden=false;
       browserNote.textContent='If this page is blank or unavailable, use Open original site. DiamondSite cannot verify cross-origin page loading.';
-      if(forceReload||frame.getAttribute('src')!==url){
+      if(forceReload||frame.getAttribute('src')!==previewUrl){
         browserNote.dataset.embedStatus='loading';
         const current=()=>viewId===browserViewRequestId&&browserFrame===frame&&document.body.classList.contains('browser-mode');
         frame.addEventListener('load',()=>{if(current()){browserNote.dataset.embedStatus='unknown';browserNote.classList.remove('show')}},{once:true});
-        frame.src=url;
+        frame.src=previewUrl;
         setTimeout(()=>{if(current()&&browserNote.dataset.embedStatus==='loading'){browserNote.dataset.embedStatus='unknown';browserNote.classList.add('show');setTimeout(()=>{if(current())browserNote.classList.remove('show')},6500)}},8000);
       }
     }
@@ -2255,19 +2275,20 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
           const safe=normalizeBrowserUrl(value);if(!safe){browserNotice('Enter a valid website address or search phrase.');return}
           paneEpoch++;nativeFailedFor='';currentOriginal=httpBrowserUrl(originalOverride)||httpBrowserUrl(safe);
           const youtube=youtubeDestination(currentOriginal);
-          const preview=originalOverride?safe:youtubeVideoPreview(safe)||safe;
+          const preview=youtubeVideoPreview(currentOriginal)||youtubeVideoPreview(safe)||safe;
           address.value=currentOriginal;
           fallbackLink.href=currentOriginal;
-          fallbackLink.target=youtube?'_self':'_blank';
-          fallbackLink.textContent=youtube?'Open on YouTube':'Open full website ↗';
+          fallbackLink.target='_blank';
+          const blockedLabel=browserBlockedSiteLabel(currentOriginal);
+          fallbackLink.textContent=youtube?'Open on YouTube ↗':blockedLabel?'Open '+blockedLabel+' externally ↗':'Open full website ↗';
           fallback.hidden=false;
           if(browserRequiresTopLevel(preview)){
             frame.hidden=true;frame.removeAttribute('src');empty.hidden=false;
-            empty.textContent=youtube?'Open the full YouTube site in your browser.':'This full website requires a browser tab.';
-            fallbackStatus.textContent=youtube?'Use Back to return to DiamondSite.':'Full website opens in a separate tab.';
+            empty.textContent=(blockedLabel||new URL(currentOriginal).hostname)+" doesn't allow itself to be displayed inside other websites.";
+            fallbackStatus.textContent='Open it externally with the link above.';
           }else{
             empty.hidden=true;frame.hidden=false;frame.src=preview;
-            fallbackStatus.textContent=youtube?'YouTube player':'Embedded preview. If blank, use the full website link.';
+            fallbackStatus.textContent=youtube?'YouTube player — playing inside DiamondSite':'Embedded preview. If blank, use the full website link.';
           }
         };
         const navigate=()=>show(address.value);
@@ -2284,7 +2305,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       browserFrameWrap.append(root);browserSplitLayout=root;
       browserNotice('Split screen is open. Each pane has its own address bar.');
     }
-    function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(/^youtube$/i.test(raw))return 'https://www.youtube.com/';if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}return httpBrowserUrl(raw)||null}
+    function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(/^youtube$/i.test(raw))return 'https://www.youtube.com/';if(/^@(bingebitesdrama-m6f|fruvellaaii)$/i.test(raw))return 'https://www.youtube.com/'+raw;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}return httpBrowserUrl(raw)||null}
     const diamondTabIcons=Object.freeze({
       'diamondsite.pages.dev':'/assets/diamondsite-tab.gif?v=share-original-20261222-2',
       'diamondchat.pages.dev':'https://diamondchat.pages.dev/diamondchat-tab.gif?v=yaw-20261224-1',
@@ -2379,7 +2400,7 @@ function installDiamondTabOrder(strip,reorder){
       if(!safe)return;
       const original=browserOriginalUrl(safe),request=++nativeHandoffEpoch;
       if(!original)return;
-      if(push&&!nativeRejected&&nativeTopLevelAvailable()){
+      if(push&&!nativeRejected&&!sourceOnly&&!youtubeVideoPreview(safe)&&nativeTopLevelAvailable()){
         const tab=activeTab(),index=tab.index,entry=tab.history[index],view=tab.viewType;
         const recover=()=>{
           if(request!==nativeHandoffEpoch||activeTab()!==tab||tab.index!==index||tab.history[index]!==entry||tab.viewType!==view)return;
@@ -2390,7 +2411,7 @@ function installDiamondTabOrder(strip,reorder){
       const tab=activeTab();
       if(tab.history.length===0&&tab.viewType!=='search'){tab.history.push({type:'newtab',title:'New tab'});tab.index=0}
       if(tab.viewType==='search'&&(!tab.history[tab.index]||tab.history[tab.index].type!=='search'))saveSearchState();
-      const preview=sourceOnly||nativeRejected?safe:youtubeVideoPreview(safe)||safe;
+      const preview=youtubeVideoPreview(safe)||safe;
       tab.url=preview;
       tab.title=title||new URL(original).hostname;
       const entry={type:'website',url:preview,originalUrl:original,title:tab.title};
@@ -2404,19 +2425,20 @@ function installDiamondTabOrder(strip,reorder){
       persistBrowserSession();
       showBrowserTab(tab,true);
     }
-    // Creator recommendations are metadata, not approved inline streams. Keep
-    // the original YouTube destination in a DiamondSite tab, never convert
-    // these source links to an embedded media player or launch an OS window.
+    // Creator source links open YouTube's official embed player inside a
+    // DiamondSite tab (autoplaying muted), never an OS window. The canonical
+    // original URL is kept for the address bar and Open on YouTube fallback.
     function normalizeCreatorSourceUrl(value){try{
       const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
-      const host=u.hostname.toLowerCase();if(host==='youtu.be'){const id=u.pathname.replace(/^\//,'');return /^[A-Za-z0-9_-]{11}$/.test(id)?'https://www.youtube.com/watch?v='+id:null}
-      if(host!=='youtube.com'&&host!=='www.youtube.com')return null;
-      if(u.pathname==='/watch'){const id=u.searchParams.get('v');return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id:null}
+      const host=u.hostname.toLowerCase();if(host==='youtu.be'){const id=u.pathname.replace(/^\//,'').replace(/\/$/,'');return /^[A-Za-z0-9_-]{11}$/.test(id)?'https://www.youtube.com/watch?v='+id:null}
+      if(host!=='youtube.com'&&!host.endsWith('.youtube.com'))return null;
+      if(u.pathname==='/watch'){const id=u.searchParams.get('v');return /^[A-Za-z0-9_-]{11}$/.test(id||'')?'https://www.youtube.com/watch?v='+id+(u.searchParams.get('list')?'&list='+encodeURIComponent(u.searchParams.get('list')):''):null}
+      const short=u.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{11})\/?$/);if(short)return 'https://www.youtube.com/watch?v='+short[1];
       if(u.pathname==='/playlist'){const id=u.searchParams.get('list');return /^[A-Za-z0-9_-]{2,80}$/.test(id||'')?'https://www.youtube.com/playlist?list='+id:null}
       if(/^\/@[A-Za-z0-9_.-]{1,80}\/?$/.test(u.pathname)||/^\/channel\/[A-Za-z0-9_-]{1,80}\/?$/.test(u.pathname))return 'https://www.youtube.com'+u.pathname;
       return null;
     }catch{return null}}
-    function openCreatorSource(value,title){const url=normalizeCreatorSourceUrl(value);if(!url)return false;if(!nativeTopLevelAvailable())createBrowserTab();openInDiamondBrowser(url,title||'YouTube source',true,true);return true}
+    function openCreatorSource(value,title){const url=normalizeCreatorSourceUrl(value);if(!url)return false;createBrowserTab();openInDiamondBrowser(url,title||'YouTube source',true,true);return true}
     document.addEventListener('click',event=>{const anchor=event.target.closest?.('a[data-diamond-source-tab]');if(!anchor)return;event.preventDefault();event.stopPropagation();openCreatorSource(anchor.href,anchor.dataset.sourceTitle||anchor.textContent.trim())},true);
     function cancelTargetTabRefresh(id){const pending=targetTabRefreshes.get(id);if(pending?.controller)pending.controller.abort();targetTabRefreshes.delete(id)}
     function safeTabSearchRefreshKind(value){return ['all','web','news','images','videos','maps','shopping','ai'].includes(value)?value:'all'}
@@ -2490,9 +2512,7 @@ function installDiamondTabOrder(strip,reorder){
         input.value=intent.query;kind='all';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='all')));runSearch(intent.query);return;
       }
       if(intent.kind==='navigate'||intent.kind==='youtube-search'){
-        const url=new URL(intent.url),host=url.hostname.toLowerCase();
-        if((host==='youtu.be'||host.endsWith('.youtube-nocookie.com')||host==='youtube-nocookie.com'||host==='youtube.com'||host.endsWith('.youtube.com'))&&/^\/(?:watch|shorts|live|embed)(?:\/|$)/.test(url.pathname))throw Error('Open the official YouTube search page instead.');
-        if(host==='youtu.be')throw Error('Open the official YouTube search page instead.');
+        const url=new URL(intent.url);
         openInDiamondBrowser(url.href,url.hostname);return;
       }
       throw Error('Unsupported voice command');
@@ -2728,7 +2748,7 @@ function installDiamondTabOrder(strip,reorder){
 (()=>{const layout=document.getElementById('homeSearchLayout'),chat=document.getElementById('homeCommunityCard'),eyebrow=document.querySelector('.intro .eyebrow'),preview=document.getElementById('original3dPreview'),fruit=document.getElementById('fruitAIspotlight'),realistic=document.getElementById('realisticAIspotlight'),haiti=document.getElementById('homeHaitiSpotlight'),promo=document.getElementById('pineDramaPromo');if(!layout||!chat||!eyebrow||!preview||!fruit||!realistic||!haiti||!promo)return;const origin=document.createComment('Shared original/fruit media shelf location'),chatOrigin=document.createComment('Community panel position'),haitiOrigin=document.createComment('Haiti spotlight location'),promoOrigin=document.createComment('Featured app location');preview.before(origin);chat.before(chatOrigin);haiti.before(haitiOrigin);promo.before(promoOrigin);const group=document.createElement('section');group.id='homePreviewMediaGroup';group.setAttribute('aria-label','Original 3D previews and related fruit-character dramas');origin.after(group);group.append(preview,fruit,realistic);const left=document.createElement('div');left.id='homeLeftStack';left.hidden=true;layout.append(left);for(const [selector,label] of [['[data-haiti-spotlight]','Haiti culture photos'],['[data-haiti-football]','Haiti football updates']]){const list=haiti.querySelector(selector);if(!list)continue;const tools=document.createElement('div');tools.className='haiti-scroll-tools';tools.hidden=true;const previous=document.createElement('button'),next=document.createElement('button'),name=document.createElement('small');previous.type=next.type='button';previous.textContent='Previous';next.textContent='More';previous.setAttribute('aria-label','Previous '+label);next.setAttribute('aria-label','More '+label);name.textContent=label;const move=dir=>list.scrollBy({left:Math.max(140,list.clientWidth*.8)*dir,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});previous.onclick=()=>move(-1);next.onclick=()=>move(1);tools.append(previous,name,next);list.before(tools);list.setAttribute('aria-label',label);list.tabIndex=0;tools.dataset.sideTools='true'}let frame=0;const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(update)};function update(){const desktop=innerWidth>=1280&&document.body.classList.contains('browser-newtab-mode');const discover=document.documentElement.dataset.hideDiscover!=='true';if(desktop){if(group.parentNode!==layout)layout.append(group);left.hidden=false;if(chat.parentNode!==left)left.prepend(chat);if(discover){if(haiti.parentNode!==left)left.append(haiti);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=false)}else if(haiti.parentNode===left)haitiOrigin.after(haiti);const offset=parseFloat(left.style.getPropertyValue('--community-top-align'))||0,rect=chat.getBoundingClientRect(),target=eyebrow.getBoundingClientRect().top;left.style.setProperty('--community-top-align',Math.round(target-(rect.top-offset))+'px');const room=group.getBoundingClientRect().bottom-haiti.getBoundingClientRect().bottom;if(discover&&room>=150){if(promo.parentNode!==left)left.append(promo)}else if(promo.parentNode===left)promoOrigin.after(promo)}else{left.style.removeProperty('--community-top-align');if(chat.parentNode===left)chatOrigin.after(chat);if(haiti.parentNode===left)haitiOrigin.after(haiti);if(promo.parentNode===left)promoOrigin.after(promo);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=true);left.hidden=true;if(group.parentNode===layout)origin.after(group)}group.hidden=document.documentElement.dataset.hideCinema==='true'&&document.documentElement.dataset.hideDrama==='true'}window.addEventListener('resize',schedule);window.addEventListener('load',schedule,{once:true});const ro=new ResizeObserver(schedule);[layout,chat,eyebrow,group,haiti].forEach(x=>ro.observe(x));const mo=new MutationObserver(schedule);mo.observe(document.body,{attributes:true,attributeFilter:['class']});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-hide-cinema','data-hide-drama','data-hide-discover']});schedule()})();
 </script><script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
-<script src="/assets/creator-spotlight-v4.js" defer></script><script src="/assets/fruit-creator-shelf-v3.js" defer></script>
+<script src="/assets/creator-spotlight-v4.js?v=inline-autoplay-20261229" defer></script><script src="/assets/fruit-creator-shelf-v3.js?v=inline-autoplay-20261229" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 <section id="homeScrollOverlay" role="dialog" aria-modal="false" aria-labelledby="homeScrollOverlayTitle" aria-describedby="homeScrollOverlayInfo" hidden><header class="home-scroll-header"><button id="homeScrollDrag" type="button" aria-label="Move Scroll window with arrow keys or drag" title="Drag to move; use arrow keys when focused"><span class="home-scroll-grip" aria-hidden="true">⠿</span><span id="homeScrollOverlayTitle">Scroll</span><small class="home-scroll-drag-label">Drag to move</small></button><button id="homeScrollClose" type="button" aria-label="Close Scroll">×</button></header><div id="homeScrollOverlayInfo" aria-live="polite">DIAMOND originals · Silent previews · Swipe to the next scene</div><div id="homeScrollFrameMount"></div></section><script type="module" src="/assets/home-scroll-overlay-v1.js?v=6"></script>
 <script id="diamondHomeSearchViewportFocus">
