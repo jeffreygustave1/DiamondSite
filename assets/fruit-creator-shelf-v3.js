@@ -1,7 +1,9 @@
 /* Static public creator metadata. At the site owner's instruction these
-   titles play in their card through YouTube's official embed player (muted
-   autoplay, tap for sound), with attribution and an Open on YouTube fallback.
-   Cards never auto-rotate away while playing. */
+   titles autoplay muted in their card through YouTube's official embed
+   player (member taps to unmute one card), with attribution and an Open on
+   YouTube fallback. When a title finishes, the next unseen title loads in
+   its place; nothing repeats until the whole catalog has played. Player
+   handshake/queue logic lives in diamond-drama-player.js. */
 (function(){
 'use strict';
 // Reviewed creator links: official channel UCumI0i5Soy-ZcUb9Hdnvzmg;
@@ -12,35 +14,35 @@ const entries=[
     "meta": "Fruvella AI · Fruit drama · 15:03",
     "url": "https://youtu.be/gN_iAbWjsk8?is=KBS7_o9jl0BobXCd",
     "image": "https://i.ytimg.com/vi/gN_iAbWjsk8/hqdefault.jpg",
-    "label": "Play in card · muted"
+    "label": "Autoplays muted · tap for sound"
   },
   {
     "title": "Everyone Mocked the Ugly Lemon Twin…",
     "meta": "Fruvella AI · Fruit drama",
     "url": "https://www.youtube.com/watch?v=FAZ0fSw2x9U",
     "image": "https://i.ytimg.com/vi/FAZ0fSw2x9U/hqdefault.jpg",
-    "label": "Play in card · muted"
+    "label": "Autoplays muted · tap for sound"
   },
   {
     "title": "Her Fiancé Was Secretly Dating Her Mother…",
     "meta": "Fruvella AI · Fruit drama",
     "url": "https://www.youtube.com/watch?v=jOt5QHndUpM",
     "image": "https://i.ytimg.com/vi/jOt5QHndUpM/hqdefault.jpg",
-    "label": "Play in card · muted"
+    "label": "Autoplays muted · tap for sound"
   },
   {
     "title": "He Invited His Ex to His Wedding as a Waitress…",
     "meta": "Fruvella AI · Fruit drama",
     "url": "https://www.youtube.com/watch?v=m_BU4qI731c",
     "image": "https://i.ytimg.com/vi/m_BU4qI731c/hqdefault.jpg",
-    "label": "Play in card · muted"
+    "label": "Autoplays muted · tap for sound"
   },
   {
     "title": "She Married a Stranger to Save Her Family…",
     "meta": "Fruvella AI · Fruit drama",
     "url": "https://www.youtube.com/watch?v=OrHwwCUmXeU",
     "image": "https://i.ytimg.com/vi/OrHwwCUmXeU/hqdefault.jpg",
-    "label": "Play in card · muted"
+    "label": "Autoplays muted · tap for sound"
   }
 ];
 const ROTATION_MS=60000;
@@ -50,62 +52,102 @@ function current(now=Date.now(),offset=0){
  return Array.from({length:3},(_,i)=>entries[(start+i)%entries.length]);
 }
 const videoId=url=>{try{const u=new URL(url);const id=u.hostname==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v');return /^[A-Za-z0-9_-]{11}$/.test(id||'')?id:''}catch{return ''}};
-const embedUrl=(url,autoplay=true)=>{const id=videoId(url);return id?'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1&controls=1&rel=0&enablejsapi=1'+(autoplay?'&autoplay=1&mute=1':''):''};
-const playerCommand=(frame,func)=>{try{frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args:[]}),'https://www.youtube-nocookie.com')}catch{}};
-if(typeof module!=='undefined'&&module.exports){module.exports={entries,current,ROTATION_MS,videoId,embedUrl};return}
+const sharedPlayer=typeof module!=='undefined'&&module.exports?require('./diamond-drama-player.js'):(typeof window!=='undefined'?window.DiamondDramaPlayer:null);
+const embedUrl=(url,autoplay=true)=>{const id=videoId(url);return id?sharedPlayer.embedUrl(id,{autoplay,muted:true,origin:typeof window!=='undefined'?window.location.origin:undefined}):''};
+if(typeof module!=='undefined'&&module.exports){module.exports={entries,current,ROTATION_MS,videoId,embedUrl,chooseNextId:sharedPlayer.chooseNextId,initialSelection:sharedPlayer.initialSelection};return}
 const shelf=document.querySelector('[data-fruit-creator-shelf]');if(!shelf)return;
 const root=shelf.closest('section')||shelf.parentElement, status=root.querySelector('[data-fruit-creator-status]');
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
-let visible=!('IntersectionObserver'in window),paused=reducedMotion,hover=false,focused=false,shown='',offset=0,shelfEpoch=Math.floor(Date.now()/86400000)*86400000,playerObserver=null;
-const clear=()=>{};
-/* No timed rotation: a playing card must never be cut off. */
+const PLAYED_KEY='diamondsite-fruit-played-v1';
+let paused=reducedMotion,playerObserver=null;
+let played=sharedPlayer.loadPlayed(PLAYED_KEY),currentIds=[],history=[],historyIndex=-1;
+const players=new Map(),slotStates=[];
+const entryById=id=>entries.find(x=>videoId(x.url)===id);
+const persistPlayed=()=>sharedPlayer.savePlayed(PLAYED_KEY,played);
+function link(x,cls){const a=document.createElement('a');a.href=x.url;a.className=cls;a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;return a}
+function updateBadge(state,x,s){
+ if(s.playing&&!s.muted){state.badge.textContent='🔊 Sound on · tap to mute';state.badge.setAttribute('aria-label','Mute '+x.title)}
+ else if(s.playing){state.badge.textContent='🔇 Playing muted · tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
+ else if(reducedMotion&&!s.started){state.badge.textContent='Tap play · plays in card';state.badge.setAttribute('aria-label','Play '+x.title+' in this card')}
+ else{state.badge.textContent='🔇 Tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
+}
+function applyItem(state,x){
+ state.x=x;state.card.dataset.creatorId=videoId(x.url);
+ state.image.hidden=false;state.poster.classList.remove('creator-image-unavailable');
+ state.image.src=x.image;state.image.alt=x.title+' — creator still image';
+ state.frame.title=x.title+' — plays in this card';state.frame.dataset.videoId=videoId(x.url);
+ state.frame.dataset.src=embedUrl(x.url,!reducedMotion);
+ state.title.textContent=x.title;state.meta.textContent=x.meta;
+ state.watch.href=x.url;state.watch.dataset.sourceTitle=x.title;
+ state.source.href=x.url;
+ updateBadge(state,x,{playing:false,muted:true,started:false});
+}
+function advance(slot){
+ const next=sharedPlayer.chooseNextId(entries.map(x=>videoId(x.url)),played,currentIds);
+ const state=slotStates[slot];if(!next||!state)return;
+ played=next.played;persistPlayed();
+ currentIds[slot]=next.id;history[historyIndex]=[...currentIds];
+ const x=entryById(next.id);if(!x)return;
+ applyItem(state,x);state.player.loadVideo(next.id);
+}
 function observePlayers(){
  playerObserver?.disconnect();
  const frames=[...shelf.querySelectorAll('iframe.creator-inline-player')];
- if(!('IntersectionObserver'in window)){frames.forEach(frame=>{if(!frame.getAttribute('src'))frame.src=frame.dataset.src});return}
- playerObserver=new IntersectionObserver(entries=>{
-  for(const entry of entries){
-   const frame=entry.target;
-   if(entry.isIntersecting){
-    if(!frame.getAttribute('src'))frame.src=frame.dataset.src;
-    else if(!reducedMotion&&!paused&&!document.hidden)playerCommand(frame,'playVideo');
-   }else if(frame.getAttribute('src'))playerCommand(frame,'pauseVideo');
-  }
- },{rootMargin:'200px 0px',threshold:0});
+ if(!('IntersectionObserver'in window)){if(!reducedMotion&&!paused)frames.forEach(f=>sharedPlayer.queueStart(players.get(f)));return}
+ playerObserver=new IntersectionObserver(entries2=>{
+  const entering=entries2.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
+  for(const entry of entries2)if(!entry.isIntersecting)players.get(entry.target)?.pause();
+  if(!reducedMotion&&!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(players.get(entry.target));
+ },{rootMargin:'150px 0px',threshold:[0,0.2,0.5]});
  frames.forEach(frame=>playerObserver.observe(frame));
 }
-function pausePlayers(){shelf.querySelectorAll('iframe.creator-inline-player').forEach(frame=>playerCommand(frame,'pauseVideo'))}
-function link(x,cls){const a=document.createElement('a');a.href=x.url;a.className=cls;a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;return a}
-function render(){
- clear();
- const items=current(shelfEpoch,offset),key=items.map(x=>x.url).join(',');
- if(key!==shown){
+function pausePlayers(){players.forEach(player=>player.pause())}
+function resumeVisible(){
+ if(reducedMotion||paused||document.hidden)return;
+ for(const [frame,player] of players){const r=frame.getBoundingClientRect();if(r.bottom>-150&&r.top<window.innerHeight+150)sharedPlayer.queueStart(player)}
+}
+function renderStatus(){
+ if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play, muted until you tap for sound. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — tap 🔇 to unmute one card. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
+}
+function render(ids){
+ for(const player of players.values())player.destroy();
+ players.clear();slotStates.length=0;currentIds=[...ids];
  const f=document.createDocumentFragment();
- for(const x of items){
- const card=document.createElement('article');card.className='creator-shelf-card';
- const poster=document.createElement('div');poster.className='creator-poster';
- const image=document.createElement('img');image.src=x.image;image.alt=x.title+' — creator still image';image.loading='lazy';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>{image.hidden=true;poster.classList.add('creator-image-unavailable')});
- const frame=document.createElement('iframe');frame.className='creator-inline-player';frame.dataset.src=embedUrl(x.url,!reducedMotion);frame.title=x.title+' — plays in this card';frame.loading='lazy';frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
- let badge;
- if(reducedMotion){badge=document.createElement('span');badge.className='creator-watch-badge';badge.textContent='Tap play · plays in card'}
- else{badge=document.createElement('button');badge.type='button';badge.className='creator-watch-badge creator-sound-button';badge.textContent='🔇 Playing muted · tap for sound';badge.setAttribute('aria-label','Unmute '+x.title);badge.addEventListener('click',()=>{shelf.querySelectorAll('iframe.creator-inline-player').forEach(other=>{if(other!==frame)playerCommand(other,'mute')});const unmute=()=>{playerCommand(frame,'unMute');playerCommand(frame,'playVideo')};if(!frame.getAttribute('src')){frame.addEventListener('load',unmute,{once:true});frame.src=frame.dataset.src}else unmute();badge.textContent='🔊 Sound on'})}
- const title=document.createElement('h3');title.className='creator-shelf-title';title.textContent=x.title;
- const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';meta.textContent=x.meta;
- const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
- const source=document.createElement('a');source.href=x.url;source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
- poster.append(image,frame,badge);card.append(poster,title,meta,watch,source);f.appendChild(card);
- }shelf.replaceChildren(f);shown=key;observePlayers();
- }
- if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play. Titles change only with Previous or Next.':'Videos autoplay muted in their card — tap a video for sound and controls. Titles will not rotate away while playing.';
+ currentIds.forEach((id,slot)=>{
+  const x=entryById(id);if(!x)return;
+  const card=document.createElement('article');card.className='creator-shelf-card';
+  const poster=document.createElement('div');poster.className='creator-poster';
+  const image=document.createElement('img');image.loading='lazy';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>{image.hidden=true;poster.classList.add('creator-image-unavailable')});
+  const frame=document.createElement('iframe');frame.className='creator-inline-player';frame.id='diamond-drama-fruit-'+slot+'-'+id;frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
+  const badge=document.createElement('button');badge.type='button';badge.className='creator-watch-badge creator-sound-button';
+  const title=document.createElement('h3');title.className='creator-shelf-title';
+  const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';
+  const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
+  const source=document.createElement('a');source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
+  const state={card,poster,image,frame,badge,title,meta,watch,source,x,player:null};
+  const player=sharedPlayer.createPlayer(frame,{
+   shouldPlay:()=>!paused&&!document.hidden&&frame.isConnected,
+   onState:s=>updateBadge(state,state.x,s),
+   onEnded:()=>advance(slot),
+  });
+  state.player=player;players.set(frame,player);slotStates[slot]=state;
+  badge.addEventListener('click',()=>{if(reducedMotion&&!player.started)player.start();else player.toggleSound()});
+  applyItem(state,x);
+  poster.append(image,frame,badge);card.append(poster,title,meta,watch,source);f.appendChild(card);
+ });
+ shelf.replaceChildren(f);observePlayers();renderStatus();
+}
+function selectFresh(){
+ const selection=sharedPlayer.initialSelection(entries.map(x=>videoId(x.url)),played,3);
+ played=selection.played;persistPlayed();
+ history=history.slice(0,historyIndex+1);history.push(selection.ids);historyIndex=history.length-1;
+ render(selection.ids);
 }
 const controls=document.createElement('div');controls.className='cinema-controls';
-for(const [name,handler]of [['‹ Previous',()=>{offset--;render()}],['Next ›',()=>{offset++;render()}],['Pause spotlight',()=>{paused=!paused;pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));render();if(paused)pausePlayers();else if(!reducedMotion)observePlayers()}]]){
+for(const [name,handler]of [['‹ Previous',()=>{if(historyIndex>0){historyIndex--;render(history[historyIndex])}}],['Next ›',()=>{if(historyIndex<history.length-1){historyIndex++;render(history[historyIndex])}else selectFresh()}],['Pause spotlight',()=>{paused=!paused;pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));renderStatus();if(paused)pausePlayers();else resumeVisible()}]]){
  const b=document.createElement('button');b.type='button';b.textContent=name;b.addEventListener('click',handler);controls.appendChild(b);
 }
 const pause=controls.lastChild;pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));shelf.after(controls);
-root.addEventListener('mouseenter',()=>{hover=true;clear()});root.addEventListener('mouseleave',()=>{hover=false;if(!focused)render()});
-root.addEventListener('focusin',()=>{focused=true;clear()});root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget)){focused=false;if(!hover)render()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!focused&&!hover)render();else clear()});
-if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{visible=r.isIntersecting;if(visible&&!focused&&!hover)render();else clear()},{threshold:0}).observe(root);
-render();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePlayers();else resumeVisible()});
+selectFresh();
 })();

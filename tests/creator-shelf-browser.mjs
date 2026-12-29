@@ -5,7 +5,8 @@ const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const start=Date.UTC(2026,11,24,20,0,5);await page.clock.install({time:new Date(start)});
- await page.route('**/*',route=>{const u=route.request().url();if(/youtube-nocookie\.com\/embed\//.test(u))return route.fulfill({status:200,contentType:'text/html',body:'<title>Intercepted YouTube embed player</title><p>QA embed only</p>'});return route.request().resourceType()==='media'||(route.request().resourceType()==='image'&&!/is1-ssl\.mzstatic\.com/.test(u))||/tiktok\.com/.test(u)?route.abort():route.continue()});
+ const embedStub='<title>Intercepted YouTube embed player</title><p>QA embed only</p><script>addEventListener("message",e=>{let d;try{d=JSON.parse(e.data)}catch{d=e.data}const post=o=>parent.postMessage(JSON.stringify(o),"*");if(d==="__diamond_test_end__"){post({event:"onStateChange",info:0});return}if(d.event==="listening"){post({event:"onReady",info:{}});post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}if(d.event==="command"&&d.func==="unMute"){window.__muted=false;post({event:"infoDelivery",info:{playerState:1,muted:false}})}if(d.event==="command"&&d.func==="mute"){window.__muted=true;post({event:"infoDelivery",info:{playerState:1,muted:true}})}if(d.event==="command"&&d.func==="loadVideoById"){post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}})</'+'script>';
+ await page.route('**/*',route=>{const u=route.request().url();if(/youtube-nocookie\.com\/embed\//.test(u))return route.fulfill({status:200,contentType:'text/html',body:embedStub});return route.request().resourceType()==='media'||(route.request().resourceType()==='image'&&!/is1-ssl\.mzstatic\.com/.test(u))||/tiktok\.com/.test(u)?route.abort():route.continue()});
  const root=page.locator('#realisticAIspotlight'),shelf=root.locator('[data-creator-shelf]'),cards=shelf.locator('.creator-shelf-card');
  const ids=()=>cards.evaluateAll(xs=>xs.map(x=>x.dataset.creatorId));
  await page.goto(base,{waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();await root.scrollIntoViewIfNeeded();await page.mouse.move(1,1);
@@ -14,12 +15,24 @@ try {
  assert.equal(await columns(),3);
  for(const card of await cards.all()){const link=await card.locator('.creator-watch-link').getAttribute('href');assert.match(link,/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);assert.match(await card.locator('.creator-shelf-meta').textContent(),/ · /)}
  assert.equal(await shelf.locator('iframe.creator-inline-player').count(),3);
- for(const frame of await shelf.locator('iframe.creator-inline-player').all()){const src=await frame.getAttribute('data-src');assert.match(src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/);const u=new URL(src);assert.equal(u.searchParams.get('autoplay'),'1');assert.equal(u.searchParams.get('mute'),'1');assert.equal(u.searchParams.get('playsinline'),'1')}
- assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/Playing muted · tap for sound/);
+ for(const frame of await shelf.locator('iframe.creator-inline-player').all()){const src=await frame.getAttribute('data-src');assert.match(src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/);const u=new URL(src);assert.equal(u.searchParams.get('autoplay'),'1');assert.equal(u.searchParams.get('mute'),'1');assert.equal(u.searchParams.get('playsinline'),'1');assert.ok(u.searchParams.get('origin'));assert.ok(u.searchParams.get('widget_referrer'));assert.ok(await frame.getAttribute('id'));assert.equal(await frame.getAttribute('loading'),null)}
+ await page.clock.fastForward(3000);
+ assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/(Playing muted|Tap for sound)/);
+ // Member taps to unmute one card, taps again to mute; labels track actual state.
+ await cards.first().locator('.creator-watch-badge').click();
+ await page.waitForFunction(()=>document.querySelector('#realisticAIspotlight .creator-watch-badge').textContent.includes('Sound on'));
+ await cards.first().locator('.creator-watch-badge').click();
+ await page.waitForFunction(()=>document.querySelector('#realisticAIspotlight .creator-watch-badge').textContent.includes('Playing muted'));
+ // Ended video generates a new unseen title in that card.
+ const beforeEnd=await ids();
+ await cards.first().locator('iframe.creator-inline-player').evaluate(f=>f.contentWindow.postMessage('__diamond_test_end__','*'));
+ await page.waitForFunction(prev=>document.querySelector('#realisticAIspotlight .creator-shelf-card').dataset.creatorId!==prev,beforeEnd[0]);
+ const afterEnd=await ids();assert.ok(!beforeEnd.includes(afterEnd[0]));assert.equal(new Set(afterEnd).size,3);
  await page.clock.fastForward(60000);assert.deepEqual(await ids(),first,'playing cards must not auto-rotate away');
- await root.getByRole('button',{name:'Next ›'}).click();const second=await ids();assert.notDeepEqual(second,first);
- await root.getByRole('button',{name:'‹ Previous'}).click();assert.deepEqual(await ids(),first);
- await page.reload({waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();assert.deepEqual(await ids(),first);
+ const currentSet=await ids();
+ await root.getByRole('button',{name:'Next ›'}).click();const second=await ids();assert.notDeepEqual(second,currentSet);
+ await root.getByRole('button',{name:'‹ Previous'}).click();assert.deepEqual(await ids(),currentSet);
+ await page.reload({waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();const reloaded=await ids();assert.equal(reloaded.filter(id=>currentSet.includes(id)).length,0,'reload must not restart the same set');
  await page.setViewportSize({width:390,height:844});assert.equal(await columns(),1);assert.equal(await shelf.evaluate(el=>el.scrollWidth-el.clientWidth),0);
  await page.setViewportSize({width:760,height:900});assert.equal(await columns(),2);
  const fruit=page.locator('#fruitAIspotlight'),fruitShelf=fruit.locator('[data-fruit-creator-shelf]'),fruitCards=fruitShelf.locator('.creator-shelf-card');
@@ -43,7 +56,7 @@ try {
    return source;
  };
  const home=async()=>{await page.locator('#browserTabs [data-browser-tab="'+homeTab+'"]').click();await page.waitForFunction(()=>document.body.classList.contains('browser-newtab-mode'))};
- assert.equal(await cards.first().locator('.creator-source-play').count(),0);assert.equal(await cards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/Playing muted · tap for sound/);
+ assert.equal(await cards.first().locator('.creator-source-play').count(),0);assert.equal(await cards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/(Playing muted|Tap for sound)/);
  let before=await tabCount();await cards.first().locator('.creator-poster').click();assert.equal(await tabCount(),before);assert.equal(popupCount,0);
  await internalSource(cards.first().locator('.creator-watch-link'));await nativeClick(page.locator('#browserOpenOriginal'));await home();
  assert.equal(await fruitCards.first().locator('.creator-source-play').count(),0);assert.equal(await fruitCards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');
@@ -54,12 +67,53 @@ try {
  // Typing YouTube in the main search opens the embed player inside DiamondSite.
  await page.locator('#query').fill('youtube');await page.locator('#searchForm').evaluate(f=>f.requestSubmit());
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&/youtube-nocookie\.com\/embed\/videoseries/.test(document.querySelector('.browser-frame:not([hidden])')?.src||''));
- assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/list=UUrCM7u5xb9yHw94MzfqzjKg/);await home();
+ assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/list=UUrCM7u5xb9yHw94MzfqzjKg/);
+ assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/shuffle=1/);
+ assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/mute=1/);
+ await page.clock.fastForward(2000);
+ assert.match(await page.locator('#browserNavigationExplanation').textContent(),/muted/);await home();
  // Blocked sites get a clean fallback card, never a blank page.
  await page.locator('#browserAddress').fill('chatgpt.com');await page.locator('#browserAddress').press('Enter');
  await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('restricted'));
  assert.match(await page.locator('#browserFrameNote').textContent(),/ChatGPT doesn't allow itself to be displayed inside other websites/);
  assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').textContent(),'Open ChatGPT externally ↗');
  assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').getAttribute('href'),'https://chatgpt.com/');await home();
- console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the embed player inside DiamondSite with no popup, ChatGPT shows a clean external-open fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
+ // Single-tab refresh isolation + sign-in preservation + dormant restore.
+ await page.context().route('**/qa-tab-*.html',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>QA tab</title><script>const k="loads:"+location.pathname;const n=Number(localStorage.getItem(k)||0)+1;localStorage.setItem(k,n);document.body.textContent=location.pathname+" loads="+n+" signed-in="+(document.cookie.includes("qa=1"));</'+'script>'}));
+ const openQa=async path=>{await page.locator('#browserAddress').fill(base+path);await page.locator('#browserAddress').press('Enter');await page.waitForFunction(p=>document.querySelector('.browser-frame:not([hidden])')?.src.endsWith(p),path)};
+ await openQa('/qa-tab-a.html');
+ await page.locator('.browser-frame:not([hidden])').evaluate(f=>{f.contentDocument.cookie='qa=1; path=/';f.contentDocument.body.dataset.marker='alive'});
+ const frameSrcs=()=>page.locator('.browser-frame').evaluateAll(fs=>fs.map(f=>f.getAttribute('src')));
+ await page.evaluate(()=>{const b=document.createElement('button');b.id='qaNewTab';b.textContent='qa';b.onclick=()=>document.getElementById('browserNewTab').click();document.body.append(b)});
+ await page.locator('#browserNewTab').click();await openQa('/qa-tab-b.html');
+ const srcsBefore=await frameSrcs();
+ // Switch back to tab A: no reload, sign-in marker intact.
+ await page.locator('#browserTabs [data-browser-tab]').filter({hasText:/qa-tab-a|QA tab/}).first().click().catch(async()=>{await page.locator('#browserTabs [data-browser-tab]').nth(1).click()});
+ await page.waitForFunction(()=>document.querySelector('.browser-frame:not([hidden])')?.src.endsWith('/qa-tab-a.html'));
+ assert.equal(await page.locator('.browser-frame:not([hidden])').evaluate(f=>f.contentDocument.body.dataset.marker),'alive');
+ // Refresh only tab A (same-origin true reload): A reloads signed-in, B untouched.
+ await page.locator('#browserReload').click();
+ await page.waitForFunction(()=>{const f=document.querySelector('.browser-frame:not([hidden])');return f?.contentDocument?.body?.textContent.includes('signed-in=true')&&!f.contentDocument.body.dataset.marker});
+ assert.deepEqual((await frameSrcs()).filter(Boolean).sort(),srcsBefore.filter(Boolean).sort());
+ // Cross-origin refresh keeps the live page by default, never resets src.
+ await page.locator('#browserNewTab').click();
+ await page.locator('#browserAddress').fill('example.com');await page.locator('#browserAddress').press('Enter');
+ await page.waitForFunction(()=>document.querySelector('.browser-frame:not([hidden])')?.src.includes('example.com'));
+ const exampleSrc=await page.locator('.browser-frame:not([hidden])').getAttribute('src');
+ await page.locator('#browserReload').click();
+ await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('session-refresh'));
+ assert.match(await page.locator('#browserFrameNote').textContent(),/Keep current page \(stay signed in\)/);
+ assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),exampleSrc);
+ await page.locator('#browserFrameNote [data-session-refresh="dismiss"]').click();
+ // Dormant restore: after app reload only the active tab frame loads.
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>document.querySelectorAll('.browser-frame[src]').length>=1);
+ assert.equal(await page.locator('.browser-frame[src]').count(),1,'only active tab should load on restore');
+ // DiamondSite-owned external links route into an internal tab, no popup.
+ await home();const tabsBefore=await tabCount(),popupsBefore=popupCount;
+ await page.evaluate(()=>{const a=document.createElement('a');a.href='https://example.org/owned-link';a.target='_blank';a.textContent='owned';a.id='qaOwnedLink';document.body.append(a)});
+ await page.locator('#qaOwnedLink').click();
+ await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
+ assert.equal(await tabCount(),tabsBefore+1);assert.equal(popupCount,popupsBefore);
+ console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, sound toggle labels track state, single-tab refresh preserves other tabs and sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
 } finally {await browser.close()}

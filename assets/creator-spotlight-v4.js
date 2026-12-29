@@ -1,7 +1,10 @@
 /* Photorealistic AI-drama creator spotlight. At the site owner's instruction
-   these creator titles play in their card through YouTube's official embed
-   player (muted autoplay, tap for sound), with creator attribution and an
-   Open on YouTube fallback. Cards never auto-rotate away while playing. */
+   these creator titles autoplay muted in their card through YouTube's
+   official embed player (member taps to unmute one card), with creator
+   attribution and an Open on YouTube fallback. When a title finishes, the
+   next unseen title loads in its place; nothing repeats until the whole
+   catalog has played. Player handshake/queue logic lives in
+   diamond-drama-player.js. */
 (function(){
 'use strict';
 const FALLBACK={"schemaVersion":1,"entries":[{"id":"vDMwHnG2foI","title":"My Island, My Rules","officialTitle":"[FULL] I Was the Company Loser... Until I Awakened a Survival System on a Deserted Island!","duration":3854,"genre":"Survival · Adventure","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"EOLpmYI2A7g","title":"The Wicked Stepmom","officialTitle":"[FULL] She Became the Hated Stepmom… Her Husband Gave Her 30 Days to Change!","duration":4535,"genre":"Family · Fantasy","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"j58TnaLUEnw","title":"The Wealthy Family's Adorable Tot","officialTitle":"[FULL] ✨ My Real Mother is a Billionaire?The Wealthy Family's Adorable Tot Searches for Fam","duration":3865,"genre":"Family · Mystery","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"0jrqBGyyo9k","title":"Reborn as the King of Doom","officialTitle":"[FULL] Betrayed by My Enemies | Reborn as the King of Doom","duration":4161,"genre":"Survival · Thriller","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"ownZes4ocYs","title":"Seven Days Off Limits","officialTitle":"[FULL] She Made a 7-Day Bet With Her Best Friend’s Billionaire Dad! | SEVEN DAYS OFF LIMITS","duration":2602,"genre":"Romance · Family","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"dGUKpS-xikA","title":"The Wolf Cub Who Called Me Mom","officialTitle":"[FULL] One Little Boy Made an Entire Wolf Pack Kneel | The Wolf Cub Who Called Me Mom","duration":3774,"genre":"Supernatural · Family","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"7DJzg2gMvVE","title":"Moonlit Luna Rising","officialTitle":"[FULL] I Escaped My Abusive Ex & Awakened as the Alpha's Fated Mate! | Moonlit Luna Rising","duration":4103,"genre":"Fantasy · Romance","creator":"BingeBites Drama","source":"https://www.youtube.com/channel/UCrCM7u5xb9yHw94MzfqzjKg","playback":"external","inlineMusicRights":"unverified"},{"id":"Rvcl27ChY-Q","title":"Six Minutes","officialTitle":"Six Minutes Film","duration":2544,"genre":"Psychological mystery · Drama","creator":"Afro Futcha","source":"https://afrofutcha.com/how-i-made-six-minutes-my-first-fully-ai-generated-feature-film/","playback":"external","inlineMusicRights":"music-credited"}]};
@@ -18,8 +21,8 @@ const move=(i,n,d)=>n>1?(i+d+n)%n:0;
 function runtime(s){s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,r=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')}
 const watchUrl=id=>'https://www.youtube.com/watch?v='+encodeURIComponent(id);
 const thumbnail=id=>'https://i.ytimg.com/vi/'+encodeURIComponent(id)+'/hqdefault.jpg';
-const embedUrl=(id,autoplay=true)=>'https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?playsinline=1&controls=1&rel=0&enablejsapi=1'+(autoplay?'&autoplay=1&mute=1':'');
-const playerCommand=(frame,func)=>{try{frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args:[]}),'https://www.youtube-nocookie.com')}catch{}};
+const sharedPlayer=typeof module!=='undefined'&&module.exports?require('./diamond-drama-player.js'):(typeof window!=='undefined'?window.DiamondDramaPlayer:null);
+const embedUrl=(id,autoplay=true)=>sharedPlayer.embedUrl(id,{autoplay,muted:true,origin:typeof window!=='undefined'?window.location.origin:undefined});
 const ROTATION_MS=60000;
 function shelfAt(items, now=Date.now(), offset=0,count=3){
  const n=items.length;if(!n)return [];
@@ -28,78 +31,122 @@ function shelfAt(items, now=Date.now(), offset=0,count=3){
  const first=((slot*step)%n+n)%n;
  return Array.from({length:step},(_,i)=>items[(first+i)%n]);
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={validate,move,runtime,watchUrl,thumbnail,embedUrl,shelfAt,ROTATION_MS,fallback:FALLBACK};return}
+if(typeof module!=='undefined'&&module.exports){module.exports={validate,move,runtime,watchUrl,thumbnail,embedUrl,shelfAt,ROTATION_MS,fallback:FALLBACK,chooseNextId:sharedPlayer.chooseNextId,initialSelection:sharedPlayer.initialSelection};return}
 
 const root=document.getElementById('realisticAIspotlight');if(!root)return;
 const shelf=root.querySelector('[data-creator-shelf]'),prev=root.querySelector('[data-creator-prev]'),next=root.querySelector('[data-creator-next]'),pause=root.querySelector('[data-creator-pause]'),status=root.querySelector('[data-creator-status]'),details=root.querySelector('[data-creator-browse]'),list=root.querySelector('[data-creator-list]');
 if(!shelf)return;
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
-let items=validate(FALLBACK),visible=false,paused=reducedMotion,hover=false,focus=false,offset=0,shelfEpoch=Math.floor(Date.now()/86400000)*86400000,shown='',playerObserver=null;
-const clear=()=>{};
-/* No timed rotation: a playing card must never be cut off. Titles change
-   only with Previous/Next. */
-function schedule(){}
-function observePlayers(){
- playerObserver?.disconnect();
- const frames=[...shelf.querySelectorAll('iframe.creator-inline-player')];
- if(!('IntersectionObserver'in window)){frames.forEach(frame=>{if(!frame.getAttribute('src'))frame.src=frame.dataset.src});return}
- playerObserver=new IntersectionObserver(entries=>{
-  for(const entry of entries){
-   const frame=entry.target;
-   if(entry.isIntersecting){
-    if(!frame.getAttribute('src'))frame.src=frame.dataset.src;
-    else if(!reducedMotion&&!paused&&!document.hidden)playerCommand(frame,'playVideo');
-   }else if(frame.getAttribute('src'))playerCommand(frame,'pauseVideo');
-  }
- },{rootMargin:'200px 0px',threshold:0});
- frames.forEach(frame=>playerObserver.observe(frame));
-}
-function pausePlayers(){shelf.querySelectorAll('iframe.creator-inline-player').forEach(frame=>playerCommand(frame,'pauseVideo'))}
+const PLAYED_KEY='diamondsite-realistic-played-v1';
+let items=validate(FALLBACK),extraItems=[],visible=false,paused=reducedMotion,playerObserver=null;
+let played=sharedPlayer.loadPlayed(PLAYED_KEY),currentIds=[],history=[],historyIndex=-1;
+const players=new Map(),slotStates=[];
+const poolItems=()=>{const seen=new Set(),out=[];for(const x of [...items,...extraItems])if(!seen.has(x.id)){seen.add(x.id);out.push(x)}return out};
+const itemById=id=>poolItems().find(x=>x.id===id);
+const persistPlayed=()=>sharedPlayer.savePlayed(PLAYED_KEY,played);
 function link(x,cls){
  const a=document.createElement('a');a.href=watchUrl(x.id);a.className=cls;a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;return a;
 }
-function renderList(current){
+function metaText(x){return x.creator+(Number.isFinite(x.duration)&&x.duration>0?' · '+runtime(x.duration):'')+' · '+(x.genre||'AI drama')}
+function renderList(){
  if(!details?.open)return;
- const f=document.createDocumentFragment();items.forEach(x=>{const a=link(x,'cinema-catalog-item');a.textContent=x.title+' · '+runtime(x.duration)+' · '+x.creator+' ↗';if(current.some(y=>y.id===x.id))a.setAttribute('aria-current','true');f.appendChild(a)});list.replaceChildren(f);
+ const current=currentIds.map(itemById).filter(Boolean);
+ const f=document.createDocumentFragment();for(const x of poolItems()){const a=link(x,'cinema-catalog-item');a.textContent=x.title+(Number.isFinite(x.duration)&&x.duration>0?' · '+runtime(x.duration):'')+' · '+x.creator+' ↗';if(current.some(y=>y.id===x.id))a.setAttribute('aria-current','true');f.appendChild(a)}list.replaceChildren(f);
 }
-function render(){
- const current=shelfAt(items,shelfEpoch,offset);
- const signature=current.map(x=>x.id).join(',');
- if(signature!==shown){
- const f=document.createDocumentFragment();
- for(const x of current){
- const card=document.createElement('article');card.className='creator-shelf-card';card.dataset.creatorId=x.id;
- const poster=document.createElement('div');poster.className='creator-poster';
- const img=document.createElement('img');img.src=thumbnail(x.id);img.alt=x.title+' — official YouTube thumbnail';img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>{img.hidden=true;poster.classList.add('creator-image-unavailable')});
- const frame=document.createElement('iframe');frame.className='creator-inline-player';frame.dataset.src=embedUrl(x.id,!reducedMotion);frame.title=x.title+' — plays in this card';frame.loading='lazy';frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
- let badge;
- if(reducedMotion){badge=document.createElement('span');badge.className='creator-watch-badge';badge.textContent='Tap play · plays in card'}
- else{badge=document.createElement('button');badge.type='button';badge.className='creator-watch-badge creator-sound-button';badge.textContent='🔇 Playing muted · tap for sound';badge.setAttribute('aria-label','Unmute '+x.title);badge.addEventListener('click',()=>{shelf.querySelectorAll('iframe.creator-inline-player').forEach(other=>{if(other!==frame)playerCommand(other,'mute')});const unmute=()=>{playerCommand(frame,'unMute');playerCommand(frame,'playVideo')};if(!frame.getAttribute('src')){frame.addEventListener('load',unmute,{once:true});frame.src=frame.dataset.src}else unmute();badge.textContent='🔊 Sound on'})}
- const title=document.createElement('h3');title.className='creator-shelf-title';title.textContent=x.title;title.title=x.officialTitle||x.title;
- const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';meta.textContent=x.creator+' · '+runtime(x.duration)+' · '+(x.genre||'AI drama');
- const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
- const source=document.createElement('a');source.href=watchUrl(x.id);source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
- poster.append(img,frame,badge);card.append(poster,title,meta,watch,source);f.appendChild(card);
- }shelf.replaceChildren(f);shown=signature;observePlayers();
- }
- prev.disabled=next.disabled=items.length<=3;pause.disabled=items.length<=3;
+function updateBadge(state,x,s){
+ if(s.playing&&!s.muted){state.badge.textContent='🔊 Sound on · tap to mute';state.badge.setAttribute('aria-label','Mute '+x.title)}
+ else if(s.playing){state.badge.textContent='🔇 Playing muted · tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
+ else if(reducedMotion&&!s.started){state.badge.textContent='Tap play · plays in card';state.badge.setAttribute('aria-label','Play '+x.title+' in this card')}
+ else{state.badge.textContent='🔇 Tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
+}
+function applyItem(state,x){
+ state.x=x;state.card.dataset.creatorId=x.id;
+ state.img.hidden=false;state.poster.classList.remove('creator-image-unavailable');
+ state.img.src=thumbnail(x.id);state.img.alt=x.title+' — official YouTube thumbnail';
+ state.frame.title=x.title+' — plays in this card';state.frame.dataset.videoId=x.id;
+ state.frame.dataset.src=embedUrl(x.id,!reducedMotion);
+ state.title.textContent=x.title;state.title.title=x.officialTitle||x.title;
+ state.meta.textContent=metaText(x);
+ state.watch.href=watchUrl(x.id);state.watch.dataset.sourceTitle=x.title;
+ state.source.href=watchUrl(x.id);
+ updateBadge(state,x,{playing:false,muted:true,started:false});
+}
+/* A finished card generates the next unseen title in its place. */
+function advance(slot){
+ const next=sharedPlayer.chooseNextId(poolItems().map(x=>x.id),played,currentIds);
+ const state=slotStates[slot];if(!next||!state)return;
+ played=next.played;persistPlayed();
+ currentIds[slot]=next.id;history[historyIndex]=[...currentIds];
+ const x=itemById(next.id);if(!x)return;
+ applyItem(state,x);state.player.loadVideo(next.id);renderList();
+}
+function observePlayers(){
+ playerObserver?.disconnect();
+ const frames=[...shelf.querySelectorAll('iframe.creator-inline-player')];
+ if(!('IntersectionObserver'in window)){if(!reducedMotion&&!paused)frames.forEach(f=>sharedPlayer.queueStart(players.get(f)));return}
+ playerObserver=new IntersectionObserver(entries=>{
+  const entering=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
+  for(const entry of entries)if(!entry.isIntersecting)players.get(entry.target)?.pause();
+  if(!reducedMotion&&!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(players.get(entry.target));
+ },{rootMargin:'150px 0px',threshold:[0,0.2,0.5]});
+ frames.forEach(frame=>playerObserver.observe(frame));
+}
+function pausePlayers(){players.forEach(player=>player.pause())}
+function resumeVisible(){
+ if(reducedMotion||paused||document.hidden)return;
+ for(const [frame,player] of players){const r=frame.getBoundingClientRect();if(r.bottom>-150&&r.top<window.innerHeight+150)sharedPlayer.queueStart(player)}
+}
+function renderStatus(){
+ prev.disabled=historyIndex<=0;next.disabled=poolItems().length<=3;pause.disabled=poolItems().length<=3;
  pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));
- status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play. Titles change only with Previous or Next.':'Videos autoplay muted in their card — tap a video for sound and controls. Titles will not rotate away while playing; use Previous or Next to change them.';
- renderList(current);schedule();
+ status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play, muted until you tap for sound. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — tap 🔇 to unmute one card. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
 }
-prev.addEventListener('click',()=>{offset--;render()});
-next.addEventListener('click',()=>{offset++;render()});
-pause.addEventListener('click',()=>{paused=!paused;render();if(paused)pausePlayers();else if(!reducedMotion)observePlayers()});
-details?.addEventListener('toggle',()=>renderList(shelfAt(items,shelfEpoch,offset)));
-root.addEventListener('mouseenter',()=>{hover=true;clear()});root.addEventListener('mouseleave',()=>{hover=false;if(!focus)render()});
-root.addEventListener('focusin',()=>{focus=true;clear()});root.addEventListener('focusout',e=>{if(!root.contains(e.relatedTarget)){focus=false;if(!hover)render()}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!hover&&!focus)render();else clear()});
-if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{visible=r.isIntersecting;if(visible&&!hover&&!focus)render();else clear()},{threshold:0}).observe(root);
+function render(ids){
+ for(const player of players.values())player.destroy();
+ players.clear();slotStates.length=0;currentIds=[...ids];
+ const f=document.createDocumentFragment();
+ currentIds.forEach((id,slot)=>{
+  const x=itemById(id);if(!x)return;
+  const card=document.createElement('article');card.className='creator-shelf-card';
+  const poster=document.createElement('div');poster.className='creator-poster';
+  const img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>{img.hidden=true;poster.classList.add('creator-image-unavailable')});
+  const frame=document.createElement('iframe');frame.className='creator-inline-player';frame.id='diamond-drama-realistic-'+slot+'-'+x.id;frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
+  const badge=document.createElement('button');badge.type='button';badge.className='creator-watch-badge creator-sound-button';
+  const title=document.createElement('h3');title.className='creator-shelf-title';
+  const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';
+  const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
+  const source=document.createElement('a');source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
+  const state={card,poster,img,frame,badge,title,meta,watch,source,x,player:null};
+  const player=sharedPlayer.createPlayer(frame,{
+   shouldPlay:()=>!paused&&!document.hidden&&frame.isConnected,
+   onState:s=>updateBadge(state,state.x,s),
+   onEnded:()=>advance(slot),
+  });
+  state.player=player;players.set(frame,player);slotStates[slot]=state;
+  badge.addEventListener('click',()=>{if(reducedMotion&&!player.started)player.start();else player.toggleSound()});
+  applyItem(state,x);
+  poster.append(img,frame,badge);card.append(poster,title,meta,watch,source);f.appendChild(card);
+ });
+ shelf.replaceChildren(f);observePlayers();renderStatus();renderList();
+}
+function selectFresh(){
+ const selection=sharedPlayer.initialSelection(poolItems().map(x=>x.id),played,3);
+ played=selection.played;persistPlayed();
+ history=history.slice(0,historyIndex+1);history.push(selection.ids);historyIndex=history.length-1;
+ render(selection.ids);
+}
+prev.addEventListener('click',()=>{if(historyIndex>0){historyIndex--;render(history[historyIndex])}});
+next.addEventListener('click',()=>{if(historyIndex<history.length-1){historyIndex++;render(history[historyIndex])}else selectFresh()});
+pause.addEventListener('click',()=>{paused=!paused;renderStatus();if(paused)pausePlayers();else resumeVisible()});
+details?.addEventListener('toggle',renderList);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePlayers();else resumeVisible()});
+if('IntersectionObserver'in window)new IntersectionObserver(([r])=>{visible=r.isIntersecting},{threshold:0}).observe(root);
 else visible=true;
-render();
+selectFresh();
 fetch('/assets/ai-creators.json',{cache:'no-cache',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(raw=>{
- const updated=validate(raw);if(!updated.length)throw Error();items=updated;render();
-}).catch(()=>{schedule()});
+ const updated=validate(raw);if(!updated.length)throw Error();items=updated;
+ if(currentIds.some(id=>!itemById(id)))selectFresh();else{renderStatus();renderList()}
+}).catch(()=>{});
 const taskStatus=root.querySelector('[data-creator-task-status]'),latest=root.querySelector('[data-creator-latest]');
 let lastCheck=0,checking=false;
 async function refreshUploads(){
@@ -109,7 +156,8 @@ async function refreshUploads(){
   const r=await fetch('/api/creator-uploads',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
   if(!r.ok&&r.status!==503)throw Error();const d=await r.json();if(!Array.isArray(d.items))throw Error();
   const stale=!r.ok&&d.unavailable===true&&d.stale===true&&Number.isFinite(Date.parse(d.metadataVerifiedAt));if(!r.ok&&!stale)throw Error();
-  const known=new Set(items.map(x=>x.id)), unseen=d.items.filter(x=>x?.review==='unreviewed'&&x?.playback==='external'&&/^[-_a-zA-Z0-9]{11}$/.test(x.id)&&typeof x.title==='string'&&!known.has(x.id));
+  const known=new Set(poolItems().map(x=>x.id)), unseen=d.items.filter(x=>x?.review==='unreviewed'&&x?.playback==='external'&&/^[-_a-zA-Z0-9]{11}$/.test(x.id)&&typeof x.title==='string'&&!known.has(x.id));
+  for(const x of unseen)extraItems.push({id:x.id,title:x.title,officialTitle:x.title,duration:Number.isFinite(x.duration)?x.duration:0,genre:'AI drama',creator:typeof x.creator==='string'?x.creator:'BingeBites Drama',source:watchUrl(x.id)});
   const f=document.createDocumentFragment();
   for(const x of unseen){const a=document.createElement('a');a.href=watchUrl(x.id);a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;a.textContent=x.title+' · plays inside DiamondSite';a.className='cinema-catalog-item';f.appendChild(a)}
   latest.replaceChildren(f);

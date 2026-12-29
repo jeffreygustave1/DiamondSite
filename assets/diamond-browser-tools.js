@@ -222,7 +222,7 @@ function appearanceView(){return show("Customize DiamondSite",()=>{
  actionRow("Reset default zoom",()=>{savePref("zoom",100);appearanceView()});
  checkSetting("Reduce motion","motion");
  settingHeading("Startup and homepage");
- selectSetting("When opening DiamondSite","startup",[["restore","Restore tabs in this browser session"],["newtab","Start with a new tab"]]);
+ selectSetting("When opening DiamondSite","startup",[["restore","Restore tabs when DiamondSite reopens (other tabs load when selected)"],["newtab","Start with a new tab"]]);
  checkSetting("Hide discovery hub","hideDiscover");checkSetting("Hide homepage news","hideNews");checkSetting("Hide homepage quick topics","hideTopics");checkSetting("Hide movie shelves","hideCinema");checkSetting("Hide AI drama shelves","hideDrama");
  settingHeading("Toolbar and favorites");
  help("Manage saved bookmarks and pinned live tabs from the DIAMOND ID Favorites menu.");

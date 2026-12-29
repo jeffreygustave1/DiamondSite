@@ -229,7 +229,12 @@
     .browser-toolbar{display:flex;align-items:center;gap:7px;padding:10px;border-bottom:1px solid rgba(190,139,96,.42)}
     .browser-toolbar button{width:36px;height:36px;border-radius:10px}
     .browser-address{flex:1;min-width:0;height:38px;padding:0 12px;border-radius:10px}
-    .browser-frame-wrap{height:min(70vh,760px);min-height:420px;position:relative;background:#fff}
+    .browser-frame-wrap{height:min(70vh,760px);min-height:420px;position:relative;background:#fff;overscroll-behavior:contain}
+    /* A pull at the top of an embedded site must not pull-to-refresh the
+       whole DiamondSite app, which would reopen every tab from its saved
+       address and lose embedded sign-ins. App refresh stays explicit. */
+    body.browser-mode{overscroll-behavior:none}
+    html:has(>body.browser-mode){overscroll-behavior:none}
     .browser-frame{width:100%;height:100%;border:0;background:white}
     .browser-split-layout{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:36px minmax(0,1fr);gap:1px;background:rgba(190,139,96,.72);z-index:4}.browser-split-topbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:4px 9px;background:rgba(37,24,16,.98);color:#e9d4bd;font-size:11px}.browser-split-topbar button{padding:6px 10px;border:1px solid rgba(190,139,96,.65);border-radius:8px;background:rgba(255,255,255,.07);color:#fff0df;font-size:11px}.browser-split-pane{display:flex;flex-direction:column;min-width:0;min-height:0;background:#21160f}.browser-split-head{display:flex;align-items:center;gap:6px;padding:7px;background:rgba(37,24,16,.96);border-bottom:1px solid rgba(190,139,96,.5)}.browser-split-head input{flex:1;min-width:0;height:34px;padding:0 9px;border:1px solid rgba(190,139,96,.55);border-radius:8px;background:rgba(255,255,255,.06);color:#fff0df;font:12px inherit}.browser-split-head button{flex:0 0 auto;padding:7px 9px;border:1px solid rgba(190,139,96,.65);border-radius:8px;background:rgba(255,255,255,.07);color:#f5e8da;font-size:11px}.browser-split-pane iframe{display:block;width:100%;height:100%;min-height:0;flex:1;border:0;background:white}.browser-split-pane .split-empty{flex:1;display:grid;place-items:center;padding:18px;text-align:center;color:#c9b29b;font-size:13px;line-height:1.5}.browser-split-pane iframe[hidden],.browser-split-pane .split-empty[hidden],.browser-split-fallback[hidden]{display:none}.browser-split-fallback{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;padding:5px 8px;background:rgba(37,24,16,.76);color:#e9d4bd;font-size:11px}.browser-split-fallback a{color:inherit;font-weight:650;text-decoration:underline}.browser-split-fallback small{font-size:10px}@media(max-width:600px){.browser-split-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:32px minmax(0,1fr) minmax(0,1fr)}.browser-split-head{padding:5px}.browser-split-head input{height:30px;font-size:11px}}
     .browser-frame-note{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(30,19,13,.9);color:#f6e8d9;font-size:11px;line-height:1.5;pointer-events:none;opacity:0;transition:opacity .2s}
@@ -1546,7 +1551,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
   </div>
       </div>
       <div class="diamond-voice-feedback" id="browserVoiceFeedback"><span id="browserVoiceStatus" role="status" aria-live="polite" hidden></span><button type="button" id="browserVoiceCancel" hidden>Cancel</button></div>
-      <div class="browser-navigation-help" id="browserNavigationHelp" hidden><span id="browserNavigationExplanation">Website preview</span><a id="browserTopLevelFallback" target="_blank" rel="noopener noreferrer" hidden>Open full website &#8599;</a></div><div class="browser-frame-wrap"><iframe class="browser-frame" id="browserFrame" title="Website viewer" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation" allow="accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe><div class="browser-swipe-edge browser-swipe-edge-left" aria-hidden="true"></div><div class="browser-swipe-edge browser-swipe-edge-right" aria-hidden="true"></div><div class="browser-frame-note" id="browserFrameNote" role="status" aria-live="polite">If this page is blank or unavailable, use Open original site.</div></div>
+      <div class="browser-navigation-help" id="browserNavigationHelp" hidden><span id="browserNavigationExplanation">Website preview</span><a id="browserTopLevelFallback" target="_blank" rel="noopener noreferrer" hidden>Open full website &#8599;</a></div><div class="browser-frame-wrap"><iframe class="browser-frame" id="browserFrame" title="Website viewer" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-modals allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation" allow="accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; storage-access; identity-credentials-get" allowfullscreen></iframe><div class="browser-swipe-edge browser-swipe-edge-left" aria-hidden="true"></div><div class="browser-swipe-edge browser-swipe-edge-right" aria-hidden="true"></div><div class="browser-frame-note" id="browserFrameNote" role="status" aria-live="polite">If this page is blank or unavailable, use Open original site.</div></div>
       <div class="browser-footer"><span id="browserPageTitle">Ready to browse</span><a id="browserOpenOriginal" class="browser-original-link" target="_blank" rel="noopener noreferrer" hidden>Open original site ↗</a></div>
     </section>
   <footer id="diamondSiteFooter" class="diamond-network-footer" aria-label="DiamondSite footer">
@@ -2081,7 +2086,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     function openImageViewer(items,index){imageViewerItems=items;imageViewerIndex=index;let viewer=document.getElementById('diamondImageViewer');if(!viewer){viewer=document.createElement('section');viewer.id='diamondImageViewer';viewer.className='diamond-image-viewer';viewer.setAttribute('role','dialog');viewer.setAttribute('aria-modal','true');viewer.setAttribute('aria-label','Image preview');viewer.innerHTML='<div class="diamond-image-toolbar"><button type="button" class="diamond-image-close" aria-label="Close preview">✕</button><span class="diamond-image-counter"></span><div class="diamond-image-tools"><button type="button" class="diamond-image-zoom-out" aria-label="Zoom out">−</button><span class="diamond-image-zoom-label">100%</span><button type="button" class="diamond-image-zoom-in" aria-label="Zoom in">+</button><button type="button" class="diamond-image-reset">Reset</button><a class="diamond-image-open" target="_blank" rel="noopener">Open original ↗</a></div></div><button type="button" class="diamond-image-nav diamond-image-prev" aria-label="Previous image">‹</button><div class="diamond-image-stage"><img class="diamond-image-full" alt=""></div><button type="button" class="diamond-image-nav diamond-image-next" aria-label="Next image">›</button><div class="diamond-image-title"></div>';document.body.append(viewer);viewer.addEventListener('click',event=>{if(event.target===viewer)closeImageViewer()});viewer.querySelector('.diamond-image-close').addEventListener('click',closeImageViewer);viewer.querySelector('.diamond-image-prev').addEventListener('click',()=>{imageViewerIndex=(imageViewerIndex-1+imageViewerItems.length)%imageViewerItems.length;showImageViewerItem()});viewer.querySelector('.diamond-image-next').addEventListener('click',()=>{imageViewerIndex=(imageViewerIndex+1)%imageViewerItems.length;showImageViewerItem()});const zoom=(delta)=>{imageViewerScale=Math.max(.5,Math.min(4,imageViewerScale+delta));const img=viewer.querySelector('.diamond-image-full');img.style.transform='scale('+imageViewerScale+')';viewer.querySelector('.diamond-image-zoom-label').textContent=Math.round(imageViewerScale*100)+'%'};viewer.querySelector('.diamond-image-zoom-in').addEventListener('click',()=>zoom(.25));viewer.querySelector('.diamond-image-zoom-out').addEventListener('click',()=>zoom(-.25));viewer.querySelector('.diamond-image-reset').addEventListener('click',()=>{imageViewerScale=1;viewer.querySelector('.diamond-image-full').style.transform='scale(1)';viewer.querySelector('.diamond-image-zoom-label').textContent='100%'})}document.body.style.overflow='hidden';showImageViewerItem();viewer.querySelector('.diamond-image-close').focus()}
     document.addEventListener('keydown',event=>{if(!document.getElementById('diamondImageViewer'))return;if(event.key==='Escape')closeImageViewer();else if(event.key==='ArrowLeft'){imageViewerIndex=(imageViewerIndex-1+imageViewerItems.length)%imageViewerItems.length;showImageViewerItem()}else if(event.key==='ArrowRight'){imageViewerIndex=(imageViewerIndex+1)%imageViewerItems.length;showImageViewerItem()}});
     function renderImages(items,append=false){if(!append)results.innerHTML='';if(!items.length&&!append){showEmpty('No images were found for that search.');return}let grid=results.querySelector('.image-grid');if(!grid){grid=document.createElement('div');grid.className='image-grid';results.append(grid)}for(const item of items){const card=document.createElement('article');card.className='image-card';const a=document.createElement('a');a.href=safeUrl(item.pageUrl);a.addEventListener('click',event=>{event.preventDefault();openImageViewer(items,items.indexOf(item))});const img=document.createElement('img');img.loading='lazy';img.src=safeUrl(item.thumbnail);img.alt=item.title||'Search result image';const caption=document.createElement('div');caption.textContent=item.title||'Untitled image';const addResolution=(width,height)=>{if(!(width>0&&height>0)||caption.querySelector('.image-resolution'))return;const resolution=document.createElement('small');resolution.className='source image-resolution';resolution.textContent=width+' × '+height+' px';resolution.style.display='block';resolution.style.marginTop='3px';caption.append(resolution)};if(Number(item.width)>0&&Number(item.height)>0)addResolution(Number(item.width),Number(item.height));img.addEventListener('load',()=>addResolution(img.naturalWidth,img.naturalHeight),{once:true});const source=document.createElement('small');source.className='source';source.textContent=item.source||'Image source';a.append(img);card.append(a,caption,source);grid.append(card)}}
-    function openVideoSourceLink(url,title){const safe=canonicalSearchURL(url);if(!safe)return;if(openCreatorSource(url,title||'Video source'))return;window.open(url,'_blank','noopener,noreferrer')}
+    function openVideoSourceLink(url,title){const safe=canonicalSearchURL(url);if(!safe)return;if(openCreatorSource(url,title||'Video source'))return;openExternalWebsite(safe,title||'Video source')}
     function renderVideos(items,append=false){if(!append)results.innerHTML='';if(!items.length&&!append){showEmpty('No video results came back from the available public sources. Try a broader search.');return}let grid=results.querySelector('.video-grid');if(!grid){grid=document.createElement('div');grid.className='video-grid';results.append(grid)}for(const item of items){const card=document.createElement('article');card.className='video-card';const link=document.createElement('a');link.href=safeUrl(item.url);link.addEventListener('click',event=>{event.preventDefault();openVideoSourceLink(item.url,item.title||'Video source')});link.setAttribute('aria-label','Open video at the original source: '+(item.title||'Video result'));if(item.thumbnail){const image=document.createElement('img');image.loading='lazy';image.src=safeUrl(item.thumbnail);image.alt=item.title||'Video thumbnail';link.append(image)}else{const poster=document.createElement('div');poster.className='video-poster';poster.textContent='▶';link.append(poster)}const copy=document.createElement('div');copy.className='video-copy';const title=document.createElement('strong');title.textContent=item.title||'Video result';const source=document.createElement('small');source.className='source';source.textContent=item.source||item.displayUrl||'Video source';copy.append(title,source);card.append(link,copy);grid.append(card)}}
     function renderMaps(items){results.innerHTML='';if(window.DiamondMapExperience){results.append(window.DiamondMapExperience.panel({query:input.value.trim(),items,status:items.length?'resolved':'not-found'}));return}if(!items.length){showEmpty('No matching places were found. Try a city, landmark, address, or business name.');return}const valid=items.filter(item=>Number.isFinite(item.lat)&&Number.isFinite(item.lon));if(!valid.length){showEmpty('No mappable locations were returned.');return}const lats=valid.map(x=>x.lat),lons=valid.map(x=>x.lon);let south=Math.min(...lats),north=Math.max(...lats),west=Math.min(...lons),east=Math.max(...lons);const padLat=Math.max((north-south)*.18,.008),padLon=Math.max((east-west)*.18,.008);south-=padLat;north+=padLat;west-=padLon;east+=padLon;const first=valid[0];const wrap=document.createElement('section');wrap.className='map-viewer';const map=document.createElement('iframe');map.title='OpenStreetMap search map';map.loading='lazy';map.referrerPolicy='no-referrer-when-downgrade';map.src='https://www.openstreetmap.org/export/embed.html?bbox='+[west,south,east,north].map(encodeURIComponent).join('%2C')+'&layer=mapnik&marker='+encodeURIComponent(first.lat)+','+encodeURIComponent(first.lon);const expand=document.createElement('button');expand.type='button';expand.className='map-expand';expand.textContent='Full screen map';expand.addEventListener('click',()=>{wrap.classList.toggle('map-viewer-fullscreen');const full=wrap.classList.contains('map-viewer-fullscreen');expand.textContent=full?'Exit full screen':'Full screen map';document.body.style.overflow=full?'hidden':''});wrap.append(map,expand);results.append(wrap);const list=document.createElement('div');list.className='map-results';for(const item of valid){const card=document.createElement('article');card.className='result';const link=document.createElement('a');link.href=safeUrl(item.url);link.textContent=item.title||'Place';link.addEventListener('click',event=>{event.preventDefault();openExternalWebsite(item.url,item.title||'Map location')});const p=document.createElement('p');p.className='snippet';p.textContent=item.address||item.snippet||'';const meta=document.createElement('span');meta.className='source';meta.textContent=item.category||'Map location';const directions=document.createElement('a');directions.href='https://www.openstreetmap.org/directions?to='+encodeURIComponent(item.lat+','+item.lon);directions.textContent='Directions ↗';directions.addEventListener('click',event=>{event.preventDefault();openExternalWebsite(directions.href,'Directions')});directions.style.display='inline-block';directions.style.marginLeft='10px';directions.style.fontSize='12px';card.append(link,p,meta,directions);list.append(card)}results.append(list)}
     async function boundedResearchJSON(url,parentSignal,timeoutMs){if(parentSignal?.aborted)return null;const controller=new AbortController();const abort=()=>controller.abort();parentSignal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,timeoutMs);try{const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)return null;return await response.json()}catch{return null}finally{clearTimeout(timer);parentSignal?.removeEventListener('abort',abort)}}
@@ -2091,14 +2096,25 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     document.addEventListener('diamondsite:map-search',event=>{const q=String(event.detail?.query||'').trim().slice(0,180);if(!q)return;input.value=q;kind='maps';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind===kind)));runSearch(q)});
     const browserShell=document.getElementById('browserShell');let browserFrame=document.getElementById('browserFrame');const browserAddress=document.getElementById('browserAddress'),browserNote=document.getElementById('browserFrameNote'),browserOriginal=document.getElementById('browserOpenOriginal'),browserTitle=document.getElementById('browserPageTitle'),browserTabsEl=document.getElementById('browserTabs');
     const BROWSER_SESSION_KEY='diamondsite-browser-session-v1';const browserFrameWrap=document.querySelector('.browser-frame-wrap');const browserFrames=new Map(),targetTabRefreshes=new Map();
-    function readBrowserSession(){try{const prefs=JSON.parse(localStorage.getItem('diamondsite-browser-prefs-v1')||'{}');if(prefs.startup==='newtab')return null;const saved=JSON.parse(sessionStorage.getItem(BROWSER_SESSION_KEY)||'null');if(!saved||!Array.isArray(saved.tabs)||!saved.tabs.length)return null;const tabs=saved.tabs.filter(t=>t&&Number.isInteger(t.id)&&Array.isArray(t.history)).map(t=>({id:t.id,title:String(t.title||'New tab'),url:String(t.url||''),history:t.history.filter(h=>h&&typeof h==='object'&&['newtab','search','website'].includes(h.type)).slice(-80),index:Math.max(-1,Math.min(Number.isInteger(t.index)?t.index:-1,t.history.length-1)),viewType:['newtab','search','website'].includes(t.viewType)?t.viewType:'newtab',pinned:t.pinned===true,group:typeof t.group==='string'?t.group.slice(0,32):''}));if(!tabs.length)return null;return {tabs,closedTabs:Array.isArray(saved.closedTabs)?saved.closedTabs.filter(t=>t&&Array.isArray(t.history)).slice(0,10).map(t=>({...t,history:t.history.filter(h=>h&&['newtab','search','website'].includes(h.type)).slice(-80),group:typeof t.group==='string'?t.group.slice(0,32):'',pinned:t.pinned===true})):[],activeBrowserTab:tabs.some(t=>t.id===saved.activeBrowserTab)?saved.activeBrowserTab:tabs[0].id,nextBrowserTabId:Math.max(Number(saved.nextBrowserTabId)||1,...tabs.map(t=>t.id+1))}}catch{return null}}
+    function readBrowserSession(){try{const prefs=JSON.parse(localStorage.getItem('diamondsite-browser-prefs-v1')||'{}');if(prefs.startup==='newtab')return null;const saved=JSON.parse(localStorage.getItem(BROWSER_SESSION_KEY)||sessionStorage.getItem(BROWSER_SESSION_KEY)||'null');if(!saved||!Array.isArray(saved.tabs)||!saved.tabs.length)return null;const tabs=saved.tabs.filter(t=>t&&Number.isInteger(t.id)&&Array.isArray(t.history)).map(t=>({id:t.id,title:String(t.title||'New tab'),url:String(t.url||''),history:t.history.filter(h=>h&&typeof h==='object'&&['newtab','search','website'].includes(h.type)).slice(-80),index:Math.max(-1,Math.min(Number.isInteger(t.index)?t.index:-1,t.history.length-1)),viewType:['newtab','search','website'].includes(t.viewType)?t.viewType:'newtab',pinned:t.pinned===true,group:typeof t.group==='string'?t.group.slice(0,32):''}));if(!tabs.length)return null;return {tabs,closedTabs:Array.isArray(saved.closedTabs)?saved.closedTabs.filter(t=>t&&Array.isArray(t.history)).slice(0,10).map(t=>({...t,history:t.history.filter(h=>h&&['newtab','search','website'].includes(h.type)).slice(-80),group:typeof t.group==='string'?t.group.slice(0,32):'',pinned:t.pinned===true})):[],activeBrowserTab:tabs.some(t=>t.id===saved.activeBrowserTab)?saved.activeBrowserTab:tabs[0].id,nextBrowserTabId:Math.max(Number(saved.nextBrowserTabId)||1,...tabs.map(t=>t.id+1))}}catch{return null}}
     const restoredBrowserSession=readBrowserSession();
     let closedBrowserTabs=restoredBrowserSession?.closedTabs||[];let browserTabs=restoredBrowserSession?.tabs||[{id:1,title:'New tab',url:'',history:[],index:-1}],activeBrowserTab=restoredBrowserSession?.activeBrowserTab||1,nextBrowserTabId=restoredBrowserSession?.nextBrowserTabId||2,currentBrowserUrl='';
-    function persistBrowserSession(){try{sessionStorage.setItem(BROWSER_SESSION_KEY,JSON.stringify({tabs:browserTabs,activeBrowserTab,nextBrowserTabId,closedTabs:closedBrowserTabs}))}catch(error){console.warn('Could not save DiamondSite tabs in this session.',error)}window.DiamondBrowserTools?.recordCurrent();window.DiamondBrowserTools?.syncFavoritesBar()}
-    function resetBrowserWorkspace(){for(const frame of browserFrames.values())frame.remove();browserFrames.clear();const fresh={id:nextBrowserTabId++,title:'New tab',url:'',history:[],index:-1,viewType:'newtab'};browserTabs=[fresh];closedBrowserTabs=[];activeBrowserTab=fresh.id;sessionStorage.removeItem(BROWSER_SESSION_KEY);showBrowserTab(fresh,false);persistBrowserSession()}
+    function persistBrowserSession(){
+      /* Durable restore: localStorage survives the app/browser being closed
+         or reloaded (sessionStorage did not on iOS). Private mode and the
+         start-with-new-tab preference never persist tabs. Only the active
+         tab's frame is recreated on reopen; other tabs stay dormant until
+         selected, so they do not all refresh at once. */
+      try{
+        const prefs=JSON.parse(localStorage.getItem('diamondsite-browser-prefs-v1')||'{}');
+        if(document.body.classList.contains('browser-private-mode')||prefs.startup==='newtab'){localStorage.removeItem(BROWSER_SESSION_KEY);sessionStorage.removeItem(BROWSER_SESSION_KEY)}
+        else{const payload=JSON.stringify({tabs:browserTabs,activeBrowserTab,nextBrowserTabId,closedTabs:closedBrowserTabs});localStorage.setItem(BROWSER_SESSION_KEY,payload);sessionStorage.setItem(BROWSER_SESSION_KEY,payload)}
+      }catch(error){console.warn('Could not save DiamondSite tabs.',error)}
+      window.DiamondBrowserTools?.recordCurrent();window.DiamondBrowserTools?.syncFavoritesBar()}
+    function resetBrowserWorkspace(){for(const frame of browserFrames.values())frame.remove();browserFrames.clear();const fresh={id:nextBrowserTabId++,title:'New tab',url:'',history:[],index:-1,viewType:'newtab'};browserTabs=[fresh];closedBrowserTabs=[];activeBrowserTab=fresh.id;localStorage.removeItem(BROWSER_SESSION_KEY);sessionStorage.removeItem(BROWSER_SESSION_KEY);showBrowserTab(fresh,false);persistBrowserSession()}
     const activeTab=()=>browserTabs.find(tab=>tab.id===activeBrowserTab)||browserTabs[0];
     browserFrames.set(activeBrowserTab,browserFrame);
-    function frameForTab(tab){let frame=browserFrames.get(tab.id);if(!frame){frame=document.createElement('iframe');frame.className='browser-frame';frame.title='Website viewer';frame.referrerPolicy='strict-origin-when-cross-origin';frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation');frame.setAttribute('allow','accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');frame.setAttribute('allowfullscreen','');browserFrameWrap.insertBefore(frame,browserNote);browserFrames.set(tab.id,frame)}browserFrames.forEach(item=>item.hidden=item!==frame);browserFrame=frame;return frame}
+    function frameForTab(tab){let frame=browserFrames.get(tab.id);if(!frame){frame=document.createElement('iframe');frame.className='browser-frame';frame.title='Website viewer';frame.referrerPolicy='strict-origin-when-cross-origin';frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin allow-popups allow-modals allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation');frame.setAttribute('allow','accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; storage-access; identity-credentials-get');frame.setAttribute('allowfullscreen','');browserFrameWrap.insertBefore(frame,browserNote);browserFrames.set(tab.id,frame)}browserFrames.forEach(item=>item.hidden=item!==frame);browserFrame=frame;return frame}
     function hideBrowserFrames(){browserFrames.forEach(frame=>frame.hidden=true)}
     function httpBrowserUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}}
     // Only older persisted entries may need their previous embedded preview URL
@@ -2126,11 +2142,51 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     const YOUTUBE_KNOWN_CHANNEL_PLAYLISTS={'@bingebitesdrama-m6f':YOUTUBE_FEATURED_PLAYLIST,'@fruvellaaii':'UUumI0i5Soy-ZcUb9Hdnvzmg'};
     function youtubeEmbedPlayer(path,extra={}){
       const player=new URL('https://www.youtube-nocookie.com/embed/'+path);
+      /* Jeffrey's default: starts muted, member taps the player for sound.
+         Playlists shuffle and advance to the next title instead of looping
+         the same order. */
       player.searchParams.set('autoplay','1');player.searchParams.set('mute','1');
       player.searchParams.set('playsinline','1');player.searchParams.set('controls','1');
       player.searchParams.set('rel','0');player.searchParams.set('enablejsapi','1');
+      player.searchParams.set('origin',window.location.origin);
+      player.searchParams.set('widget_referrer',window.location.origin+'/');
       for(const [key,value] of Object.entries(extra))if(value)player.searchParams.set(key,value);
+      if(extra.list)player.searchParams.set('shuffle','1');
       return player.href;
+    }
+    /* IFrame API handshake for the tab/split YouTube player: without the
+       "listening" message YouTube ignores playVideo commands, which left
+       the player paused on its red Play button. Retry mute+playVideo until
+       the player itself reports playerState=1; if the member unmutes via
+       the player controls, stop forcing mute. */
+    let youtubePlayerSeq=0;
+    function startYouTubeFrame(frame,onState){
+      if(!frame.id)frame.id='diamond-youtube-player-'+(++youtubePlayerSeq);
+      frame._diamondYtOnState=onState||null;
+      const send=(payload)=>{try{frame.contentWindow?.postMessage(JSON.stringify(payload),'https://www.youtube-nocookie.com')}catch{}};
+      if(!frame._diamondYtListening){
+        frame._diamondYtListening=true;
+        window.addEventListener('message',event=>{
+          if(event.source!==frame.contentWindow||!['https://www.youtube-nocookie.com','https://www.youtube.com'].includes(event.origin))return;
+          let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data}catch{return}
+          const info=data?.info||{};
+          if(info.muted===false)frame._diamondYtMemberSound=true;
+          const state=data?.event==='onStateChange'?data.info:(typeof info.playerState==='number'?info.playerState:null);
+          if(state===1&&frame._diamondYtRetry){clearInterval(frame._diamondYtRetry);frame._diamondYtRetry=null}
+          if(typeof state==='number')frame._diamondYtOnState?.({playing:state===1,muted:info.muted!==false&&!frame._diamondYtMemberSound});
+        });
+        frame.addEventListener('load',()=>{if(frame._diamondYtWanted)startYouTubeFrame(frame,frame._diamondYtOnState)});
+      }
+      frame._diamondYtWanted=true;
+      if(frame._diamondYtRetry)clearInterval(frame._diamondYtRetry);
+      let attempts=0;
+      const attempt=()=>{
+        send({event:'listening',id:frame.id,channel:'widget'});
+        if(!frame._diamondYtMemberSound)send({event:'command',func:'mute',args:[]});
+        send({event:'command',func:'playVideo',args:[]});
+        if(++attempts>=18&&frame._diamondYtRetry){clearInterval(frame._diamondYtRetry);frame._diamondYtRetry=null}
+      };
+      attempt();frame._diamondYtRetry=setInterval(attempt,650);
     }
     /* Typing YouTube opens inside DiamondSite through YouTube's official
        embed player. YouTube's homepage/feed cannot be framed, so they map to
@@ -2193,11 +2249,11 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       fallback.hidden=false;
       fallback.href=original;
       fallback.target='_blank';
-      fallback.textContent=youtube?'Open on YouTube ↗':'Open full website ↗';
+      fallback.textContent=youtube?'Open on YouTube ↗':'Open outside DiamondSite ↗';
       const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(previewUrl),restricted=browserRequiresTopLevel(previewUrl),nativeRejected=entry?.nativeRejected===true&&!youtube;
       document.getElementById("browserNavigationHelp").hidden=false;
       const help=document.getElementById("browserNavigationExplanation");
-      help.textContent=youtube&&!restricted?'YouTube player — playing inside DiamondSite':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"This site can't display inside DiamondSite.":"Embedded preview - full website opens in a separate tab.";
+      help.textContent=youtube&&!restricted?'YouTube player inside DiamondSite — starts muted, tap the player for sound':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"This site can't display inside DiamondSite.":"Embedded preview - full website opens in a separate tab.";
       browserNote.hidden=false;browserNote.classList.remove('restricted','show','session-refresh');
       browserNote.dataset.embedStatus=verifiedRestriction?'verified-restriction':restricted?'top-level-link':nativeRejected?'native-unavailable':'unknown';
       if(restricted||nativeRejected){
@@ -2218,7 +2274,8 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       // Unknown is not blocked. Attempt the actual URL, and leave the original
       // link accessible even if Safari/network/publisher policy prevents display.
       frame.hidden=false;
-      browserNote.textContent='If this page is blank or unavailable, use Open original site. DiamondSite cannot verify cross-origin page loading.';
+      const youtubePlayer=youtube&&!restricted;
+      browserNote.textContent=youtubePlayer?'YouTube player inside DiamondSite — starts muted, tap the player for sound.':'If this page is blank or unavailable, use Open original site. DiamondSite cannot verify cross-origin page loading.';
       if(forceReload||frame.getAttribute('src')!==previewUrl){
         browserNote.dataset.embedStatus='loading';
         const current=()=>viewId===browserViewRequestId&&browserFrame===frame&&document.body.classList.contains('browser-mode');
@@ -2226,6 +2283,10 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
         frame.src=previewUrl;
         setTimeout(()=>{if(current()&&browserNote.dataset.embedStatus==='loading'){browserNote.dataset.embedStatus='unknown';browserNote.classList.add('show');setTimeout(()=>{if(current())browserNote.classList.remove('show')},6500)}},8000);
       }
+      if(youtubePlayer)startYouTubeFrame(frame,state=>{
+        if(viewId!==browserViewRequestId)return;
+        help.textContent=state.playing?('▶ YouTube — playing inside DiamondSite'+(state.muted?' · muted, tap player for sound':' · sound on')):'YouTube player inside DiamondSite — starts muted, tap the player for sound';
+      });
     }
     function invalidateBrowserSearch(){webPageController?.abort();webPageController=null;if(activeController){activeController.abort();activeController=null}}
     // Saved search entries contain rendered markup, not live event listeners. Reinstate ordinary result links when revisiting history.
@@ -2255,8 +2316,8 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
         address.setAttribute('aria-label',label+' address');
         const go=document.createElement('button');go.type='button';go.textContent='Go';
         const frame=document.createElement('iframe');frame.title=label+' website';frame.referrerPolicy='strict-origin-when-cross-origin';
-        frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation');
-        frame.setAttribute('allow','accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');frame.setAttribute('allowfullscreen','');
+        frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin allow-popups allow-modals allow-downloads allow-presentation allow-encrypted-media allow-storage-access-by-user-activation');
+        frame.setAttribute('allow','accelerometer; autoplay; camera; microphone; display-capture; clipboard-read; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; storage-access; identity-credentials-get');frame.setAttribute('allowfullscreen','');
         const fallback=document.createElement('div');fallback.className='browser-split-fallback';fallback.hidden=true;
         const fallbackLink=document.createElement('a');fallbackLink.target='_blank';fallbackLink.rel='noopener noreferrer';fallbackLink.textContent='Open full website ↗';fallbackLink.setAttribute('aria-label',label+' — open full website');
         const fallbackStatus=document.createElement('small');fallbackStatus.setAttribute('aria-live','polite');
@@ -2288,7 +2349,8 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
             fallbackStatus.textContent='Open it externally with the link above.';
           }else{
             empty.hidden=true;frame.hidden=false;frame.src=preview;
-            fallbackStatus.textContent=youtube?'YouTube player — playing inside DiamondSite':'Embedded preview. If blank, use the full website link.';
+            fallbackStatus.textContent=youtube?'YouTube player inside DiamondSite — starts muted, tap the player for sound':'Embedded preview. If blank, use the full website link.';
+            if(youtube)startYouTubeFrame(frame,state=>{fallbackStatus.textContent=state.playing?('▶ YouTube — playing inside DiamondSite'+(state.muted?' · muted, tap player for sound':' · sound on')):'YouTube player inside DiamondSite — starts muted, tap the player for sound'});
           }
         };
         const navigate=()=>show(address.value);
@@ -2440,6 +2502,20 @@ function installDiamondTabOrder(strip,reorder){
     }catch{return null}}
     function openCreatorSource(value,title){const url=normalizeCreatorSourceUrl(value);if(!url)return false;createBrowserTab();openInDiamondBrowser(url,title||'YouTube source',true,true);return true}
     document.addEventListener('click',event=>{const anchor=event.target.closest?.('a[data-diamond-source-tab]');if(!anchor)return;event.preventDefault();event.stopPropagation();openCreatorSource(anchor.href,anchor.dataset.sourceTitle||anchor.textContent.trim())},true);
+    /* Every DiamondSite-owned website link opens inside DiamondSite.
+       Only clearly secondary, member-chosen last resorts may leave:
+       the original-site links for sites that block embedding, creator
+       attribution links, and explicit new-window/private-window menu
+       choices. Modifier/middle clicks keep the member's own choice. */
+    document.addEventListener('click',event=>{
+      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      const anchor=event.target.closest?.('a[href]');if(!anchor||anchor.hasAttribute('download'))return;
+      if(anchor.matches('#browserOpenOriginal,#browserTopLevelFallback,.browser-blocked-original,.creator-source-link,[data-session-refresh="open"],.browser-tools-link,[data-diamond-external-ok]'))return;
+      let url;try{url=new URL(anchor.href)}catch{return}
+      if(!['http:','https:'].includes(url.protocol)||url.origin===location.origin)return;
+      event.preventDefault();event.stopPropagation();
+      openExternalWebsite(url.href,anchor.dataset.sourceTitle||anchor.textContent.trim().slice(0,80)||url.hostname);
+    },true);
     function cancelTargetTabRefresh(id){const pending=targetTabRefreshes.get(id);if(pending?.controller)pending.controller.abort();targetTabRefreshes.delete(id)}
     function safeTabSearchRefreshKind(value){return ['all','web','news','images','videos','maps','shopping','ai'].includes(value)?value:'all'}
     // The parent's saved address is NOT the current document URL once an embedded
@@ -2452,13 +2528,13 @@ function installDiamondTabOrder(strip,reorder){
       const original=httpBrowserUrl(entry?.originalUrl)||browserOriginalUrl(url),frame=browserFrames.get(tab.id);
       browserNote.dataset.embedStatus='session-preserved';browserNote.hidden=false;
       browserNote.classList.remove('restricted');browserNote.classList.add('session-refresh','show');browserNote.replaceChildren();
-      const explanation=document.createElement('p');explanation.textContent='This embedded website was left unchanged to protect your current page and sign-in. DiamondSite cannot refresh its actual cross-origin document. Open the saved address directly for normal browser sign-in and refresh, or explicitly restart this embedded page from its saved address (which may sign you out).';
+      const explanation=document.createElement('p');explanation.textContent='Your page and sign-in were kept exactly as they are — refreshing inside DiamondSite cannot reload this site the normal way, and restarting it can sign you out because browsers often block sign-in cookies inside embedded pages. Keep this page to stay signed in, or open the original site for sign-in that sticks.';
       const actions=document.createElement('div');actions.className='session-refresh-actions';
+      const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Keep current page (stay signed in)';dismiss.dataset.sessionRefresh='dismiss';dismiss.addEventListener('click',()=>{browserNote.classList.remove('show','session-refresh')});
       const open=document.createElement('a');open.href=original;open.target='_blank';open.rel='noopener noreferrer';open.textContent='Open original site ↗';open.dataset.sessionRefresh='open';
-      const restart=document.createElement('button');restart.type='button';restart.textContent='Restart from saved address';restart.dataset.sessionRefresh='restart';
+      const restart=document.createElement('button');restart.type='button';restart.textContent='Restart from saved address (may sign you out)';restart.dataset.sessionRefresh='restart';
       restart.addEventListener('click',()=>{if(activeBrowserTab===tab.id&&browserTabs.includes(tab)&&tab.history[tab.index]===entry&&browserFrames.get(tab.id)===frame)showBrowserDestination(tab,entry,true)});
-      const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Keep current page';dismiss.dataset.sessionRefresh='dismiss';dismiss.addEventListener('click',()=>{browserNote.classList.remove('show','session-refresh')});
-      actions.append(open,restart,dismiss);browserNote.append(explanation,actions);
+      actions.append(dismiss,open,restart);browserNote.append(explanation,actions);dismiss.focus({preventScroll:true});
     }
     async function refreshTargetTab(tab){
       if(!tab||!browserTabs.includes(tab))return;
@@ -2469,7 +2545,7 @@ function installDiamondTabOrder(strip,reorder){
         const url=e?.url||tab.url;
         // Media-only embeds retain their explicit player controls; never start a
         // new background playback of external video as a side effect of refresh.
-        try{if(/(^|\.)youtube-nocookie\.com$/i.test(new URL(url).hostname))return}catch{return}
+        if(youtubeDestination(url)){const ytFrame=browserFrames.get(tab.id);if(selected&&ytFrame?.getAttribute('src'))startYouTubeFrame(ytFrame);return}
         const frame=browserFrames.get(tab.id);
         if(frame?.contentWindow&&frame.getAttribute('src')){
           // True same-origin reload follows redirects and retains the browsing context.
@@ -2519,7 +2595,9 @@ function installDiamondTabOrder(strip,reorder){
     }});
     browserAddress.addEventListener('keydown',event=>{if(event.key==='Enter')submitBrowserAddress()});
     document.getElementById('browserReload').addEventListener('click',()=>void refreshTargetTab(activeTab()));
-    document.getElementById('browserAppRefresh').addEventListener('click',()=>{if([...browserFrames.values()].some(frame=>frame.getAttribute('src'))&&!window.confirm('Update DiamondSite now? Embedded websites will reopen from their saved addresses and you may need to sign in again.'))return;closeProfileMenu();persistBrowserSession();location.reload()});
+    window.addEventListener('beforeunload',persistBrowserSession);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)persistBrowserSession()});
+    document.getElementById('browserAppRefresh').addEventListener('click',()=>{if([...browserFrames.values()].some(frame=>frame.getAttribute('src'))&&!window.confirm('Update DiamondSite now? Only the tab you are viewing reopens; your other tabs stay saved and load when you select them. Embedded sign-ins may need to be done again because browsers block many sign-in cookies inside embedded pages.'))return;closeProfileMenu();persistBrowserSession();location.reload()});
     // Treat Ctrl/Cmd+R (including Shift) inside DiamondSite as a selected-tab refresh,
     // not a hard refresh of the entire DiamondSite shell and every embedded page.
     document.addEventListener('keydown',event=>{
@@ -2748,7 +2826,7 @@ function installDiamondTabOrder(strip,reorder){
 (()=>{const layout=document.getElementById('homeSearchLayout'),chat=document.getElementById('homeCommunityCard'),eyebrow=document.querySelector('.intro .eyebrow'),preview=document.getElementById('original3dPreview'),fruit=document.getElementById('fruitAIspotlight'),realistic=document.getElementById('realisticAIspotlight'),haiti=document.getElementById('homeHaitiSpotlight'),promo=document.getElementById('pineDramaPromo');if(!layout||!chat||!eyebrow||!preview||!fruit||!realistic||!haiti||!promo)return;const origin=document.createComment('Shared original/fruit media shelf location'),chatOrigin=document.createComment('Community panel position'),haitiOrigin=document.createComment('Haiti spotlight location'),promoOrigin=document.createComment('Featured app location');preview.before(origin);chat.before(chatOrigin);haiti.before(haitiOrigin);promo.before(promoOrigin);const group=document.createElement('section');group.id='homePreviewMediaGroup';group.setAttribute('aria-label','Original 3D previews and related fruit-character dramas');origin.after(group);group.append(preview,fruit,realistic);const left=document.createElement('div');left.id='homeLeftStack';left.hidden=true;layout.append(left);for(const [selector,label] of [['[data-haiti-spotlight]','Haiti culture photos'],['[data-haiti-football]','Haiti football updates']]){const list=haiti.querySelector(selector);if(!list)continue;const tools=document.createElement('div');tools.className='haiti-scroll-tools';tools.hidden=true;const previous=document.createElement('button'),next=document.createElement('button'),name=document.createElement('small');previous.type=next.type='button';previous.textContent='Previous';next.textContent='More';previous.setAttribute('aria-label','Previous '+label);next.setAttribute('aria-label','More '+label);name.textContent=label;const move=dir=>list.scrollBy({left:Math.max(140,list.clientWidth*.8)*dir,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});previous.onclick=()=>move(-1);next.onclick=()=>move(1);tools.append(previous,name,next);list.before(tools);list.setAttribute('aria-label',label);list.tabIndex=0;tools.dataset.sideTools='true'}let frame=0;const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(update)};function update(){const desktop=innerWidth>=1280&&document.body.classList.contains('browser-newtab-mode');const discover=document.documentElement.dataset.hideDiscover!=='true';if(desktop){if(group.parentNode!==layout)layout.append(group);left.hidden=false;if(chat.parentNode!==left)left.prepend(chat);if(discover){if(haiti.parentNode!==left)left.append(haiti);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=false)}else if(haiti.parentNode===left)haitiOrigin.after(haiti);const offset=parseFloat(left.style.getPropertyValue('--community-top-align'))||0,rect=chat.getBoundingClientRect(),target=eyebrow.getBoundingClientRect().top;left.style.setProperty('--community-top-align',Math.round(target-(rect.top-offset))+'px');const room=group.getBoundingClientRect().bottom-haiti.getBoundingClientRect().bottom;if(discover&&room>=150){if(promo.parentNode!==left)left.append(promo)}else if(promo.parentNode===left)promoOrigin.after(promo)}else{left.style.removeProperty('--community-top-align');if(chat.parentNode===left)chatOrigin.after(chat);if(haiti.parentNode===left)haitiOrigin.after(haiti);if(promo.parentNode===left)promoOrigin.after(promo);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=true);left.hidden=true;if(group.parentNode===layout)origin.after(group)}group.hidden=document.documentElement.dataset.hideCinema==='true'&&document.documentElement.dataset.hideDrama==='true'}window.addEventListener('resize',schedule);window.addEventListener('load',schedule,{once:true});const ro=new ResizeObserver(schedule);[layout,chat,eyebrow,group,haiti].forEach(x=>ro.observe(x));const mo=new MutationObserver(schedule);mo.observe(document.body,{attributes:true,attributeFilter:['class']});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-hide-cinema','data-hide-drama','data-hide-discover']});schedule()})();
 </script><script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
-<script src="/assets/creator-spotlight-v4.js?v=inline-autoplay-20261229" defer></script><script src="/assets/fruit-creator-shelf-v3.js?v=inline-autoplay-20261229" defer></script>
+<script src="/assets/diamond-drama-player.js?v=muted-autoplay-20261229b" defer></script><script src="/assets/creator-spotlight-v4.js?v=muted-autoplay-20261229b" defer></script><script src="/assets/fruit-creator-shelf-v3.js?v=muted-autoplay-20261229b" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 <section id="homeScrollOverlay" role="dialog" aria-modal="false" aria-labelledby="homeScrollOverlayTitle" aria-describedby="homeScrollOverlayInfo" hidden><header class="home-scroll-header"><button id="homeScrollDrag" type="button" aria-label="Move Scroll window with arrow keys or drag" title="Drag to move; use arrow keys when focused"><span class="home-scroll-grip" aria-hidden="true">⠿</span><span id="homeScrollOverlayTitle">Scroll</span><small class="home-scroll-drag-label">Drag to move</small></button><button id="homeScrollClose" type="button" aria-label="Close Scroll">×</button></header><div id="homeScrollOverlayInfo" aria-live="polite">DIAMOND originals · Silent previews · Swipe to the next scene</div><div id="homeScrollFrameMount"></div></section><script type="module" src="/assets/home-scroll-overlay-v1.js?v=6"></script>
 <script id="diamondHomeSearchViewportFocus">
