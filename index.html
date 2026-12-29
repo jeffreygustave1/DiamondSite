@@ -1144,7 +1144,9 @@ body.browser-newtab-mode :is(#homeDiscovery,#searchForm) img:not([src*=".gif"]){
 html[data-theme="light"] .browser-frame-wrap:has(#browserFrameNote.restricted){background:linear-gradient(160deg,#f5eee7,#e4dfd9)!important}
 #browserFrameNote.restricted{width:min(560px,calc(100% - 28px));top:clamp(22px,12vh,96px);padding:20px 18px;text-align:center;border:1px solid rgba(222,187,142,.38);box-shadow:0 12px 24px #0002}
 #browserFrameNote.restricted p{margin:0 0 14px;line-height:1.55}
-#browserFrameNote.restricted .browser-blocked-original{display:inline-block;padding:11px 14px;border:1px solid rgba(220,184,133,.20);border-radius:10px;color:inherit;text-decoration:none;font-weight:650}
+#browserFrameNote.restricted .browser-blocked-original,#browserFrameNote.restricted .browser-youtube-open{display:inline-block;padding:11px 14px;border:1px solid rgba(220,184,133,.20);border-radius:10px;color:inherit;text-decoration:none;font-weight:650}
+#browserFrameNote .browser-youtube-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#browserFrameNote.restricted .browser-youtube-open{background:#e2b888;color:#261a13}
 #browserFrameNote.restricted small{display:block;margin:8px 0 0;font-size:11px;color:inherit}
 </style><style id="diamondHaitiAndSports">
 #homeSportsHeadlines,#homeHaitiSpotlight{width:100%;min-width:0;margin-top:16px}
@@ -1875,7 +1877,17 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     moreMenu.addEventListener('click',event=>{const action=event.target.closest('[data-more-action]')?.dataset.moreAction;if(!action)return;closeMoreMenu();if(action==='microsoft-search'){openInDiamondBrowser('https://www.bing.com/search?q='+encodeURIComponent(input.value.trim()||'Explore the web'),'Microsoft Search');return}if(action==='microsoft-copilot'){openInDiamondBrowser('https://copilot.microsoft.com/','Microsoft Copilot');return}if(action==='visit-website'){const value=window.prompt('Enter a website address to open inside DiamondSite:');if(value?.trim())openInDiamondBrowser(value.trim(),value.trim())}});
     document.addEventListener('click',event=>{if(!event.target.closest('#moreMenu')&&!event.target.closest('#moreTab'))closeMoreMenu()});
     document.querySelectorAll('.tab[data-kind]:not([data-kind="more"])').forEach(tab=>tab.addEventListener('click',()=>{kind=tab.dataset.kind;document.querySelectorAll('.tab[data-kind]:not([data-kind="more"])').forEach(x=>x.setAttribute('aria-pressed',String(x===tab)));closeMoreMenu();if(input.value.trim())runSearch(input.value.trim())}));
-    form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q){if(mobileBrowserChrome.matches)input.blur();runSearch(q)}});
+    form.addEventListener('submit',e=>{
+      e.preventDefault();
+      const q=input.value.trim();
+      if(!q)return;
+      if(mobileBrowserChrome.matches)input.blur();
+      if(kind==='all'&&!/^youtube$/i.test(q)&&youtubeDestination(normalizeBrowserUrl(q))){
+        openInDiamondBrowser(q);
+        return;
+      }
+      runSearch(q);
+    });
     // Refresh the new-tab discovery feed on entry and when the tab becomes active.
     async function refreshDiscovery(force=false){const feed=document.getElementById('newsFeed'),stamp=document.getElementById('feedUpdated');if(!feed||(!force&&document.querySelector('main').classList.contains('search-active')))return;try{const response=await fetch('/api/discovery',{headers:{Accept:'application/json'},cache:'no-store'});if(!response.ok)throw new Error('Discovery feed unavailable');const data=await response.json();const stories=(data.results||[]).slice(0,10);feed.replaceChildren();stories.forEach((item,index)=>{const card=document.createElement('a');card.className='news-item'+(index===0?' featured':'');card.href=safeUrl(item.url);card.addEventListener('click',event=>{event.preventDefault();openExternalWebsite(item.url,item.title)});const media=document.createElement('div');media.className='news-image '+(item.thumbnail?'has-image':'no-image');if(item.thumbnail){const image=document.createElement('img');
           const thumbnail=safeUrl(item.thumbnail);
@@ -2089,22 +2101,86 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     // Only older persisted entries may need their previous embedded preview URL
     // converted back into a publisher destination. New navigation retains the full URL.
     function browserOriginalUrl(value){const safe=httpBrowserUrl(value);if(!safe)return '';const u=new URL(safe),id=u.hostname==='www.youtube-nocookie.com'&&u.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})$/);return id?'https://www.youtube.com/watch?v='+id[1]:safe}
-    function youtubeShortLink(value){try{return new URL(value).hostname.toLowerCase()==='youtu.be'}catch{return false}}
+    function youtubeDestination(value){
+      const safe=httpBrowserUrl(value);
+      if(!safe)return null;
+      const url=new URL(safe),host=url.hostname.replace(/\.$/,'');
+      return host==='youtu.be'||host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com')?url:null;
+    }
+    function youtubePlayerDestination(url){
+      return url.protocol==='https:'&&!url.port&&['www.youtube.com','youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(url.hostname)&&/^\/embed\/(?:[A-Za-z0-9_-]{11}|videoseries)\/?$/.test(url.pathname);
+    }
+    function youtubeVideoPreview(value){
+      const url=youtubeDestination(value);
+      if(!url||url.port)return '';
+      let id;
+      if(url.hostname==='youtu.be'){
+        id=url.pathname.match(/^\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+      }else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname)){
+        id=url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/(?:shorts|live)\/([A-Za-z0-9_-]{11})\/?$/)?.[1];
+      }
+      if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return '';
+      const player=new URL('https://www.youtube-nocookie.com/embed/'+id);
+      const timestamp=url.searchParams.get('start')||url.searchParams.get('t');
+      const parts=timestamp?.match(/^(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s)?$/);
+      const start=/^\d{1,6}$/.test(timestamp||'')?Number(timestamp):parts?(Number(parts[1]||0)*3600+Number(parts[2]||0)*60+Number(parts[3]||0)):0;
+      if(start>0)player.searchParams.set('start',start);
+      const playlist=url.searchParams.get('list');
+      if(playlist&&/^[A-Za-z0-9_-]{2,80}$/.test(playlist))player.searchParams.set('list',playlist);
+      return player.href;
+    }
+    function youtubeShortLink(value){return youtubeDestination(value)?.hostname==='youtu.be'}
     function browserRequiresTopLevel(value){return browserIsKnownRestricted(value)||youtubeShortLink(value)}
-    // These specific full-site endpoints were verified to deny cross-origin framing.
-    // Never infer a publisher restriction from a cross-origin read error, iframe
-    // load event, network timeout, CORS, or an unrecognized hostname.
-    function browserIsKnownRestricted(value){try{const u=new URL(value);return ["chatgpt.com","www.youtube.com","youtube.com"].includes(u.hostname.toLowerCase())&&!u.pathname.startsWith('/embed/')}catch{return false}}
+    // Match full-site destinations whose publisher requires a top-level page.
+    // An iframe load event cannot establish the reason a cross-origin page is blank.
+    function browserIsKnownRestricted(value){
+      const youtube=youtubeDestination(value);
+      if(youtube)return youtube.hostname!=='youtu.be'&&!youtubePlayerDestination(youtube);
+      try{const url=new URL(value);return url.hostname==='chatgpt.com'&&!url.pathname.startsWith('/embed/')}catch{return false}
+    }
     let browserViewRequestId=0;
     function showBrowserDestination(tab,entry,forceReload=false){
       const url=entry?.url||tab.url,original=httpBrowserUrl(entry?.originalUrl)||browserOriginalUrl(url),viewId=++browserViewRequestId;if(!original){hideBrowserFrames();browserNote.hidden=false;browserNote.classList.add('restricted','show');browserNote.textContent='This saved address is not a supported HTTP or HTTPS website.';return;}
-      browserOriginal.href=original;browserOriginal.hidden=false;const fallback=document.getElementById("browserTopLevelFallback");fallback.hidden=false;fallback.href=original;
-      const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(url),restricted=browserRequiresTopLevel(url),nativeRejected=entry?.nativeRejected===true;document.getElementById("browserNavigationHelp").hidden=false;document.getElementById("browserNavigationExplanation").textContent=nativeRejected?"Native tab unavailable - open the full website here.":restricted?"Full website requires a browser tab.":"Embedded preview - full website opens in a separate tab.";
+      const youtube=youtubeDestination(original);
+      browserOriginal.href=original;
+      browserOriginal.hidden=false;
+      const fallback=document.getElementById("browserTopLevelFallback");
+      fallback.hidden=false;
+      fallback.href=original;
+      fallback.target=youtube?'_self':'_blank';
+      fallback.textContent=youtube?'Open on YouTube':'Open full website ↗';
+      const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(url),restricted=browserRequiresTopLevel(url),nativeRejected=entry?.nativeRejected===true;
+      document.getElementById("browserNavigationHelp").hidden=false;
+      document.getElementById("browserNavigationExplanation").textContent=youtube&&!restricted&&!nativeRejected?'YouTube player':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"Full website requires a browser tab.":"Embedded preview - full website opens in a separate tab.";
       browserNote.hidden=false;browserNote.classList.remove('restricted','show','session-refresh');
       browserNote.dataset.embedStatus=verifiedRestriction?'verified-restriction':restricted?'top-level-link':nativeRejected?'native-unavailable':'unknown';
       if(restricted||nativeRejected){
-        const host=new URL(url).hostname;
-        browserNote.replaceChildren();const explanation=document.createElement('p');explanation.textContent=nativeRejected?'DiamondSite could not create a native tab for this address. Open the full website directly instead, while keeping this DiamondSite tab and toolbar.':verifiedRestriction?host+' explicitly prevents its full website from being framed inside other websites. Your DiamondSite tab and toolbar are preserved. No inline media is playing.':'This YouTube short link opens its full destination in a browser tab. Your DiamondSite tab and toolbar are preserved. No inline media is playing.';const originalLink=document.createElement('a');originalLink.href=original;originalLink.target='_blank';originalLink.rel='noopener noreferrer';originalLink.className='browser-blocked-original';originalLink.textContent='Open original website ↗';originalLink.setAttribute('aria-label','Open original website in your device browser');const sub=document.createElement('small');sub.textContent='Only opens the original site when you select this link.';browserNote.append(explanation,originalLink,sub);
+        browserNote.replaceChildren();
+        const explanation=document.createElement('p');
+        const originalLink=document.createElement('a');
+        originalLink.href=original;
+        originalLink.target='_blank';
+        originalLink.rel='noopener noreferrer';
+        originalLink.className='browser-blocked-original';
+        if(youtube){
+          explanation.textContent='Use your browser’s Back button to return to your DiamondSite tabs.';
+          const openHere=document.createElement('a');
+          openHere.href=original;
+          openHere.target='_self';
+          openHere.className='browser-youtube-open';
+          openHere.textContent='Open YouTube';
+          originalLink.textContent='Open in new tab ↗';
+          originalLink.setAttribute('aria-label','Open YouTube in a new tab');
+          const actions=document.createElement('div');
+          actions.className='browser-youtube-actions';
+          actions.append(openHere,originalLink);
+          browserNote.append(explanation,actions);
+        }else{
+          explanation.textContent=nativeRejected?'Use the link to open the full website in your browser.':new URL(url).hostname+' requires a separate browser tab.';
+          originalLink.textContent='Open original website ↗';
+          originalLink.setAttribute('aria-label','Open original website in your device browser');
+          browserNote.append(explanation,originalLink);
+        }
         browserNote.classList.add('restricted','show');frame.hidden=true;if(frame.getAttribute('src'))frame.removeAttribute('src');return;
       }
       // Unknown is not blocked. Attempt the actual URL, and leave the original
@@ -2165,14 +2241,21 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
         });
         const show=(value,originalOverride='')=>{
           const safe=normalizeBrowserUrl(value);if(!safe){browserNotice('Enter a valid website address or search phrase.');return}
-          paneEpoch++;nativeFailedFor='';currentOriginal=httpBrowserUrl(originalOverride)||httpBrowserUrl(safe);address.value=currentOriginal;fallbackLink.href=currentOriginal;fallback.hidden=false;
-          if(browserRequiresTopLevel(safe)){
+          paneEpoch++;nativeFailedFor='';currentOriginal=httpBrowserUrl(originalOverride)||httpBrowserUrl(safe);
+          const youtube=youtubeDestination(currentOriginal);
+          const preview=originalOverride?safe:youtubeVideoPreview(safe)||safe;
+          address.value=currentOriginal;
+          fallbackLink.href=currentOriginal;
+          fallbackLink.target=youtube?'_self':'_blank';
+          fallbackLink.textContent=youtube?'Open on YouTube':'Open full website ↗';
+          fallback.hidden=false;
+          if(browserRequiresTopLevel(preview)){
             frame.hidden=true;frame.removeAttribute('src');empty.hidden=false;
-            empty.textContent=browserIsKnownRestricted(safe)?'This full website does not allow embedded display. Open the original site in a browser tab.':'This YouTube short link opens its full destination in a browser tab.';
-            fallbackStatus.textContent='Full website opens in a separate tab.';
+            empty.textContent=youtube?'Open the full YouTube site in your browser.':'This full website requires a browser tab.';
+            fallbackStatus.textContent=youtube?'Use Back to return to DiamondSite.':'Full website opens in a separate tab.';
           }else{
-            empty.hidden=true;frame.hidden=false;frame.src=safe;
-            fallbackStatus.textContent='Embedded preview. If blank, use the full website link.';
+            empty.hidden=true;frame.hidden=false;frame.src=preview;
+            fallbackStatus.textContent=youtube?'YouTube player':'Embedded preview. If blank, use the full website link.';
           }
         };
         const navigate=()=>show(address.value);
@@ -2189,7 +2272,7 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       browserFrameWrap.append(root);browserSplitLayout=root;
       browserNotice('Split screen is open. Each pane has its own address bar.');
     }
-    function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}return httpBrowserUrl(raw)||null}
+    function normalizeBrowserUrl(value){let raw=String(value||'').trim();if(!raw)return null;if(/^youtube$/i.test(raw))return 'https://www.youtube.com/';if(!/^https?:\/\//i.test(raw)){if(raw.includes('.')&&!raw.includes(' '))raw='https://'+raw;else raw='https://www.google.com/search?q='+encodeURIComponent(raw)}return httpBrowserUrl(raw)||null}
     const diamondTabIcons=Object.freeze({
       'diamondsite.pages.dev':'/assets/diamondsite-tab.gif?v=share-original-20261222-2',
       'diamondchat.pages.dev':'https://diamondchat.pages.dev/diamondchat-tab.gif?v=yaw-20261224-1',
@@ -2278,7 +2361,37 @@ function installDiamondTabOrder(strip,reorder){
     function closeBrowserTab(id){cancelTargetTabRefresh(id);const closing=browserTabs.find(t=>t.id===id);if(!closing)return;closedBrowserTabs.unshift({...closing,history:closing.history.map(h=>({...h}))});closedBrowserTabs=closedBrowserTabs.slice(0,10);const oldFrame=browserFrames.get(id);if(oldFrame){oldFrame.remove();browserFrames.delete(id)}if(browserTabs.length===1){const tab=activeTab();tab.url='';tab.title='New tab';tab.history=[];tab.index=-1;tab.viewType='newtab';tab.pinned=false;tab.group='';persistBrowserSession();showBrowserTab(tab,false);return}const index=browserTabs.findIndex(tab=>tab.id===id);browserTabs=browserTabs.filter(tab=>tab.id!==id);if(activeBrowserTab===id)activeBrowserTab=browserTabs[Math.max(0,index-1)].id;persistBrowserSession();showBrowserTab(activeTab(),false)}
     function reopenClosedBrowserTab(index=0){const restored=closedBrowserTabs.splice(index,1)[0];if(!restored)return;const tab={...restored,id:nextBrowserTabId++,history:restored.history.map(h=>({...h}))};browserTabs.push(tab);activeBrowserTab=tab.id;persistBrowserSession();showBrowserTab(tab,false)}
     function createBrowserTab(){const tab={id:nextBrowserTabId++,title:'New tab',url:'',history:[],index:-1,viewType:'newtab'};browserTabs.push(tab);activeBrowserTab=tab.id;persistBrowserSession();showBrowserTab(tab);return tab}
-    function saveSearchState(){const tab=activeTab();const webSnapshot=results.cloneNode(true);webSnapshot.querySelectorAll('[data-catalog-discovery],[data-catalog-overview]').forEach(element=>element.remove());const entry={type:'search',title:(input.value.trim()||'Search')+' - Search',query:input.value.trim(),kind,resultsHTML:webSnapshot.innerHTML,statusText:statusEl.textContent};if(tab.history.length===0&&tab.viewType==='newtab'){tab.history.push({type:'newtab',title:'New tab'});tab.index=0}const current=tab.history[tab.index];if(current?.type==='search'&&current.query===entry.query&&current.kind===entry.kind)tab.history[tab.index]=entry;else{tab.history=tab.history.slice(0,tab.index+1);tab.history.push(entry);tab.index=tab.history.length-1}tab.viewType='search';tab.url='';tab.title=(entry.query||'Search')+' - Search';persistBrowserSession();renderBrowserTabs();updateBrowserControls()}function nativeTopLevelAvailable(){return Boolean(navigator.userActivation?.isActive&&!document.body.classList.contains('browser-private-mode')&&typeof window.diamondNativeNavigation?.openExternal==='function')}let nativeHandoffEpoch=0;function openInDiamondBrowser(url,title,push=true,sourceOnly=false,nativeRejected=false){const safe=sourceOnly?normalizeCreatorSourceUrl(url):normalizeBrowserUrl(url);if(!safe)return;const original=browserOriginalUrl(safe),request=++nativeHandoffEpoch;if(!original)return;if(push&&!nativeRejected&&nativeTopLevelAvailable()){const tab=activeTab(),index=tab.index,entry=tab.history[index],view=tab.viewType;const recover=()=>{if(request!==nativeHandoffEpoch||activeTab()!==tab||tab.index!==index||tab.history[index]!==entry||tab.viewType!==view)return;openInDiamondBrowser(url,title,push,sourceOnly,true)};try{Promise.resolve(window.diamondNativeNavigation.openExternal(original)).then(opened=>{if(opened!==true)recover()}).catch(recover);return}catch{recover();return}}const tab=activeTab();if(tab.history.length===0&&tab.viewType!=='search'){tab.history.push({type:'newtab',title:'New tab'});tab.index=0}if(tab.viewType==='search'&&(!tab.history[tab.index]||tab.history[tab.index].type!=='search'))saveSearchState();tab.url=safe;tab.title=title||new URL(safe).hostname;if(push){tab.history=tab.history.slice(0,tab.index+1);tab.history.push({type:'website',url:safe,originalUrl:original,title:tab.title,...(nativeRejected?{nativeRejected:true}:{})});tab.index=tab.history.length-1}else if(tab.index>=0){tab.history[tab.index]={type:'website',url:safe,originalUrl:original,title:tab.title}}tab.viewType='website';persistBrowserSession();showBrowserTab(tab,true)}
+    function saveSearchState(){const tab=activeTab();const webSnapshot=results.cloneNode(true);webSnapshot.querySelectorAll('[data-catalog-discovery],[data-catalog-overview]').forEach(element=>element.remove());const entry={type:'search',title:(input.value.trim()||'Search')+' - Search',query:input.value.trim(),kind,resultsHTML:webSnapshot.innerHTML,statusText:statusEl.textContent};if(tab.history.length===0&&tab.viewType==='newtab'){tab.history.push({type:'newtab',title:'New tab'});tab.index=0}const current=tab.history[tab.index];if(current?.type==='search'&&current.query===entry.query&&current.kind===entry.kind)tab.history[tab.index]=entry;else{tab.history=tab.history.slice(0,tab.index+1);tab.history.push(entry);tab.index=tab.history.length-1}tab.viewType='search';tab.url='';tab.title=(entry.query||'Search')+' - Search';persistBrowserSession();renderBrowserTabs();updateBrowserControls()}function nativeTopLevelAvailable(){return Boolean(navigator.userActivation?.isActive&&!document.body.classList.contains('browser-private-mode')&&typeof window.diamondNativeNavigation?.openExternal==='function')}let nativeHandoffEpoch=0;
+    function openInDiamondBrowser(url,title,push=true,sourceOnly=false,nativeRejected=false){
+      const safe=sourceOnly?normalizeCreatorSourceUrl(url):normalizeBrowserUrl(url);
+      if(!safe)return;
+      const original=browserOriginalUrl(safe),request=++nativeHandoffEpoch;
+      if(!original)return;
+      if(push&&!nativeRejected&&nativeTopLevelAvailable()){
+        const tab=activeTab(),index=tab.index,entry=tab.history[index],view=tab.viewType;
+        const recover=()=>{
+          if(request!==nativeHandoffEpoch||activeTab()!==tab||tab.index!==index||tab.history[index]!==entry||tab.viewType!==view)return;
+          openInDiamondBrowser(url,title,push,sourceOnly,true);
+        };
+        try{Promise.resolve(window.diamondNativeNavigation.openExternal(original)).then(opened=>{if(opened!==true)recover()}).catch(recover);return}catch{recover();return}
+      }
+      const tab=activeTab();
+      if(tab.history.length===0&&tab.viewType!=='search'){tab.history.push({type:'newtab',title:'New tab'});tab.index=0}
+      if(tab.viewType==='search'&&(!tab.history[tab.index]||tab.history[tab.index].type!=='search'))saveSearchState();
+      const preview=sourceOnly||nativeRejected?safe:youtubeVideoPreview(safe)||safe;
+      tab.url=preview;
+      tab.title=title||new URL(original).hostname;
+      const entry={type:'website',url:preview,originalUrl:original,title:tab.title};
+      if(push){
+        tab.history=tab.history.slice(0,tab.index+1);
+        if(nativeRejected)entry.nativeRejected=true;
+        tab.history.push(entry);
+        tab.index=tab.history.length-1;
+      }else if(tab.index>=0)tab.history[tab.index]=entry;
+      tab.viewType='website';
+      persistBrowserSession();
+      showBrowserTab(tab,true);
+    }
     // Creator recommendations are metadata, not approved inline streams. Keep
     // the original YouTube destination in a DiamondSite tab, never convert
     // these source links to an embedded media player or launch an OS window.
@@ -2356,7 +2469,7 @@ function installDiamondTabOrder(strip,reorder){
     document.addEventListener('click',event=>{if(!event.target.closest('#browserSingleTabContext'))closeSingleTabContext()});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!singleTabMenu.hidden){event.preventDefault();closeSingleTabContext(true)}});
     document.getElementById('browserNewTab').addEventListener('click',createBrowserTab);
-    function submitBrowserAddress(){const value=browserAddress.value.trim();if(!value)return;if(mobileBrowserChrome.matches)browserAddress.blur();const explicitUrl=/^https?:\/\//i.test(value);const looksLikeDomain=value.includes('.')&&!value.includes(' ');if(!explicitUrl&&!looksLikeDomain){input.value=value;kind='all';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='all')));runSearch(value);return}openInDiamondBrowser(value,value)}
+    function submitBrowserAddress(){const value=browserAddress.value.trim();if(!value)return;if(mobileBrowserChrome.matches)browserAddress.blur();const explicitUrl=/^https?:\/\//i.test(value)||/^youtube$/i.test(value);const looksLikeDomain=value.includes('.')&&!value.includes(' ');if(!explicitUrl&&!looksLikeDomain){input.value=value;kind='all';document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.kind==='all')));runSearch(value);return}openInDiamondBrowser(value,value)}
     // The centrally versioned Diamond voice-intent parser owns interpretation.
     // This host adapter only executes validated regular-browser navigation.
     window.DiamondSiteVoiceActions=Object.freeze({execute(intent){
