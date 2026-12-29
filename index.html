@@ -2107,6 +2107,15 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       const url=new URL(safe),host=url.hostname.replace(/\.$/,'');
       return host==='youtu.be'||host==='youtube.com'||host.endsWith('.youtube.com')||host==='youtube-nocookie.com'||host.endsWith('.youtube-nocookie.com')?url:null;
     }
+    function windowsDesktopYouTubeLink(url){
+      if(!url||url.protocol!=='https:'||url.port||url.pathname!=='/'||url.search||url.hash||
+          !['youtube.com','www.youtube.com','m.youtube.com'].includes(url.hostname))return '';
+      if(document.body.classList.contains('browser-private-mode')||
+          typeof window.diamondNativeNavigation?.openExternal==='function')return '';
+      const windows=navigator.userAgentData?.platform==='Windows'||/^Win/.test(navigator.platform);
+      const installed=window.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
+      return windows&&installed?'diamondsite-desktop://youtube':'';
+    }
     function youtubePlayerDestination(url){
       return url.protocol==='https:'&&!url.port&&['www.youtube.com','youtube.com','www.youtube-nocookie.com','youtube-nocookie.com'].includes(url.hostname)&&/^\/embed\/(?:[A-Za-z0-9_-]{11}|videoseries)\/?$/.test(url.pathname);
     }
@@ -2142,16 +2151,19 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
     function showBrowserDestination(tab,entry,forceReload=false){
       const url=entry?.url||tab.url,original=httpBrowserUrl(entry?.originalUrl)||browserOriginalUrl(url),viewId=++browserViewRequestId;if(!original){hideBrowserFrames();browserNote.hidden=false;browserNote.classList.add('restricted','show');browserNote.textContent='This saved address is not a supported HTTP or HTTPS website.';return;}
       const youtube=youtubeDestination(original);
+      const desktopYouTube=windowsDesktopYouTubeLink(youtube);
       browserOriginal.href=original;
       browserOriginal.hidden=false;
       const fallback=document.getElementById("browserTopLevelFallback");
       fallback.hidden=false;
       fallback.href=original;
-      fallback.target=youtube?'_self':'_blank';
+      fallback.target=youtube&&!desktopYouTube?'_self':'_blank';
       fallback.textContent=youtube?'Open on YouTube':'Open full website ↗';
       const frame=frameForTab(tab),verifiedRestriction=browserIsKnownRestricted(url),restricted=browserRequiresTopLevel(url),nativeRejected=entry?.nativeRejected===true;
       document.getElementById("browserNavigationHelp").hidden=false;
-      document.getElementById("browserNavigationExplanation").textContent=youtube&&!restricted&&!nativeRejected?'YouTube player':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"Full website requires a browser tab.":"Embedded preview - full website opens in a separate tab.";
+      const help=document.getElementById("browserNavigationExplanation");
+      if(desktopYouTube)help.textContent='Full YouTube opens in DiamondSite Desktop.';
+      else help.textContent=youtube&&!restricted&&!nativeRejected?'YouTube player':nativeRejected?"Native tab unavailable - open the full website here.":restricted?"Full website requires a browser tab.":"Embedded preview - full website opens in a separate tab.";
       browserNote.hidden=false;browserNote.classList.remove('restricted','show','session-refresh');
       browserNote.dataset.embedStatus=verifiedRestriction?'verified-restriction':restricted?'top-level-link':nativeRejected?'native-unavailable':'unknown';
       if(restricted||nativeRejected){
@@ -2163,12 +2175,12 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
         originalLink.rel='noopener noreferrer';
         originalLink.className='browser-blocked-original';
         if(youtube){
-          explanation.textContent='Use your browser’s Back button to return to your DiamondSite tabs.';
+          explanation.textContent=desktopYouTube?'Open the full YouTube page with your DiamondSite toolbar.':'Use your browser’s Back button to return to your DiamondSite tabs.';
           const openHere=document.createElement('a');
-          openHere.href=original;
+          openHere.href=desktopYouTube||original;
           openHere.target='_self';
           openHere.className='browser-youtube-open';
-          openHere.textContent='Open YouTube';
+          openHere.textContent=desktopYouTube?'Open in DiamondSite Desktop':'Open YouTube';
           originalLink.textContent='Open in new tab ↗';
           originalLink.setAttribute('aria-label','Open YouTube in a new tab');
           const actions=document.createElement('div');

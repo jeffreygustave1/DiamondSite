@@ -58,6 +58,34 @@ try {
   await enter("https://blocked-fixture.example/failure");await p.waitForFunction(()=>document.querySelector("#browserFrameNote").dataset.embedStatus==="native-unavailable");assert.equal(await p.locator("#browserTopLevelFallback").getAttribute("href"),"https://blocked-fixture.example/failure");assert.equal(await p.locator(".browser-frame:not([hidden])").count(),0);
   await p.reload({waitUntil:"commit"});await p.locator("#browserTopLevelFallback").waitFor();assert.equal(await p.locator("#browserTopLevelFallback").getAttribute("href"),"https://blocked-fixture.example/failure");
   const search=await ctx.newPage();await search.goto(base,{waitUntil:"commit"});await search.waitForFunction(()=>typeof window.DiamondSiteVoiceActions?.execute==="function");await search.locator("#query").fill("synthetic external search");await search.locator("#query").press("Enter");await search.getByRole("link",{name:"Synthetic External Search Result",exact:true}).click();await search.locator("#browserTopLevelFallback").waitFor();assert.equal(await search.locator("#browserTopLevelFallback").getAttribute("href"),"https://blocked-fixture.example/search");const searched=ctx.waitForEvent("page");await search.locator("#browserTopLevelFallback").click();const resultTab=await searched;await resultTab.getByText("Top-level fixture reached").waitFor();assert.equal(await resultTab.evaluate(()=>window.top===window),true);await resultTab.close();console.log("PASS",viewport.width,"real popup top-level XFO/CSP-denied fixture, shell history, native rejection, reload");
+  if(viewport.width===1366){
+   const installed=await ctx.newPage();
+   await installed.addInitScript(()=>{
+    Object.defineProperty(navigator,"platform",{get:()=>"Win32"});
+    const matchMedia=window.matchMedia.bind(window);
+    window.matchMedia=(query)=>query.includes("(display-mode: standalone)")
+      ?matchMedia("all"):matchMedia(query);
+   });
+   await installed.goto(base,{waitUntil:"commit"});
+   await installed.waitForFunction(()=>typeof openInDiamondBrowser==="function");
+   const input=installed.locator("#browserAddress");
+   await input.fill("YouTube");
+   await input.press("Enter");
+   const desktopLink=installed.getByRole("link",{name:"Open in DiamondSite Desktop",exact:true});
+   await desktopLink.waitFor();
+   assert.equal(await desktopLink.getAttribute("href"),"diamondsite-desktop://youtube");
+   assert.equal(await desktopLink.getAttribute("target"),"_self");
+   assert.equal(await installed.getByRole("link",{name:"Open YouTube in a new tab"}).getAttribute("href"),"https://www.youtube.com/");
+   assert.equal(await installed.locator("#browserTabs").getByRole("button",{name:"New tab",exact:true}).count(),1);
+   assert.equal(await installed.locator(".browser-frame:not([hidden])").count(),0);
+   await input.fill("https://m.youtube.com/@example");
+   await input.press("Enter");
+   const direct=installed.getByRole("link",{name:"Open YouTube",exact:true});
+   await direct.waitFor();
+   assert.equal(await direct.getAttribute("href"),"https://m.youtube.com/@example");
+   await installed.close();
+   console.log("PASS Windows installed app points YouTube Home to DiamondSite Desktop and retains one New tab button");
+  }
   await ctx.close();
  }
 }finally{await browser.close();server.close();}
