@@ -6,18 +6,18 @@ import vm from "node:vm";
 test("DiamondSite mounts canonical DiamondChat composer without copied controls", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const assistant = await readFile(new URL("../functions/api/assistant.js", import.meta.url), "utf8");
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-composer\.js"/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-workspace\-v2\-b24f44d53fb76fe6851f\-composer\.js"/);
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-composer\.css"/);
   assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-voice-composer\.js"/);
   assert.match(html, /DiamondComposer\.mount/);
-  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-shared\-presentation\-v1\-d35f8d586ecf03feb5d5\-diamond-message-renderer\.js/);
+  assert.match(html, /https:\/\/diamondchat\.pages\.dev\/diamond\-workspace\-v2\-e921b528b693b89baab2\-message\.js/);
   assert.match(html, /DiamondMessageRenderer\.render\(node,text\)/);
   assert.match(html, /id="siteDiamondOptions"/);
   assert.match(html, /isMember:\(\)=>window\.DiamondSiteChatAccount\?\.isConnected\(\)===true/);
   assert.doesNotMatch(html, /id="aiModeMenu"|id="composeScreenShare"|id="screenShareMenu"|id="shareBrowserTab"/);
   assert.doesNotMatch(html, /diamond-ai-controls\.js|aiPrompt\.addEventListener\('keydown'/);
   // The current guest/shared text embed deliberately does not expose live screen.
-  assert.match(html, /onScreenShare:\(\)=>\{aiStatus.textContent='Open DiamondChat and sign in for live screen tools\.'/);
+  assert.match(html, /onScreenShare:\(\)=>\{aiStatus.textContent='Open DIAMOND AI and sign in for live screen tools\.'/);
   assert.doesNotMatch(html, /onScreenShare:mode=>mode==='live'\?startSiteLiveContext\(\):startBrowserTabShare\(\)/);
   assert.match(html, /onStopScreenShare:/);
   assert.match(html, /monitorTypeSurfaces:'include'/);
