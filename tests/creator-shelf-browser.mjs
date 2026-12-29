@@ -5,6 +5,7 @@ const browser=await chromium.launch({headless:true});
 try {
  const page=await browser.newPage({viewport:{width:1440,height:900}});
  const start=Date.UTC(2026,11,24,20,0,5);await page.clock.install({time:new Date(start)});
+ await page.route('**/api/search*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({results:[{title:'YouTube',url:'https://www.youtube.com/',snippet:'Watch videos'}],sources:['QA']})}));
  const embedStub='<title>Intercepted YouTube embed player</title><p>QA embed only</p><script>addEventListener("message",e=>{let d;try{d=JSON.parse(e.data)}catch{d=e.data}const post=o=>parent.postMessage(JSON.stringify(o),"*");if(d==="__diamond_test_end__"){post({event:"onStateChange",info:0});return}if(d.event==="listening"){post({event:"onReady",info:{}});post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}if(d.event==="command"&&d.func==="unMute"){window.__muted=false;post({event:"infoDelivery",info:{playerState:1,muted:false}})}if(d.event==="command"&&d.func==="mute"){window.__muted=true;post({event:"infoDelivery",info:{playerState:1,muted:true}})}if(d.event==="command"&&d.func==="loadVideoById"){post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}})</'+'script>';
  await page.route('**/*',route=>{const u=route.request().url();if(/youtube-nocookie\.com\/embed\//.test(u))return route.fulfill({status:200,contentType:'text/html',body:embedStub});return route.request().resourceType()==='media'||(route.request().resourceType()==='image'&&!/is1-ssl\.mzstatic\.com/.test(u))||/tiktok\.com/.test(u)?route.abort():route.continue()});
  const root=page.locator('#realisticAIspotlight'),shelf=root.locator('[data-creator-shelf]'),cards=shelf.locator('.creator-shelf-card');
@@ -64,14 +65,21 @@ try {
  await internalSource(fruitCards.first().locator('.creator-watch-link'));await home();
  await internalSource(fruit.locator('a[data-diamond-source-tab][href^="https://youtu.be/gN_iAbWjsk8"]').last());await home();
  await nativeClick(fruit.locator('a[href="https://fruitloveisland.ai/episodes/"]'));await nativeClick(app.locator('.creator-watch-link'));
- // Typing YouTube in the main search opens the embed player inside DiamondSite.
+ // Edge behavior: bare "youtube" search shows results first, not the player.
  await page.locator('#query').fill('youtube');await page.locator('#searchForm').evaluate(f=>f.requestSubmit());
+ await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode')&&document.querySelector('#results [data-search-open-url="https://www.youtube.com/"]'));
+ assert.equal(await page.evaluate(()=>document.body.classList.contains('browser-mode')),false);
+ // Clicking the YouTube result opens the player inside DiamondSite.
+ await page.locator('#results [data-search-open-url="https://www.youtube.com/"]').first().click();
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&/youtube-nocookie\.com\/embed\/videoseries/.test(document.querySelector('.browser-frame:not([hidden])')?.src||''));
  assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/list=UUrCM7u5xb9yHw94MzfqzjKg/);
  assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/shuffle=1/);
  assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/mute=1/);
  await page.clock.fastForward(2000);
  assert.match(await page.locator('#browserNavigationExplanation').textContent(),/muted/);await home();
+ // Typing the full domain navigates directly to the player inside DiamondSite.
+ await page.locator('#browserAddress').fill('youtube.com');await page.locator('#browserAddress').press('Enter');
+ await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&/youtube-nocookie\.com\/embed\/videoseries/.test(document.querySelector('.browser-frame:not([hidden])')?.src||''));await home();
  // Blocked sites get a clean fallback card, never a blank page.
  await page.locator('#browserAddress').fill('chatgpt.com');await page.locator('#browserAddress').press('Enter');
  await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('restricted'));
