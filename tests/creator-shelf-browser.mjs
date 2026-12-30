@@ -128,14 +128,25 @@ try {
  // Typing the full domain navigates directly to the YouTube home inside DiamondSite.
  await page.locator('#browserAddress').fill('youtube.com');await page.locator('#browserAddress').press('Enter');
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&document.querySelector('.dyh .dyh-grid .dyh-card'));await home();
- // Blocked sites get a clean fallback card, never a blank page.
+ // Blocked sites open automatically as a working in-site equivalent,
+ // never a blank page or dead fallback card. ChatGPT -> DIAMOND AI chat.
  await page.locator('#browserAddress').fill('chatgpt.com');await page.locator('#browserAddress').press('Enter');
- await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('restricted'));
- assert.match(await page.locator('#browserFrameNote').textContent(),/ChatGPT doesn't allow itself to be displayed inside other websites/);
- assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').textContent(),'Open ChatGPT externally ↗');
- assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').getAttribute('href'),'https://chatgpt.com/');
- assert.match(await page.locator('#browserFrameNote .browser-blocked-actions').textContent(),/Chat with DIAMOND AI inside DiamondSite/);
- assert.match(await page.locator('#browserFrameNote .browser-blocked-profile').textContent(),/Sign in with DIAMOND ID/);
+ await page.waitForFunction(()=>document.querySelector('.dse .dse-composer textarea'));
+ assert.match(await page.locator('.dse').textContent(),/ChatGPT/);
+ assert.match(await page.locator('.dse').textContent(),/DIAMOND AI inside DiamondSite/);
+ assert.equal(await page.locator('.dse-official').first().getAttribute('href'),'https://chatgpt.com/');
+ assert.match(await page.locator('.dse-profile').textContent(),/DIAMOND ID/);
+ assert.equal(await page.locator('#browserAddress').inputValue(),'https://chatgpt.com/');
+ // Google -> Google-style search home inside DiamondSite.
+ await page.locator('#browserAddress').fill('google.com');await page.locator('#browserAddress').press('Enter');
+ await page.waitForFunction(()=>document.querySelector('.dse-hero h1')?.textContent==='Google');
+ // Unknown generic domain equivalent profile exists for any site.
+ assert.equal(await page.evaluate(()=>window.DiamondSiteEquivalent.profileForUrl('https://www.example-shop.com/').type),'generic');
+ // Only ONE search-results list: no duplicate catalog at the bottom.
+ await home();
+ await page.locator('#browserAddress').fill('haiti news');await page.locator('#browserAddress').press('Enter');
+ await page.waitForFunction(()=>document.querySelectorAll('#results [data-search-result]').length>0);
+ assert.equal(await page.locator('[data-catalog-discovery]').count(),0);
  await home();
  assert.ok(await page.locator('#diamondIdButton').isVisible());
  assert.match(await page.locator('#diamondIdButton').textContent(),/Sign in/);
@@ -190,5 +201,5 @@ try {
  await page.locator('#qaOwnedLink').click();
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
  assert.equal(await tabCount(),tabsBefore+1);assert.equal(popupCount,popupsBefore);
- console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and continuous-timeline reload resume, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh (button, F5, Ctrl+R) preserves other tabs and sign-in with no app reload, YouTube Back returns home then results and Forward returns to video, YouTube Sign in panel offers DIAMOND ID plus explicit youtube.com sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
+ console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and continuous-timeline reload resume, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh (button, F5, Ctrl+R) preserves other tabs and sign-in with no app reload, YouTube Back returns home then results and Forward returns to video, YouTube Sign in panel offers DIAMOND ID plus explicit youtube.com sign-in, restore is dormant, owned links stay internal, ChatGPT/Google open as working in-site equivalents with DIAMOND ID profile, single top search-results list (no duplicate bottom catalog), distinct Fruvella titles and PineDrama App Store promotion.');
 } finally {await browser.close()}
