@@ -99,7 +99,7 @@ const CSS=`
 .dyh-search input:focus{border-color:#1c62b9}
 .dyh-search button{background:#222;border:1px solid #303030;border-left:0;color:#fff;border-radius:0 20px 20px 0;padding:0 20px;cursor:pointer;font-size:16px}
 .dyh-body{display:flex;align-items:flex-start}
-.dyh-side{position:sticky;top:57px;width:200px;flex:none;padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.dyh-side{position:sticky;top:57px;width:200px;flex:none;padding:8px 12px;display:flex;flex-direction:column;gap:2px;min-height:calc(100dvh - 180px)}
 .dyh-side button{display:flex;gap:18px;align-items:center;background:none;border:0;color:#f1f1f1;font-size:14px;padding:9px 12px;border-radius:10px;cursor:pointer;text-align:left}
 .dyh-side button:hover,.dyh-side button[aria-current="true"]{background:#272727}
 .dyh-side h4{margin:14px 12px 6px;font-size:15px;border-top:1px solid #272727;padding-top:14px}
@@ -132,6 +132,12 @@ const CSS=`
 .dyh-avatar img{width:100%;height:100%;object-fit:cover}
 .dyh-account-name{font-size:14px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dyh-signout{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 14px;font-size:13px;cursor:pointer}
+.dyh-profile{margin-top:auto;display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid #272727;color:#f1f1f1;padding:14px 12px 6px;cursor:pointer;text-align:left;font:inherit}
+.dyh-profile:hover{background:#272727;border-radius:10px}
+.dyh-profile .dyh-avatar{width:38px;height:38px}
+.dyh-profile-text{display:flex;flex-direction:column;min-width:0}
+.dyh-profile-text b{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dyh-profile-text small{color:#aaa;font-size:12px}
 .dyh-signin-panel{position:absolute;top:56px;right:16px;z-index:8;width:min(360px,calc(100% - 32px));background:#212121;border:1px solid #303030;border-radius:14px;padding:18px;box-shadow:0 12px 32px #000a}
 .dyh-signin-panel h3{margin:0 0 8px;font-size:17px}
 .dyh-signin-panel p{margin:0 0 14px;color:#ccc;font-size:13px;line-height:1.55}
@@ -189,6 +195,7 @@ function mount(container,opts={}){
  const go=el('button',null,'⌕');go.type='submit';go.setAttribute('aria-label','Search');
  form.append(input,go);
  form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q)showResults(q)});
+ let sidebarProfile=null;
  const accountBox=el('div','dyh-account');
  top.append(logo,form,accountBox);
  /* Sign in, like real YouTube's header. Google blocks account sign-in
@@ -199,6 +206,7 @@ function mount(container,opts={}){
  const currentAccount=()=>{try{return opts.getAccount?.()||window.DiamondSiteScopedAccount?.account?.()||null}catch{return null}};
  function renderAccount(){
   accountBox.replaceChildren();
+  renderSidebarProfile();
   const account=currentAccount(),label=accountLabel(account);
   if(account&&label){
    const avatar=el('span','dyh-avatar');
@@ -218,15 +226,40 @@ function mount(container,opts={}){
  function toggleSignInPanel(){
   const existing=root.querySelector('.dyh-signin-panel');
   if(existing){existing.remove();return}
+  const account=currentAccount(),label=accountLabel(account);
   const panel=el('div','dyh-signin-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Sign in');
-  panel.append(el('h3',null,'Sign in'));
-  panel.append(el('p',null,'Sign in with your DIAMOND ID to save your Subscriptions, History and Watch later in YouTube inside DiamondSite. Google does not allow YouTube account sign-in inside other websites, so your real YouTube account can only sign in on youtube.com.'));
-  const diamond=el('button','dyh-panel-btn','Sign in with DIAMOND ID');diamond.type='button';
-  diamond.addEventListener('click',()=>{panel.remove();if(opts.onSignIn)opts.onSignIn();else document.getElementById('diamondIdMainButton')?.click()});
+  if(account&&label){
+   panel.append(el('h3',null,label));
+   panel.append(el('p',null,'Signed in with DIAMOND ID. Your Subscriptions, History and Watch later save with your DiamondSite profile on this device.'));
+   const out=el('button','dyh-panel-btn secondary','Sign out');out.type='button';
+   out.addEventListener('click',async()=>{panel.remove();try{await window.DiamondSiteScopedAccount?.signOut()}catch{}try{window.DiamondIdentity?.signOut()}catch{}renderAccount()});
+   panel.append(out);
+  }else{
+   panel.append(el('h3',null,'Sign in'));
+   panel.append(el('p',null,'Sign in with your DIAMOND ID to save your Subscriptions, History and Watch later in YouTube inside DiamondSite. Google does not allow YouTube account sign-in inside other websites, so your real YouTube account can only sign in on youtube.com.'));
+   const diamond=el('button','dyh-panel-btn','Sign in with DIAMOND ID');diamond.type='button';
+   diamond.addEventListener('click',()=>{panel.remove();if(opts.onSignIn)opts.onSignIn();else document.getElementById('diamondIdMainButton')?.click()});
+   panel.append(diamond);
+  }
   const external=el('a','dyh-panel-btn secondary','Sign in to YouTube on youtube.com ↗');
   external.href='https://www.youtube.com/';external.target='_blank';external.rel='noopener noreferrer';
-  panel.append(diamond,external);
+  panel.append(external);
   root.append(panel);
+ }
+ /* Profile pinned bottom-left of the sidebar, like Jeffrey asked:
+    click signs in with DIAMOND ID; signed in it shows avatar + name. */
+ function renderSidebarProfile(){
+  if(!sidebarProfile)return;
+  const account=currentAccount(),label=accountLabel(account);
+  sidebarProfile.replaceChildren();
+  const avatar=el('span','dyh-avatar');
+  const photo=account?.avatarUrl||account?.photoUrl||account?.picture||account?.profilePicture||'';
+  if(photo){const img=el('img');img.src=photo;img.alt='';img.referrerPolicy='no-referrer';avatar.append(img)}
+  else avatar.textContent=label?label.charAt(0).toUpperCase():'◉';
+  const text=el('span','dyh-profile-text');
+  text.append(el('b',null,label||'Sign in'),el('small',null,label?'DIAMOND ID':'with DIAMOND ID'));
+  sidebarProfile.append(avatar,text);
+  sidebarProfile.setAttribute('aria-label',label?'DIAMOND ID profile: '+label:'Sign in with DIAMOND ID');
  }
  renderAccount();
  state.authHandler=()=>renderAccount();
@@ -250,6 +283,9 @@ function mount(container,opts={}){
   const b=el('button');b.type='button';b.append(el('span',null,'●'),el('span',null,ch));
   b.addEventListener('click',()=>showResults(ch));side.append(b);
  }
+ sidebarProfile=el('button','dyh-profile');sidebarProfile.type='button';
+ sidebarProfile.addEventListener('click',toggleSignInPanel);
+ side.append(sidebarProfile);renderSidebarProfile();
  const main=el('div','dyh-main');
  body.append(side,main);root.append(top,body);
 

@@ -107,6 +107,9 @@ try {
  // Sign in button in YouTube header opens honest panel (DIAMOND ID +
  // explicit youtube.com choice; no fake Google form).
  assert.ok(await page.locator('.dyh-signin').isVisible());
+ assert.ok(await page.locator('.dyh-profile').isVisible());
+ assert.match(await page.locator('.dyh-profile').textContent(),/Sign in/);
+ assert.match(await page.locator('.dyh-profile').textContent(),/DIAMOND ID/);
  await page.locator('.dyh-signin').click();
  await page.waitForFunction(()=>document.querySelector('.dyh-signin-panel'));
  assert.match(await page.locator('.dyh-signin-panel').textContent(),/DIAMOND ID/);
@@ -130,7 +133,12 @@ try {
  await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('restricted'));
  assert.match(await page.locator('#browserFrameNote').textContent(),/ChatGPT doesn't allow itself to be displayed inside other websites/);
  assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').textContent(),'Open ChatGPT externally ↗');
- assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').getAttribute('href'),'https://chatgpt.com/');await home();
+ assert.equal(await page.locator('#browserFrameNote .browser-blocked-original').getAttribute('href'),'https://chatgpt.com/');
+ assert.match(await page.locator('#browserFrameNote .browser-blocked-actions').textContent(),/Chat with DIAMOND AI inside DiamondSite/);
+ assert.match(await page.locator('#browserFrameNote .browser-blocked-profile').textContent(),/Sign in with DIAMOND ID/);
+ await home();
+ assert.ok(await page.locator('#diamondIdButton').isVisible());
+ assert.match(await page.locator('#diamondIdButton').textContent(),/Sign in/);
  // Single-tab refresh isolation + sign-in preservation + dormant restore.
  await page.context().route('**/qa-tab-*.html',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>QA tab</title><script>const k="loads:"+location.pathname;const n=Number(localStorage.getItem(k)||0)+1;localStorage.setItem(k,n);document.body.textContent=location.pathname+" loads="+n+" signed-in="+(document.cookie.includes("qa=1"));</'+'script>'}));
  const openQa=async path=>{await page.locator('#browserAddress').fill(base+path);await page.locator('#browserAddress').press('Enter');await page.waitForFunction(p=>document.querySelector('.browser-frame:not([hidden])')?.src.endsWith(p),path)};
