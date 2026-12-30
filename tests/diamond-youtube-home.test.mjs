@@ -26,6 +26,17 @@ test('search results normalize with channel, views and age; duplicates drop',()=
  assert.equal(items[1].duration,'15:03');
 });
 
+test('tab-history URLs: home, chip, search, watch, shorts, saved',()=>{
+ assert.equal(home.youtubeUrlForState({view:'home',category:'All',query:''}),'https://www.youtube.com/');
+ assert.equal(home.youtubeUrlForState({view:'home',category:'Gaming',query:''}),'https://www.youtube.com/results?search_query=Gaming');
+ assert.equal(home.youtubeUrlForState({view:'home',category:'Shorts',query:''}),'https://www.youtube.com/shorts');
+ assert.equal(home.youtubeUrlForState({view:'home',category:'',query:'haiti news'}),'https://www.youtube.com/results?search_query=haiti%20news');
+ assert.equal(home.youtubeUrlForState({view:'watch',video:{id:'EOLpmYI2A7g'}}),'https://www.youtube.com/watch?v=EOLpmYI2A7g');
+ assert.equal(home.youtubeUrlForState({view:'watch',video:{id:'EOLpmYI2A7g',short:true}}),'https://www.youtube.com/shorts/EOLpmYI2A7g');
+ assert.equal(home.youtubeUrlForState({view:'saved',savedLabel:'Watch later'}),'https://www.youtube.com/playlist?list=WL');
+ assert.equal(home.accountLabel({diamondId:'jeffrey@Diamond.com'}),'jeffrey');
+ assert.equal(home.accountLabel(null),'');
+});
 test('home has categories, a non-empty seed grid and dedup merge',()=>{
  assert.ok(home.CATEGORIES.some(([name])=>name==='Shorts'));
  assert.ok(home.CATEGORIES.some(([name])=>name==='Gaming'));

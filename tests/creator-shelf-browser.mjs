@@ -94,6 +94,33 @@ try {
  assert.match(await page.locator('.dyh-actions').textContent(),/Back to YouTube home/);
  assert.equal(new URL(await page.locator('.dyh-player iframe').getAttribute('src')).searchParams.get('controls'),'1');
  assert.match(await page.locator('.dyh-actions a.creator-source-link').getAttribute('href'),/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+ // Tab history: video pushed watch URL; Back returns to YouTube home
+ // (Gaming grid), Back again to All home, Back again to search results;
+ // Forward walks back to the video. Never exits YouTube on first Back.
+ assert.match(await page.locator('#browserAddress').inputValue(),/^https:\/\/www\.youtube\.com\/(watch\?v=|shorts\/)[\w-]{11}$/);
+ await page.locator('#browserBack').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh .dyh-grid .dyh-card')&&document.querySelector('.dyh-chips button[aria-pressed="true"]')?.textContent==='Gaming');
+ assert.equal(await page.locator('#browserAddress').inputValue(),'https://www.youtube.com/results?search_query=Gaming');
+ await page.locator('#browserBack').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh .dyh-grid .dyh-card'));
+ assert.equal(await page.locator('#browserAddress').inputValue(),'https://www.youtube.com/');
+ // Sign in button in YouTube header opens honest panel (DIAMOND ID +
+ // explicit youtube.com choice; no fake Google form).
+ assert.ok(await page.locator('.dyh-signin').isVisible());
+ await page.locator('.dyh-signin').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh-signin-panel'));
+ assert.match(await page.locator('.dyh-signin-panel').textContent(),/DIAMOND ID/);
+ assert.match(await page.locator('.dyh-signin-panel').textContent(),/Google does not allow/);
+ assert.equal(await page.locator('.dyh-signin-panel a').getAttribute('href'),'https://www.youtube.com/');
+ await page.locator('.dyh-signin').click();
+ await page.locator('#browserBack').click();
+ await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode'));
+ await page.locator('#browserForward').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh .dyh-grid .dyh-card'));
+ await page.locator('#browserForward').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh .dyh-grid .dyh-card'));
+ await page.locator('#browserForward').click();
+ await page.waitForFunction(()=>document.querySelector('.dyh-player iframe'));
  await home();
  // Typing the full domain navigates directly to the YouTube home inside DiamondSite.
  await page.locator('#browserAddress').fill('youtube.com');await page.locator('#browserAddress').press('Enter');
@@ -131,6 +158,20 @@ try {
  assert.match(await page.locator('#browserFrameNote').textContent(),/Keep current page \(stay signed in\)/);
  assert.equal(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),exampleSrc);
  await page.locator('#browserFrameNote [data-session-refresh="dismiss"]').click();
+ // Keyboard refresh (F5, Ctrl+R) refreshes only the active tab: the app
+ // does not reload (window marker survives) and no frame src changes.
+ await page.evaluate(()=>{window.__diamondRefreshMarker='alive'});
+ const srcsBeforeKeys=await frameSrcs();
+ await page.keyboard.press('F5');
+ await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('session-refresh'));
+ assert.equal(await page.evaluate(()=>window.__diamondRefreshMarker),'alive');
+ assert.deepEqual(await frameSrcs(),srcsBeforeKeys);
+ await page.locator('#browserFrameNote [data-session-refresh="dismiss"]').click();
+ await page.keyboard.press('Control+r');
+ await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('session-refresh'));
+ assert.equal(await page.evaluate(()=>window.__diamondRefreshMarker),'alive');
+ assert.deepEqual(await frameSrcs(),srcsBeforeKeys);
+ await page.locator('#browserFrameNote [data-session-refresh="dismiss"]').click();
  // Dormant restore: after app reload only the active tab frame loads.
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>document.querySelectorAll('.browser-frame[src]').length>=1);
@@ -141,5 +182,5 @@ try {
  await page.locator('#qaOwnedLink').click();
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
  assert.equal(await tabCount(),tabsBefore+1);assert.equal(popupCount,popupsBefore);
- console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh preserves other tabs and sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
+ console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh (button, F5, Ctrl+R) preserves other tabs and sign-in with no app reload, YouTube Back returns home then results and Forward returns to video, YouTube Sign in panel offers DIAMOND ID plus explicit youtube.com sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
 } finally {await browser.close()}

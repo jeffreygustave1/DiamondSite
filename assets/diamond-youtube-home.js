@@ -67,12 +67,28 @@ function mergeItems(primary,fallback){
  for(const item of [...(primary||[]),...(fallback||[])])if(item&&!seen.has(item.id)){seen.add(item.id);out.push(item)}
  return out;
 }
-const api={CATEGORIES,SEED,CHANNELS,videoIdFromUrl,isShortUrl,normalizeItems,mergeItems};
+/* Canonical youtube.com URL for each in-site view, so DiamondSite tab
+   history/omnibox behave like a real browser: home, then watch?v=... */
+function youtubeUrlForState(s){
+ if(!s)return 'https://www.youtube.com/';
+ if(s.view==='watch'&&s.video?.id)return 'https://www.youtube.com/'+(s.video.short?'shorts/':'watch?v=')+s.video.id;
+ if(s.view==='saved')return s.savedLabel==='Watch later'?'https://www.youtube.com/playlist?list=WL':'https://www.youtube.com/feed/history';
+ if(s.query)return 'https://www.youtube.com/results?search_query='+encodeURIComponent(s.query);
+ if(s.category==='Shorts')return 'https://www.youtube.com/shorts';
+ if(s.category&&s.category!=='All')return 'https://www.youtube.com/results?search_query='+encodeURIComponent(s.category);
+ return 'https://www.youtube.com/';
+}
+function accountLabel(account){
+ if(!account)return '';
+ const raw=account.displayName||account.name||account.username||account.diamondId||account.email||account.id||'';
+ return String(raw).replace(/@diamond\.com$/i,'').slice(0,40);
+}
+const api={CATEGORIES,SEED,CHANNELS,videoIdFromUrl,isShortUrl,normalizeItems,mergeItems,youtubeUrlForState,accountLabel};
 if(typeof module!=='undefined'&&module.exports){module.exports=api;return}
 if(typeof window==='undefined')return;
 
 const CSS=`
-.dyh{position:absolute;inset:0;overflow:auto;background:#0f0f0f;color:#f1f1f1;font-family:Roboto,Arial,sans-serif;z-index:5;text-align:left}
+.dyh{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:#0f0f0f;color:#f1f1f1;font-family:Roboto,Arial,sans-serif;z-index:5;text-align:left}
 .dyh[hidden]{display:none!important}
 .dyh-top{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:16px;padding:10px 16px;background:#0f0f0f}
 .dyh-logo{font-size:19px;font-weight:700;letter-spacing:-.5px;white-space:nowrap;cursor:pointer;background:none;border:0;color:#fff}
@@ -109,6 +125,18 @@ const CSS=`
 .dyh-player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .dyh-player h2{font-size:19px;margin:14px 0 6px}
 .dyh-actions{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 22px}
+.dyh-account{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.dyh-signin{background:none;border:1px solid #303030;color:#3ea6ff;border-radius:18px;padding:8px 16px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.dyh-signin:hover{background:#263850}
+.dyh-avatar{width:34px;height:34px;border-radius:50%;background:#7b1fa2;color:#fff;display:grid;place-items:center;font-weight:600;overflow:hidden;flex:none}
+.dyh-avatar img{width:100%;height:100%;object-fit:cover}
+.dyh-account-name{font-size:14px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dyh-signout{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 14px;font-size:13px;cursor:pointer}
+.dyh-signin-panel{position:absolute;top:56px;right:16px;z-index:8;width:min(360px,calc(100% - 32px));background:#212121;border:1px solid #303030;border-radius:14px;padding:18px;box-shadow:0 12px 32px #000a}
+.dyh-signin-panel h3{margin:0 0 8px;font-size:17px}
+.dyh-signin-panel p{margin:0 0 14px;color:#ccc;font-size:13px;line-height:1.55}
+.dyh-signin-panel .dyh-panel-btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#3ea6ff;color:#0f0f0f;border:0;border-radius:18px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;margin-bottom:10px}
+.dyh-signin-panel .dyh-panel-btn.secondary{background:#272727;color:#fff}
 .dyh-actions button,.dyh-actions a{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 16px;font-size:14px;cursor:pointer;text-decoration:none}
 @media(max-width:820px){.dyh-side{display:none}.dyh-main{padding:4px 12px 32px}.dyh-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
 `;
@@ -136,7 +164,18 @@ function mount(container,opts={}){
  unmount();
  const root=document.createElement('div');root.className='dyh';root.setAttribute('aria-label','YouTube inside DiamondSite');
  container.append(root);
- const state={root,items:[],category:'All',query:opts.initialQuery||'',player:null,controller:null,destroyed:false};
+ const state={root,items:[],category:'All',query:opts.initialQuery||'',player:null,controller:null,destroyed:false,view:'home',video:null,savedLabel:'',heading:'',suppressNav:true,authHandler:null};
+ /* Tab-history integration: every in-site navigation (video, chip,
+    search, sidebar) pushes a real entry onto the DiamondSite tab's
+    back/forward stack via opts.onNavigate, with a snapshot so Back
+    restores this exact screen (category/query/grid/scroll) instead of
+    leaving YouTube. Initial mount and Back/Forward restore suppress. */
+ const snapshot=()=>({view:state.view,category:state.category,query:state.query,savedLabel:state.savedLabel,heading:state.heading,video:state.video,items:state.items.slice(0,24),scrollTop:root.scrollTop});
+ const navigate=(title,previousState)=>{
+  if(state.suppressNav||!opts.onNavigate)return;
+  const s=snapshot();
+  opts.onNavigate({url:youtubeUrlForState(s),title:title||'YouTube',state:s,previousState});
+ };
  current=state;
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
  /* Top bar: logo + YouTube-style search */
@@ -150,7 +189,49 @@ function mount(container,opts={}){
  const go=el('button',null,'⌕');go.type='submit';go.setAttribute('aria-label','Search');
  form.append(input,go);
  form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(q)showResults(q)});
- top.append(logo,form);
+ const accountBox=el('div','dyh-account');
+ top.append(logo,form,accountBox);
+ /* Sign in, like real YouTube's header. Google blocks account sign-in
+    inside other sites, so this never fakes a Google form: DIAMOND ID
+    signs the member into DiamondSite (History/Watch later/subscriptions
+    save with their profile here), and real YouTube sign-in is an
+    explicit external choice. */
+ const currentAccount=()=>{try{return opts.getAccount?.()||window.DiamondSiteScopedAccount?.account?.()||null}catch{return null}};
+ function renderAccount(){
+  accountBox.replaceChildren();
+  const account=currentAccount(),label=accountLabel(account);
+  if(account&&label){
+   const avatar=el('span','dyh-avatar');
+   const photo=account.avatarUrl||account.photoUrl||account.picture||account.profilePicture||'';
+   if(photo){const img=el('img');img.src=photo;img.alt='';img.referrerPolicy='no-referrer';avatar.append(img)}
+   else avatar.textContent=label.charAt(0).toUpperCase();
+   const out=el('button','dyh-signout','Sign out');out.type='button';
+   out.addEventListener('click',async()=>{try{await window.DiamondSiteScopedAccount?.signOut()}catch{}try{window.DiamondIdentity?.signOut()}catch{}renderAccount()});
+   accountBox.append(avatar,el('span','dyh-account-name',label),out);
+  }else{
+   const signIn=el('button','dyh-signin','◉ Sign in');signIn.type='button';
+   signIn.setAttribute('aria-haspopup','dialog');
+   signIn.addEventListener('click',toggleSignInPanel);
+   accountBox.append(signIn);
+  }
+ }
+ function toggleSignInPanel(){
+  const existing=root.querySelector('.dyh-signin-panel');
+  if(existing){existing.remove();return}
+  const panel=el('div','dyh-signin-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Sign in');
+  panel.append(el('h3',null,'Sign in'));
+  panel.append(el('p',null,'Sign in with your DIAMOND ID to save your Subscriptions, History and Watch later in YouTube inside DiamondSite. Google does not allow YouTube account sign-in inside other websites, so your real YouTube account can only sign in on youtube.com.'));
+  const diamond=el('button','dyh-panel-btn','Sign in with DIAMOND ID');diamond.type='button';
+  diamond.addEventListener('click',()=>{panel.remove();if(opts.onSignIn)opts.onSignIn();else document.getElementById('diamondIdMainButton')?.click()});
+  const external=el('a','dyh-panel-btn secondary','Sign in to YouTube on youtube.com ↗');
+  external.href='https://www.youtube.com/';external.target='_blank';external.rel='noopener noreferrer';
+  panel.append(diamond,external);
+  root.append(panel);
+ }
+ renderAccount();
+ state.authHandler=()=>renderAccount();
+ for(const ev of ['diamond:authenticated','diamond:signedout','diamond:site-profile-session'])window.addEventListener(ev,state.authHandler);
+ try{Promise.resolve(window.DiamondSiteScopedAccount?.refresh?.()).catch(()=>{})}catch{}
  /* Sidebar like the photo */
  const body=el('div','dyh-body'),side=el('nav','dyh-side');side.setAttribute('aria-label','YouTube');
  const navItems=[['⌂','Home',()=>showHome('All','')],['⚡','Shorts',()=>showHome('Shorts','')],
@@ -208,7 +289,7 @@ function mount(container,opts={}){
    main.append(el('h2','dyh-h2','⚡ Shorts'));
    const shelf=el('div','dyh-shorts');shorts.slice(0,12).forEach(i=>shelf.append(card(i,true)));main.append(shelf);
   }
-  root.scrollTop=0;
+  root.scrollTop=state.restoreScroll||0;state.restoreScroll=0;
  }
  function loading(text){
   main.replaceChildren(el('p','dyh-status',text));
@@ -226,25 +307,37 @@ function mount(container,opts={}){
   if(items.length<6)items=mergeItems(items,normalizeItems(SEED));
   state.items=items;
   renderGrid(items,heading);
+  if(!state.suppressNav)opts.onStateUpdate?.(snapshot());
  }
  function showHome(category,query){
+  const previousState=snapshot();
+  state.view='home';state.video=null;state.savedLabel='';state.heading='';
   state.category=category;state.query=query;input.value=query;stopPlayer();
+  navigate(category&&category!=='All'?category+' - YouTube':'YouTube',previousState);
   const q=CATEGORIES.find(c=>c[0]===category)?.[1]||'trending popular videos';
   load(query||q,query?'':'');
  }
  function showResults(query){
+  const previousState=snapshot();
+  state.view='home';state.video=null;state.savedLabel='';
   state.query=query;state.category='';input.value=query;stopPlayer();
-  load(query+' youtube','Results for “'+query+'”');
+  state.heading='Results for “'+query+'”';
+  navigate(query+' - YouTube',previousState);
+  load(query+' youtube',state.heading);
  }
  function showSaved(label,key){
-  stopPlayer();state.query='';state.category='';
+  const previousState=snapshot();
+  stopPlayer();state.view='saved';state.video=null;state.savedLabel=label;state.query='';state.category='';input.value='';
+  navigate(label+' - YouTube',previousState);
   const items=normalizeItems(loadList(key));
   state.items=items.length?items:normalizeItems(SEED);
   renderGrid(state.items,items.length?label:label+' — nothing here yet, so here are videos to start with');
+  if(!state.suppressNav)opts.onStateUpdate?.(snapshot());
  }
  function stopPlayer(){state.player?.destroy?.();state.player=null}
  function playVideo(item){
-  stopPlayer();
+  const previousState=snapshot();
+  stopPlayer();state.view='watch';state.video=item;
   const history=loadList('diamondsite-yt-history-v1');
   saveList('diamondsite-yt-history-v1',mergeItems([item],history));
   main.replaceChildren();
@@ -260,7 +353,7 @@ function mount(container,opts={}){
   frameWrap.append(frame);
   const actions=el('div','dyh-actions');
   const back=el('button',null,'‹ Back to YouTube home');back.type='button';
-  back.addEventListener('click',()=>renderGrid(state.items.length?state.items:normalizeItems(SEED),''));
+  back.addEventListener('click',()=>showHome(state.category||'All',state.query||''));
   const open=el('a',null,'Open on YouTube ↗');
   open.href='https://www.youtube.com/watch?v='+item.id;open.target='_blank';open.rel='noopener noreferrer';
   open.className='creator-source-link';
@@ -278,13 +371,27 @@ function mount(container,opts={}){
    const player=playerApi.createPlayer(frame,{shouldPlay:()=>!state.destroyed});
    state.player=player;player.start();
   }
+  navigate(item.title+' - YouTube',previousState);
  }
- if(state.query)showResults(state.query);else showHome('All','');
+ /* Restore a history entry (Back/Forward/tab switch) without pushing a
+    new one; otherwise start at home/search as before. */
+ const restore=opts.restore;
+ if(restore&&typeof restore==='object'){
+  state.category=restore.category||'All';state.query=restore.query||'';input.value=state.query;
+  state.items=normalizeItems(restore.items||[]);state.heading=restore.heading||'';
+  state.restoreScroll=restore.scrollTop||0;
+  if(restore.view==='watch'&&restore.video?.id)playVideo(normalizeItems([restore.video])[0]||restore.video);
+  else if(state.items.length){state.view=restore.view||'home';state.savedLabel=restore.savedLabel||'';renderGrid(state.items,state.heading)}
+  else if(state.query)showResults(state.query);
+  else showHome(state.category,'');
+ }else if(state.query)showResults(state.query);else showHome('All','');
+ state.suppressNav=false;
  return state;
 }
 function unmount(){
  if(!current)return;
  current.destroyed=true;current.controller?.abort();current.player?.destroy?.();
+ if(current.authHandler)for(const ev of ['diamond:authenticated','diamond:signedout','diamond:site-profile-session'])window.removeEventListener(ev,current.authHandler);
  current.root.remove();current=null;
 }
 window.DiamondYouTubeHome={...api,mount,unmount};

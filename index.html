@@ -233,7 +233,7 @@
     /* A pull at the top of an embedded site must not pull-to-refresh the
        whole DiamondSite app, which would reopen every tab from its saved
        address and lose embedded sign-ins. App refresh stays explicit. */
-    body.browser-mode{overscroll-behavior:none}
+    body:is(.browser-mode,.browser-search-mode){overscroll-behavior:none}
     /* Familiar Edge-style browser chrome: tab strip, pill omnibox. */
     #browserTabs{display:flex;align-items:flex-end;gap:4px}
     #browserTabs .browser-tab{border-radius:10px 10px 0 0;min-height:38px}
@@ -241,7 +241,7 @@
     #browserNewTab{border-radius:999px}
     #browserAddress{border-radius:999px!important;padding-inline:16px!important}
     .browser-toolbar :is(#browserBack,#browserForward,#browserReload){border-radius:999px}
-    html:has(>body.browser-mode){overscroll-behavior:none}
+    html:has(>body:is(.browser-mode,.browser-search-mode)){overscroll-behavior:none}
     .browser-frame{width:100%;height:100%;border:0;background:white}
     .browser-split-layout{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:36px minmax(0,1fr);gap:1px;background:rgba(190,139,96,.72);z-index:4}.browser-split-topbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:4px 9px;background:rgba(37,24,16,.98);color:#e9d4bd;font-size:11px}.browser-split-topbar button{padding:6px 10px;border:1px solid rgba(190,139,96,.65);border-radius:8px;background:rgba(255,255,255,.07);color:#fff0df;font-size:11px}.browser-split-pane{display:flex;flex-direction:column;min-width:0;min-height:0;background:#21160f}.browser-split-head{display:flex;align-items:center;gap:6px;padding:7px;background:rgba(37,24,16,.96);border-bottom:1px solid rgba(190,139,96,.5)}.browser-split-head input{flex:1;min-width:0;height:34px;padding:0 9px;border:1px solid rgba(190,139,96,.55);border-radius:8px;background:rgba(255,255,255,.06);color:#fff0df;font:12px inherit}.browser-split-head button{flex:0 0 auto;padding:7px 9px;border:1px solid rgba(190,139,96,.65);border-radius:8px;background:rgba(255,255,255,.07);color:#f5e8da;font-size:11px}.browser-split-pane iframe{display:block;width:100%;height:100%;min-height:0;flex:1;border:0;background:white}.browser-split-pane .split-empty{flex:1;display:grid;place-items:center;padding:18px;text-align:center;color:#c9b29b;font-size:13px;line-height:1.5}.browser-split-pane iframe[hidden],.browser-split-pane .split-empty[hidden],.browser-split-fallback[hidden]{display:none}.browser-split-fallback{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;padding:5px 8px;background:rgba(37,24,16,.76);color:#e9d4bd;font-size:11px}.browser-split-fallback a{color:inherit;font-weight:650;text-decoration:underline}.browser-split-fallback small{font-size:10px}@media(max-width:600px){.browser-split-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:32px minmax(0,1fr) minmax(0,1fr)}.browser-split-head{padding:5px}.browser-split-head input{height:30px;font-size:11px}}
     .browser-frame-note{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(30,19,13,.9);color:#f6e8d9;font-size:11px;line-height:1.5;pointer-events:none;opacity:0;transition:opacity .2s}
@@ -2264,7 +2264,8 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
       const url=youtubeDestination(value);if(!url||url.port)return null;
       const host=url.hostname.toLowerCase();
       if(host!=='youtube.com'&&!host.endsWith('.youtube.com'))return null;
-      if(url.pathname==='/'||url.pathname.startsWith('/feed/'))return {query:''};
+      if(url.pathname==='/'||url.pathname==='/shorts'||url.pathname.startsWith('/feed/'))return {query:''};
+      if(url.pathname==='/playlist'&&url.searchParams.get('list')==='WL')return {query:''};
       if(url.pathname==='/results')return {query:url.searchParams.get('search_query')||''};
       return null;
     }
@@ -2317,13 +2318,30 @@ html[data-hide-cinema=true] #original3dPreview,html[data-hide-drama=true] :is(#f
         browserNote.classList.add('restricted','show');frame.hidden=true;if(frame.getAttribute('src'))frame.removeAttribute('src');return;
       }
       const ytHome=youtubeHomeRoute(original);
-      if(ytHome&&window.DiamondYouTubeHome){
+      if((ytHome||entry?.ytState)&&window.DiamondYouTubeHome){
         if(!youtubeHomePanel){youtubeHomePanel=document.createElement('div');youtubeHomePanel.id='diamondYouTubeHomePanel';browserFrameWrap.insertBefore(youtubeHomePanel,browserNote)}
         youtubeHomePanel.hidden=false;frame.hidden=true;if(frame.getAttribute('src'))frame.removeAttribute('src');
         browserNote.textContent='YouTube inside DiamondSite — search, categories and videos play here. Use Open on YouTube ↗ only if you want the real site.';
         browserNote.dataset.embedStatus='youtube-home';
         help.textContent='YouTube inside DiamondSite — click a video to play it here';
-        window.DiamondYouTubeHome.mount(youtubeHomePanel,{initialQuery:ytHome.query});
+        window.DiamondYouTubeHome.mount(youtubeHomePanel,{initialQuery:ytHome?.query||'',restore:entry?.ytState||null,
+          onSignIn:()=>document.getElementById('diamondIdMainButton')?.click(),
+          /* In-site YouTube navigation pushes a real tab-history entry:
+             home -> video, so tab Back returns to the YouTube home
+             screen (state restored), Back again to search results,
+             Forward back to the video. Per-tab only. */
+          onNavigate:({url,title,state,previousState})=>{
+            if(activeBrowserTab!==tab.id)return;
+            const current=tab.history[tab.index];
+            if(current&&previousState)current.ytState=previousState;
+            if(current?.originalUrl===url&&current.ytState?.view===state.view&&state.view!=='watch'){current.ytState=state;persistBrowserSession();return}
+            const next={type:'website',url,originalUrl:url,title,ytState:state};
+            tab.history=tab.history.slice(0,tab.index+1);tab.history.push(next);tab.index=tab.history.length-1;
+            tab.url=url;tab.title=title;tab.viewType='website';
+            browserAddress.value=url;browserTitle.textContent=title;
+            persistBrowserSession();renderBrowserTabs();updateBrowserControls();
+          },
+          onStateUpdate:state=>{if(activeBrowserTab!==tab.id)return;const current=tab.history[tab.index];if(current?.ytState){current.ytState=state;persistBrowserSession()}}});
         return;
       }
       hideYouTubeHome();
@@ -2601,6 +2619,7 @@ function installDiamondTabOrder(strip,reorder){
         const url=e?.url||tab.url;
         // Media-only embeds retain their explicit player controls; never start a
         // new background playback of external video as a side effect of refresh.
+        if(e?.ytState||youtubeHomeRoute(e?.originalUrl||url)){if(selected)showBrowserDestination(tab,e);return}
         if(youtubeDestination(url)){const ytFrame=browserFrames.get(tab.id);if(selected&&ytFrame?.getAttribute('src'))startYouTubeFrame(ytFrame);return}
         const frame=browserFrames.get(tab.id);
         if(frame?.contentWindow&&frame.getAttribute('src')){
@@ -2654,15 +2673,22 @@ function installDiamondTabOrder(strip,reorder){
     window.addEventListener('beforeunload',persistBrowserSession);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)persistBrowserSession()});
     document.getElementById('browserAppRefresh').addEventListener('click',()=>{if([...browserFrames.values()].some(frame=>frame.getAttribute('src'))&&!window.confirm('Update DiamondSite now? Only the tab you are viewing reopens; your other tabs stay saved and load when you select them. Embedded sign-ins may need to be done again because browsers block many sign-in cookies inside embedded pages.'))return;closeProfileMenu();persistBrowserSession();location.reload()});
-    // Treat Ctrl/Cmd+R (including Shift) inside DiamondSite as a selected-tab refresh,
-    // not a hard refresh of the entire DiamondSite shell and every embedded page.
+    // Treat F5 and Ctrl/Cmd+R (including Shift) inside DiamondSite as a
+    // selected-tab refresh, never a reload of the entire DiamondSite app
+    // (which would reopen every tab and drop embedded sign-ins).
+    // preventDefault runs first so nothing can fall through to a full
+    // reload. Keystrokes typed inside a cross-origin embedded page cannot
+    // be intercepted by the parent — that is a browser limit; the chrome
+    // refresh button and parent-focused keys always stay tab-only.
     document.addEventListener('keydown',event=>{
-      if(!(event.ctrlKey||event.metaKey)||event.altKey||String(event.key).toLowerCase()!=='r')return;
-      if(event.repeat){event.preventDefault();return}
-      const tab=activeTab();
-      void refreshTargetTab(tab);
+      const isF5=event.key==='F5'&&!event.ctrlKey&&!event.metaKey&&!event.altKey;
+      const isReloadKey=(event.ctrlKey||event.metaKey)&&!event.altKey&&String(event.key).toLowerCase()==='r';
+      if(!isF5&&!isReloadKey)return;
+      if(!browserShell.classList.contains('visible'))return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if(event.repeat)return;
+      void refreshTargetTab(activeTab());
     },true);
     document.getElementById('browserBack').addEventListener('click',()=>{const tab=activeTab();if(tab.index>0){tab.index--;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||(page.type==='search'?(page.query||'Search')+' - Search':'New tab');tab.viewType=page.type|| (page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
     document.getElementById('browserForward').addEventListener('click',()=>{const tab=activeTab();if(tab.index<tab.history.length-1){tab.index++;const page=tab.history[tab.index];tab.url=page.url||'';tab.title=page.title||(page.type==='search'?(page.query||'Search')+' - Search':'New tab');tab.viewType=page.type||(page.url?'website':'newtab');persistBrowserSession();showBrowserTab(tab,false)}});
@@ -2882,7 +2908,7 @@ function installDiamondTabOrder(strip,reorder){
 (()=>{const layout=document.getElementById('homeSearchLayout'),chat=document.getElementById('homeCommunityCard'),eyebrow=document.querySelector('.intro .eyebrow'),preview=document.getElementById('original3dPreview'),fruit=document.getElementById('fruitAIspotlight'),realistic=document.getElementById('realisticAIspotlight'),haiti=document.getElementById('homeHaitiSpotlight'),promo=document.getElementById('pineDramaPromo');if(!layout||!chat||!eyebrow||!preview||!fruit||!realistic||!haiti||!promo)return;const origin=document.createComment('Shared original/fruit media shelf location'),chatOrigin=document.createComment('Community panel position'),haitiOrigin=document.createComment('Haiti spotlight location'),promoOrigin=document.createComment('Featured app location');preview.before(origin);chat.before(chatOrigin);haiti.before(haitiOrigin);promo.before(promoOrigin);const group=document.createElement('section');group.id='homePreviewMediaGroup';group.setAttribute('aria-label','Original 3D previews and related fruit-character dramas');origin.after(group);group.append(preview,fruit,realistic);const left=document.createElement('div');left.id='homeLeftStack';left.hidden=true;layout.append(left);for(const [selector,label] of [['[data-haiti-spotlight]','Haiti culture photos'],['[data-haiti-football]','Haiti football updates']]){const list=haiti.querySelector(selector);if(!list)continue;const tools=document.createElement('div');tools.className='haiti-scroll-tools';tools.hidden=true;const previous=document.createElement('button'),next=document.createElement('button'),name=document.createElement('small');previous.type=next.type='button';previous.textContent='Previous';next.textContent='More';previous.setAttribute('aria-label','Previous '+label);next.setAttribute('aria-label','More '+label);name.textContent=label;const move=dir=>list.scrollBy({left:Math.max(140,list.clientWidth*.8)*dir,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});previous.onclick=()=>move(-1);next.onclick=()=>move(1);tools.append(previous,name,next);list.before(tools);list.setAttribute('aria-label',label);list.tabIndex=0;tools.dataset.sideTools='true'}let frame=0;const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(update)};function update(){const desktop=innerWidth>=1280&&document.body.classList.contains('browser-newtab-mode');const discover=document.documentElement.dataset.hideDiscover!=='true';if(desktop){if(group.parentNode!==layout)layout.append(group);left.hidden=false;if(chat.parentNode!==left)left.prepend(chat);if(discover){if(haiti.parentNode!==left)left.append(haiti);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=false)}else if(haiti.parentNode===left)haitiOrigin.after(haiti);const offset=parseFloat(left.style.getPropertyValue('--community-top-align'))||0,rect=chat.getBoundingClientRect(),target=eyebrow.getBoundingClientRect().top;left.style.setProperty('--community-top-align',Math.round(target-(rect.top-offset))+'px');const room=group.getBoundingClientRect().bottom-haiti.getBoundingClientRect().bottom;if(discover&&room>=150){if(promo.parentNode!==left)left.append(promo)}else if(promo.parentNode===left)promoOrigin.after(promo)}else{left.style.removeProperty('--community-top-align');if(chat.parentNode===left)chatOrigin.after(chat);if(haiti.parentNode===left)haitiOrigin.after(haiti);if(promo.parentNode===left)promoOrigin.after(promo);haiti.querySelectorAll('[data-side-tools]').forEach(el=>el.hidden=true);left.hidden=true;if(group.parentNode===layout)origin.after(group)}group.hidden=document.documentElement.dataset.hideCinema==='true'&&document.documentElement.dataset.hideDrama==='true'}window.addEventListener('resize',schedule);window.addEventListener('load',schedule,{once:true});const ro=new ResizeObserver(schedule);[layout,chat,eyebrow,group,haiti].forEach(x=>ro.observe(x));const mo=new MutationObserver(schedule);mo.observe(document.body,{attributes:true,attributeFilter:['class']});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-hide-cinema','data-hide-drama','data-hide-discover']});schedule()})();
 </script><script src="/assets/home-cinema-live-v1.js" defer></script>
 <script src="/assets/cinema-feeds-live-v2.js" defer></script>
-<script src="/assets/diamond-drama-player.js?v=youtube-controls-20261229d" defer></script><script src="/assets/creator-spotlight-v4.js?v=youtube-controls-20261229d" defer></script><script src="/assets/fruit-creator-shelf-v3.js?v=youtube-controls-20261229d" defer></script><script src="/assets/diamond-youtube-home.js?v=youtube-controls-20261229d" defer></script>
+<script src="/assets/diamond-drama-player.js?v=youtube-history-20261229e" defer></script><script src="/assets/creator-spotlight-v4.js?v=youtube-history-20261229e" defer></script><script src="/assets/fruit-creator-shelf-v3.js?v=youtube-history-20261229e" defer></script><script src="/assets/diamond-youtube-home.js?v=youtube-history-20261229e" defer></script>
 <script src="/assets/daily-discover-v1.js" defer></script>
 <section id="homeScrollOverlay" role="dialog" aria-modal="false" aria-labelledby="homeScrollOverlayTitle" aria-describedby="homeScrollOverlayInfo" hidden><header class="home-scroll-header"><button id="homeScrollDrag" type="button" aria-label="Move Scroll window with arrow keys or drag" title="Drag to move; use arrow keys when focused"><span class="home-scroll-grip" aria-hidden="true">⠿</span><span id="homeScrollOverlayTitle">Scroll</span><small class="home-scroll-drag-label">Drag to move</small></button><button id="homeScrollClose" type="button" aria-label="Close Scroll">×</button></header><div id="homeScrollOverlayInfo" aria-live="polite">DIAMOND originals · Silent previews · Swipe to the next scene</div><div id="homeScrollFrameMount"></div></section><script type="module" src="/assets/home-scroll-overlay-v1.js?v=6"></script>
 <script id="diamondHomeSearchViewportFocus">
