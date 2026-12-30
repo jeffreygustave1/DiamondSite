@@ -144,7 +144,7 @@ const CSS=`
 .dyh-signin-panel .dyh-panel-btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#3ea6ff;color:#0f0f0f;border:0;border-radius:18px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;margin-bottom:10px}
 .dyh-signin-panel .dyh-panel-btn.secondary{background:#272727;color:#fff}
 .dyh-actions button,.dyh-actions a{background:#272727;color:#fff;border:0;border-radius:18px;padding:8px 16px;font-size:14px;cursor:pointer;text-decoration:none}
-@media(max-width:820px){.dyh-side{display:none}.dyh-main{padding:4px 12px 32px}.dyh-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
+@media(max-width:820px){.dyh-side{display:none}.dyh-main{padding:4px 12px 32px}.dyh-grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}.dyh-top{flex-wrap:wrap;gap:8px;padding:8px 10px}.dyh-search{order:3;flex-basis:100%;max-width:none}.dyh-account{margin-left:auto}.dyh-signin{padding:7px 12px}.dyh-account-name{display:none}.dyh-logo small{display:none}}
 `;
 let styleInjected=false,current=null;
 function loadList(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[]}catch{return[]}}

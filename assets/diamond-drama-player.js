@@ -130,7 +130,7 @@ function processQueue(){
  if(!player){queueTimer=null;return}
  player.queued=false;
  if(!player.destroyed&&player.shouldPlay())player.start();
- queueTimer=setTimeout(processQueue,450);
+ queueTimer=setTimeout(processQueue,250);
 }
 const registry=new Set();
 function createPlayer(frame,opts={}){
@@ -162,7 +162,7 @@ function createPlayer(frame,opts={}){
    command(player.desiredMuted?'mute':'unMute');
    if(!player.desiredMuted)command('setVolume',[100]);
    command('playVideo');
-   if(++player.retries>=18)stopRetries();
+   if(++player.retries>=40)stopRetries();
   };
   attempt();
   player.retryTimer=setInterval(attempt,650);

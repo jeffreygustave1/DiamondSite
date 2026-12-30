@@ -59,7 +59,7 @@ const shelf=document.querySelector('[data-fruit-creator-shelf]');if(!shelf)retur
 const root=shelf.closest('section')||shelf.parentElement, status=root.querySelector('[data-fruit-creator-status]');
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
 const PLAYED_KEY='diamondsite-fruit-played-v1';
-let paused=reducedMotion,playerObserver=null;
+let paused=false,playerObserver=null;
 let played=sharedPlayer.loadPlayed(PLAYED_KEY),currentIds=[],history=[],historyIndex=-1;
 const players=new Map(),slotStates=[];
 const entryById=id=>entries.find(x=>videoId(x.url)===id);
@@ -77,7 +77,7 @@ function applyItem(state,x,startAt=0){
  state.image.src=x.image;state.image.alt=x.title+' — creator still image';
  state.frame.title=x.title+' — plays in this card';state.frame.dataset.videoId=videoId(x.url);
  state.positionSec=startAt||0;state.durationSec=state.durationSec||0;
- state.frame.dataset.src=embedUrl(x.url,!reducedMotion&&!state.memberPaused,startAt);
+ state.frame.dataset.src=embedUrl(x.url,!state.memberPaused,startAt);
  state.title.textContent=x.title;state.meta.textContent=x.meta;
  state.watch.href=x.url;state.watch.dataset.sourceTitle=x.title;
  state.source.href='https://www.youtube.com/watch?v='+videoId(x.url);
@@ -93,21 +93,21 @@ function advance(slot){
 function observePlayers(){
  playerObserver?.disconnect();
  const byPoster=new Map(slotStates.filter(Boolean).map(st=>[st.poster,st]));
- if(!('IntersectionObserver'in window)){if(!reducedMotion&&!paused)byPoster.forEach(st=>sharedPlayer.queueStart(st.player));return}
+ if(!('IntersectionObserver'in window)){if(!paused)byPoster.forEach(st=>sharedPlayer.queueStart(st.player));return}
  playerObserver=new IntersectionObserver(entries2=>{
   const entering=entries2.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
   for(const entry of entries2)if(!entry.isIntersecting&&!byPoster.get(entry.target)?.memberPaused)byPoster.get(entry.target)?.player.pause();
-  if(!reducedMotion&&!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(byPoster.get(entry.target)?.player);
+  if(!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(byPoster.get(entry.target)?.player);
  },{rootMargin:'300px 0px',threshold:[0,0.2,0.5]});
  byPoster.forEach((st,poster)=>playerObserver.observe(poster));
 }
 function pausePlayers(){players.forEach(player=>player.pause())}
 function resumeVisible(){
- if(reducedMotion||paused||document.hidden)return;
+ if(paused||document.hidden)return;
  for(const st of slotStates){if(!st||st.memberPaused)continue;const r=st.poster.getBoundingClientRect();if(r.bottom>-300&&r.top<window.innerHeight+300)sharedPlayer.queueStart(st.player)}
 }
 function renderStatus(){
- if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap YouTube’s play button, muted until you use its sound button. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — use YouTube’s sound button in the card to unmute one. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all, and each card keeps playing on its timeline when you come back.';
+ if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':'Videos autoplay muted in their card — use YouTube’s sound button in the card to unmute one. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all, and each card keeps playing on its timeline when you come back.';
 }
 function render(ids,starts=[],memberPausedFlags=[]){
  for(const player of players.values())player.destroy();
@@ -133,7 +133,7 @@ function render(ids,starts=[],memberPausedFlags=[]){
   applyItem(state,x,starts[slot]||0);if(state.memberPaused){player.memberPaused=true;frame.src=frame.dataset.src}
   poster.append(image,frame);card.append(poster,title,meta,watch,source);f.appendChild(card);
  });
- shelf.replaceChildren(f);observePlayers();renderStatus();requestAnimationFrame(()=>resumeVisible());setTimeout(resumeVisible,700);
+ shelf.replaceChildren(f);observePlayers();renderStatus();requestAnimationFrame(()=>resumeVisible());setTimeout(resumeVisible,700);if(!window.__diamondDramaScrollWatch){window.__diamondDramaScrollWatch=1;let tick=false;addEventListener('scroll',()=>{if(tick)return;tick=true;setTimeout(()=>{tick=false;document.dispatchEvent(new Event('diamondsite:drama-resume'))},350)},{passive:true})}document.addEventListener('diamondsite:drama-resume',resumeVisible);
 }
 function restoreTimeline(){
  const saved=sharedPlayer.loadTimeline(TIMELINE_KEY);
@@ -142,7 +142,7 @@ function restoreTimeline(){
  const valid=saved.slots.filter(s=>catalog.some(c=>c.id===s.videoId));
  if(!valid.length)return false;
  if(Array.isArray(saved.played))played=saved.played;
- paused=reducedMotion||saved.spotlightPaused===true;
+ paused=saved.spotlightPaused===true;
  const showing=valid.map(s=>s.videoId),ids=[],starts=[],flags=[];
  valid.forEach((slot,i)=>{
   const result=sharedPlayer.advanceTimeline(slot,Date.now(),catalog,played,showing);

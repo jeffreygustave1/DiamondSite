@@ -53,7 +53,7 @@ test('omnibox keeps the real domain for equivalent views',()=>{
 
 test('index routes blocked + blank unknown sites to the equivalent, no dead card',()=>{
  assert.match(index,/mountSiteEquivalent\(tab,entry,original,frame\)/);
- assert.match(index,/diamond-site-equivalent\.js\?v=endless-embed-/);
+ assert.match(index,/diamond-site-equivalent\.js\?v=mobile-autoplay-/);
  assert.match(index,/Open inside DiamondSite instead/);
  assert.match(index,/!frameLoaded\)mountSiteEquivalent/);
 });
@@ -74,4 +74,17 @@ test('endless results + embeddable sites work inside', () => {
   assert.match(html, /allow-forms allow-scripts allow-same-origin allow-popups allow-modals allow-downloads/);
   assert.match(html, /fullscreen; payment; publickey-credentials-get/);
   for (const host of ['en.wikipedia.org','example.com','developer.mozilla.org','www.openstreetmap.org']) assert.equal(eq.isBlockedUrl('https://'+host+'/'), false, host);
+});
+
+test('mobile autoplay not gated by reduced-motion; mobile chrome reachable', () => {
+  for (const f of ['creator-spotlight-v4.js','fruit-creator-shelf-v3.js']) {
+    const src = readFileSync(new URL('../assets/'+f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /paused=reducedMotion|!reducedMotion&&/);
+    assert.match(src, /diamondsite:drama-resume/);
+  }
+  const yt = readFileSync(new URL('../assets/diamond-youtube-home.js', import.meta.url), 'utf8');
+  assert.match(yt, /dyh-top\{flex-wrap:wrap/);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /diamond-id-pill-label">DIAMOND ID/);
+  assert.match(html, /#browserNewTab\{flex:0 0 36px;position:sticky/);
 });
