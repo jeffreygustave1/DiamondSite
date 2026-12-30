@@ -6,8 +6,8 @@
    a real video grid and a Shorts shelf. Videos come from DiamondSite's own
    /api/search (kind=videos) and /api/creator-uploads, seeded with the
    reviewed creator catalog so the page is never empty. Clicking a video
-   plays it here through YouTube's official embed (muted autoplay, controls,
-   in-place pause, related videos). "Open on YouTube" stays available as the
+   plays it here through YouTube's official embed (muted autoplay, YouTube's
+   own controls for pause/sound, related videos). "Open on YouTube" stays available as the
    member's explicit choice to leave for the real site. */
 (function(){
 'use strict';
@@ -261,12 +261,10 @@ function mount(container,opts={}){
   const actions=el('div','dyh-actions');
   const back=el('button',null,'‹ Back to YouTube home');back.type='button';
   back.addEventListener('click',()=>renderGrid(state.items.length?state.items:normalizeItems(SEED),''));
-  const pauseBtn=el('button',null,'⏸ Pause');pauseBtn.type='button';
-  const soundBtn=el('button',null,'🔇 Tap for sound');soundBtn.type='button';
   const open=el('a',null,'Open on YouTube ↗');
   open.href='https://www.youtube.com/watch?v='+item.id;open.target='_blank';open.rel='noopener noreferrer';
   open.className='creator-source-link';
-  actions.append(back,pauseBtn,soundBtn,open);
+  actions.append(back,open);
   wrap.append(frameWrap,el('h2',null,item.title),el('p',null,item.channel+(item.meta?' · '+item.meta:'')),actions);
   const related=state.items.filter(i=>i.id!==item.id);
   if(related.length){
@@ -275,13 +273,11 @@ function mount(container,opts={}){
   }
   main.append(wrap);root.scrollTop=0;
   if(playerApi){
-   let memberPaused=false;
-   const player=playerApi.createPlayer(frame,{shouldPlay:()=>!memberPaused&&!state.destroyed,
-    onState:s=>{soundBtn.textContent=s.muted?'🔇 Tap for sound':'🔊 Sound on · tap to mute'}});
+   /* No DiamondSite pause/mute buttons: YouTube's own controls do both,
+      and the shared player tracks a member pause so it is not restarted. */
+   const player=playerApi.createPlayer(frame,{shouldPlay:()=>!state.destroyed});
    state.player=player;player.start();
-   pauseBtn.addEventListener('click',()=>{memberPaused=!memberPaused;pauseBtn.textContent=memberPaused?'▶ Play':'⏸ Pause';if(memberPaused)player.pause();else playerApi.queueStart(player)});
-   soundBtn.addEventListener('click',()=>player.toggleSound());
-  }else{pauseBtn.hidden=true;soundBtn.hidden=true}
+  }
  }
  if(state.query)showResults(state.query);else showHome('All','');
  return state;

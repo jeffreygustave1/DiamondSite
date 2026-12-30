@@ -62,3 +62,10 @@ test('reload does not restart the same set: next visit picks unseen titles',()=>
  const second=initialSelection(catalog,first.played,3,()=>0);
  assert.equal(first.ids.filter(id=>second.ids.includes(id)).length,0);
 });
+test('no DiamondSite overlay pause/mute buttons; YouTube controls only',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ for(const f of ['creator-spotlight-v4.js','fruit-creator-shelf-v3.js','diamond-youtube-home.js']){
+  const src=await readFile(new URL('../assets/'+f,import.meta.url),'utf8');
+  assert.doesNotMatch(src,/creator-pause-button|creator-watch-badge|creator-sound-button|Tap for sound/,f);
+ }
+});

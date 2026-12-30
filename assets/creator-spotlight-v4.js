@@ -1,6 +1,6 @@
 /* Photorealistic AI-drama creator spotlight. At the site owner's instruction
    these creator titles autoplay muted in their card through YouTube's
-   official embed player (member taps to unmute one card), with creator
+   official embed player (YouTube's own controls pause/unmute), with creator
    attribution and an Open on YouTube fallback. When a title finishes, the
    next unseen title loads in its place; nothing repeats until the whole
    catalog has played. Player handshake/queue logic lives in
@@ -53,18 +53,6 @@ function renderList(){
  const current=currentIds.map(itemById).filter(Boolean);
  const f=document.createDocumentFragment();for(const x of poolItems()){const a=link(x,'cinema-catalog-item');a.textContent=x.title+(Number.isFinite(x.duration)&&x.duration>0?' · '+runtime(x.duration):'')+' · '+x.creator+' ↗';if(current.some(y=>y.id===x.id))a.setAttribute('aria-current','true');f.appendChild(a)}list.replaceChildren(f);
 }
-function updateBadge(state,x,s){
- if(s.playing&&!s.muted){state.badge.textContent='🔊 Sound on · tap to mute';state.badge.setAttribute('aria-label','Mute '+x.title)}
- else if(s.playing){state.badge.textContent='🔇 Playing muted · tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
- else if(reducedMotion&&!s.started){state.badge.textContent='Tap play · plays in card';state.badge.setAttribute('aria-label','Play '+x.title+' in this card')}
- else{state.badge.textContent='🔇 Tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
-}
-function updatePauseButton(state){
- if(!state.pauseBtn)return;
- state.pauseBtn.textContent=state.memberPaused?'▶ Play':'⏸ Pause';
- state.pauseBtn.setAttribute('aria-label',(state.memberPaused?'Play ':'Pause ')+(state.x?.title||'video')+' in this card');
- state.pauseBtn.setAttribute('aria-pressed',String(!!state.memberPaused));
-}
 function applyItem(state,x){
  state.x=x;state.card.dataset.creatorId=x.id;
  state.img.hidden=false;state.poster.classList.remove('creator-image-unavailable');
@@ -75,7 +63,6 @@ function applyItem(state,x){
  state.meta.textContent=metaText(x);
  state.watch.href=watchUrl(x.id);state.watch.dataset.sourceTitle=x.title;
  state.source.href=watchUrl(x.id);
- updateBadge(state,x,{playing:false,muted:true,started:false});
 }
 /* A finished card generates the next unseen title in its place. */
 function advance(slot){
@@ -105,7 +92,7 @@ function resumeVisible(){
 function renderStatus(){
  prev.disabled=historyIndex<=0;next.disabled=poolItems().length<=3;pause.disabled=poolItems().length<=3;
  pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));
- status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play, muted until you tap for sound. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — tap 🔇 to unmute one card. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
+ status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap YouTube’s play button, muted until you use its sound button. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — use YouTube’s sound button in the card to unmute one. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
 }
 function render(ids){
  for(const player of players.values())player.destroy();
@@ -117,23 +104,19 @@ function render(ids){
   const poster=document.createElement('div');poster.className='creator-poster';
   const img=document.createElement('img');img.loading='lazy';img.referrerPolicy='no-referrer';img.addEventListener('error',()=>{img.hidden=true;poster.classList.add('creator-image-unavailable')});
   const frame=document.createElement('iframe');frame.className='creator-inline-player';frame.id='diamond-drama-realistic-'+slot+'-'+x.id;frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';frame.allowFullscreen=true;
-  const badge=document.createElement('button');badge.type='button';badge.className='creator-watch-badge creator-sound-button';
   const title=document.createElement('h3');title.className='creator-shelf-title';
   const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';
   const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
   const source=document.createElement('a');source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
-  const state={card,poster,img,frame,badge,title,meta,watch,source,x,player:null,memberPaused:false,pauseBtn:null};
+  const state={card,poster,img,frame,title,meta,watch,source,x,player:null,memberPaused:false};
   const player=sharedPlayer.createPlayer(frame,{
    shouldPlay:()=>!paused&&!state.memberPaused&&!document.hidden&&frame.isConnected,
-   onState:s=>{updateBadge(state,state.x,s);updatePauseButton(state)},
+   onState:s=>{state.memberPaused=!!s.memberPaused},
    onEnded:()=>advance(slot),
   });
   state.player=player;players.set(frame,player);slotStates[slot]=state;
-  badge.addEventListener('click',()=>{if(reducedMotion&&!player.started)player.start();else if(state.memberPaused)player.setMuted(!player.desiredMuted,{play:false});else player.toggleSound()});
-  const pauseBtn=document.createElement('button');pauseBtn.type='button';pauseBtn.className='creator-pause-button';state.pauseBtn=pauseBtn;updatePauseButton(state);
-  pauseBtn.addEventListener('click',()=>{state.memberPaused=!state.memberPaused;updatePauseButton(state);if(state.memberPaused)player.pause();else sharedPlayer.queueStart(player)});
   applyItem(state,x);
-  poster.append(img,frame,badge,pauseBtn);card.append(poster,title,meta,watch,source);f.appendChild(card);
+  poster.append(img,frame);card.append(poster,title,meta,watch,source);f.appendChild(card);
  });
  shelf.replaceChildren(f);observePlayers();renderStatus();renderList();requestAnimationFrame(()=>resumeVisible());setTimeout(resumeVisible,700);
 }

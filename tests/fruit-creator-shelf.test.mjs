@@ -8,7 +8,7 @@ test('fruit in-card embed autoplays muted; reduced-motion variant does not autop
  const url=new URL(embedUrl(entries[0].url));
  assert.equal(url.pathname,'/embed/gN_iAbWjsk8');
  assert.equal(url.searchParams.get('autoplay'),'1');assert.equal(url.searchParams.get('mute'),'1');
- assert.equal(url.searchParams.get('playsinline'),'1');
+ assert.equal(url.searchParams.get('playsinline'),'1');assert.equal(url.searchParams.get('controls'),'1');
  assert.equal(new URL(embedUrl(entries[0].url,false)).searchParams.get('autoplay'),null);
 });
 test('fruit creator catalog uses distinct original external links and stills',()=>{

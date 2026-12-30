@@ -8,6 +8,7 @@ try {
  await page.route('**/api/search*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({results:[{title:'YouTube',url:'https://www.youtube.com/',snippet:'Watch videos'}],sources:['QA']})}));
  const embedStub='<title>Intercepted YouTube embed player</title><p>QA embed only</p><script>addEventListener("message",e=>{let d;try{d=JSON.parse(e.data)}catch{d=e.data}const post=o=>parent.postMessage(JSON.stringify(o),"*");if(d==="__diamond_test_end__"){post({event:"onStateChange",info:0});return}if(d.event==="listening"){post({event:"onReady",info:{}});post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}if(d.event==="command"&&d.func==="unMute"){window.__muted=false;post({event:"infoDelivery",info:{playerState:1,muted:false}})}if(d.event==="command"&&d.func==="mute"){window.__muted=true;post({event:"infoDelivery",info:{playerState:1,muted:true}})}if(d.event==="command"&&d.func==="loadVideoById"){post({event:"infoDelivery",info:{playerState:1,muted:window.__muted!==false}})}})</'+'script>';
  await page.route('**/*',route=>{const u=route.request().url();if(/youtube-nocookie\.com\/embed\//.test(u))return route.fulfill({status:200,contentType:'text/html',body:embedStub});return route.request().resourceType()==='media'||(route.request().resourceType()==='image'&&!/is1-ssl\.mzstatic\.com/.test(u))||/tiktok\.com/.test(u)?route.abort():route.continue()});
+ const fruitOverlayCount=p=>p.locator('#fruitAIspotlight .creator-pause-button,#fruitAIspotlight .creator-watch-badge,#fruitAIspotlight .creator-sound-button').count();
  const root=page.locator('#realisticAIspotlight'),shelf=root.locator('[data-creator-shelf]'),cards=shelf.locator('.creator-shelf-card');
  const ids=()=>cards.evaluateAll(xs=>xs.map(x=>x.dataset.creatorId));
  await page.goto(base,{waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();await root.scrollIntoViewIfNeeded();await page.mouse.move(1,1);
@@ -18,23 +19,17 @@ try {
  assert.equal(await shelf.locator('iframe.creator-inline-player').count(),3);
  for(const frame of await shelf.locator('iframe.creator-inline-player').all()){const src=await frame.getAttribute('data-src');assert.match(src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/);const u=new URL(src);assert.equal(u.searchParams.get('autoplay'),'1');assert.equal(u.searchParams.get('mute'),'1');assert.equal(u.searchParams.get('playsinline'),'1');assert.ok(u.searchParams.get('origin'));assert.ok(u.searchParams.get('widget_referrer'));assert.ok(await frame.getAttribute('id'));assert.equal(await frame.getAttribute('loading'),null)}
  await page.clock.fastForward(3000);
- assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/(Playing muted|Tap for sound)/);
  // Desktop regression: shelves are relocated out of #homeEntertainment, so the
  // iframe must still be positioned over the poster and actually get its src.
  for(const frame of await shelf.locator('iframe.creator-inline-player').all()){
   assert.ok(await frame.getAttribute('src'),'visible desktop card iframe must load its embed');
   assert.equal(await frame.evaluate(f=>getComputedStyle(f).position),'absolute');
  }
- // In-card pause/play without fullscreen.
- await cards.first().locator('.creator-pause-button').click();
- assert.match(await cards.first().locator('.creator-pause-button').textContent(),/Play/);
- await cards.first().locator('.creator-pause-button').click();
- assert.match(await cards.first().locator('.creator-pause-button').textContent(),/Pause/);
- // Member taps to unmute one card, taps again to mute; labels track actual state.
- await cards.first().locator('.creator-watch-badge').click();
- await page.waitForFunction(()=>document.querySelector('#realisticAIspotlight .creator-watch-badge').textContent.includes('Sound on'));
- await cards.first().locator('.creator-watch-badge').click();
- await page.waitForFunction(()=>document.querySelector('#realisticAIspotlight .creator-watch-badge').textContent.includes('Playing muted'));
+ // No DiamondSite overlay buttons over the video: YouTube's own controls
+ // (controls=1) pause/unmute inside the card.
+ assert.equal(await shelf.locator('.creator-pause-button,.creator-watch-badge,.creator-sound-button').count(),0);
+ assert.equal(await fruitOverlayCount(page),0);
+ for(const frame of await shelf.locator('iframe.creator-inline-player').all())assert.equal(new URL(await frame.getAttribute('data-src')).searchParams.get('controls'),'1');
  // Ended video generates a new unseen title in that card.
  const beforeEnd=await ids();
  await cards.first().locator('iframe.creator-inline-player').evaluate(f=>f.contentWindow.postMessage('__diamond_test_end__','*'));
@@ -68,7 +63,7 @@ try {
    return source;
  };
  const home=async()=>{await page.locator('#browserTabs [data-browser-tab="'+homeTab+'"]').click();await page.waitForFunction(()=>document.body.classList.contains('browser-newtab-mode'))};
- assert.equal(await cards.first().locator('.creator-source-play').count(),0);assert.equal(await cards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/(Playing muted|Tap for sound)/);
+ assert.equal(await cards.first().locator('.creator-source-play').count(),0);assert.equal(await cards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');assert.equal(await cards.first().locator('.creator-pause-button,.creator-watch-badge').count(),0);
  let before=await tabCount();await cards.first().locator('.creator-poster').click();assert.equal(await tabCount(),before);assert.equal(popupCount,0);
  await internalSource(cards.first().locator('.creator-watch-link'));await nativeClick(page.locator('#browserOpenOriginal'));await home();
  assert.equal(await fruitCards.first().locator('.creator-source-play').count(),0);assert.equal(await fruitCards.first().locator('.creator-poster').evaluate(el=>el.tagName),'DIV');
@@ -95,7 +90,9 @@ try {
  await page.locator('.dyh-grid .dyh-card').first().click();
  await page.waitForFunction(()=>/youtube-nocookie\.com\/embed\/[\w-]{11}/.test(document.querySelector('.dyh-player iframe')?.src||''));
  assert.match(await page.locator('.dyh-player iframe').getAttribute('src'),/mute=1/);
- assert.match(await page.locator('.dyh-actions').textContent(),/Pause/);
+ assert.doesNotMatch(await page.locator('.dyh-actions').textContent(),/Pause|Tap for sound/);
+ assert.match(await page.locator('.dyh-actions').textContent(),/Back to YouTube home/);
+ assert.equal(new URL(await page.locator('.dyh-player iframe').getAttribute('src')).searchParams.get('controls'),'1');
  assert.match(await page.locator('.dyh-actions a.creator-source-link').getAttribute('href'),/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
  await home();
  // Typing the full domain navigates directly to the YouTube home inside DiamondSite.
@@ -144,5 +141,5 @@ try {
  await page.locator('#qaOwnedLink').click();
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
  assert.equal(await tabCount(),tabsBefore+1);assert.equal(popupCount,popupsBefore);
- console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, sound toggle labels track state, single-tab refresh preserves other tabs and sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
+ console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh preserves other tabs and sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
 } finally {await browser.close()}

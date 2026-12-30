@@ -1,7 +1,8 @@
 /* Shared YouTube embed player for DiamondSite AI-drama cards.
    Jeffrey's chosen default: every card starts MUTED autoplay on open;
-   a member taps a card's sound button to unmute that one card (which
-   mutes the others) and can mute again anytime. No sound preference is
+   a member uses YouTube's own controls in the card to pause or unmute
+   that one card (unmuting mutes the others). No DiamondSite overlay
+   buttons are drawn over the video. No sound preference is
    persisted, so every visit starts muted.
    Autoplay reliability: the previous build only set iframe src and sent
    bare playVideo messages, which YouTube ignores without the IFrame API
@@ -94,10 +95,11 @@ function createPlayer(frame,opts={}){
  const player={
   frame,destroyed:false,queued:false,ready:false,started:false,
   playing:false,muted:DEFAULT_MUTED,desiredMuted:DEFAULT_MUTED,
+  memberPaused:false,hasPlayed:false,expectPauseUntil:0,
   playerState:-1,retryTimer:null,retries:0,endedFor:null,
   shouldPlay:opts.shouldPlay||(()=>true),
  };
- const emit=()=>{try{opts.onState?.({playing:player.playing,muted:player.muted,playerState:player.playerState,started:player.started})}catch{}};
+ const emit=()=>{try{opts.onState?.({playing:player.playing,muted:player.muted,playerState:player.playerState,started:player.started,memberPaused:player.memberPaused})}catch{}};
  const command=(func,args=[])=>{
   try{frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),EMBED_ORIGIN)}catch{}
  };
@@ -113,7 +115,7 @@ function createPlayer(frame,opts={}){
   if(player.destroyed||player.playing)return;
   stopRetries();player.retries=0;
   const attempt=()=>{
-   if(player.destroyed||player.playing||!player.shouldPlay()){stopRetries();return}
+   if(player.destroyed||player.playing||player.memberPaused||!player.shouldPlay()){stopRetries();return}
    handshake();
    command(player.desiredMuted?'mute':'unMute');
    if(!player.desiredMuted)command('setVolume',[100]);
@@ -129,7 +131,9 @@ function createPlayer(frame,opts={}){
   if(!frame.getAttribute('src'))frame.src=frame.dataset.src;
   handshake();player.ensurePlaying();emit();
  };
- player.pause=()=>{stopRetries();if(frame.getAttribute('src')){handshake();command('pauseVideo')}};
+ /* DiamondSite-initiated pause (off-screen/hidden/spotlight): mark it so
+    the resulting playerState=2 is not mistaken for a member pause. */
+ player.pause=()=>{stopRetries();player.expectPauseUntil=Date.now()+3000;if(frame.getAttribute('src')){handshake();command('pauseVideo')}};
  player.setMuted=(muted,{play=true}={})=>{
   player.desiredMuted=muted;
   if(!muted)for(const other of registry)if(other!==player&&!other.desiredMuted)other.setMuted(true,{play:false});
@@ -140,7 +144,7 @@ function createPlayer(frame,opts={}){
  };
  player.toggleSound=()=>player.setMuted(!player.desiredMuted);
  player.loadVideo=(id)=>{
-  player.endedFor=null;player.playing=false;player.playerState=-1;
+  player.endedFor=null;player.playing=false;player.playerState=-1;player.memberPaused=false;player.hasPlayed=false;player.expectPauseUntil=0;
   frame.dataset.src=embedUrl(id,{autoplay:true,muted:player.desiredMuted,origin:window.location.origin});
   if(player.ready&&frame.getAttribute('src')){
    handshake();command(player.desiredMuted?'mute':'unMute');
@@ -167,7 +171,12 @@ function createPlayer(frame,opts={}){
   }
   if(typeof state==='number'&&state!==player.playerState){
    player.playerState=state;player.playing=state===1;
-   if(player.playing){stopRetries();player.endedFor=null}
+   if(player.playing){stopRetries();player.endedFor=null;player.hasPlayed=true;player.memberPaused=false;player.expectPauseUntil=0}
+   /* Member paused with YouTube's own controls: never auto-restart this
+      card (observer/visibility resume checks memberPaused). Pauses we
+      initiated ourselves, and a paused report before first playback
+      (autoplay still starting), do not count. */
+   if(state===2&&player.hasPlayed&&Date.now()>player.expectPauseUntil){player.memberPaused=true;stopRetries()}
    emit();
    if(state===0&&player.endedFor!==frame.dataset.videoId){
     player.endedFor=frame.dataset.videoId;
