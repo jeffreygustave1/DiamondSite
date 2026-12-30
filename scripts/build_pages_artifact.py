@@ -58,6 +58,7 @@ def main():
     if not set(MANIFEST["trackedStatic"]).issubset(seen):raise RuntimeError("public files missing")
     # These are Pages routing directives, not public assets.
     write_output("_headers",(ROOT/"_headers").read_bytes())
+    write_output("googleaa5b7beea7108e44.html",(ROOT/"googleaa5b7beea7108e44.html").read_bytes())
     write_output("_routes.json",(BUILD/"routes.json").read_bytes())
     if (ROOT/"_redirects").is_file():write_output("_redirects",(ROOT/"_redirects").read_bytes())
     print(f"DIAMOND Pages build: {len(seen)} verified public paths, including {len(MANIFEST['catalog'])} pinned discovery files")
