@@ -6,7 +6,7 @@ out=root/'site-chat'/'dist'
 if out.exists():shutil.rmtree(out)
 out.mkdir()
 base=root/'site-chat'
-for name in ['index.html','scroll.html','scroll.css','scroll.js','shorts.css','app.css','app.js','manifest.webmanifest','sw.js','_headers','_routes.json','account.html','account.js','account.css']:
+for name in ['index.html','scroll.html','scroll.css','scroll.js','shorts.css','app.css','app.js','manifest.webmanifest','sw.js','_headers','_routes.json','account.html','account.js','account.css','robots.txt','sitemap.xml','jeffrey-gustave.html','78247c71267d9d5cb24e9fe17ffe3423.txt']:
  shutil.copyfile(base/name,out/name)
 (out/'.well-known').mkdir()
 shutil.copyfile(base/'.well-known'/'diamond-identity-verification.txt',out/'.well-known'/'diamond-identity-verification.txt')
