@@ -19,6 +19,17 @@ try {
  for(const frame of await shelf.locator('iframe.creator-inline-player').all()){const src=await frame.getAttribute('data-src');assert.match(src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/);const u=new URL(src);assert.equal(u.searchParams.get('autoplay'),'1');assert.equal(u.searchParams.get('mute'),'1');assert.equal(u.searchParams.get('playsinline'),'1');assert.ok(u.searchParams.get('origin'));assert.ok(u.searchParams.get('widget_referrer'));assert.ok(await frame.getAttribute('id'));assert.equal(await frame.getAttribute('loading'),null)}
  await page.clock.fastForward(3000);
  assert.match(await cards.first().locator('.creator-watch-badge').textContent(),/(Playing muted|Tap for sound)/);
+ // Desktop regression: shelves are relocated out of #homeEntertainment, so the
+ // iframe must still be positioned over the poster and actually get its src.
+ for(const frame of await shelf.locator('iframe.creator-inline-player').all()){
+  assert.ok(await frame.getAttribute('src'),'visible desktop card iframe must load its embed');
+  assert.equal(await frame.evaluate(f=>getComputedStyle(f).position),'absolute');
+ }
+ // In-card pause/play without fullscreen.
+ await cards.first().locator('.creator-pause-button').click();
+ assert.match(await cards.first().locator('.creator-pause-button').textContent(),/Play/);
+ await cards.first().locator('.creator-pause-button').click();
+ assert.match(await cards.first().locator('.creator-pause-button').textContent(),/Pause/);
  // Member taps to unmute one card, taps again to mute; labels track actual state.
  await cards.first().locator('.creator-watch-badge').click();
  await page.waitForFunction(()=>document.querySelector('#realisticAIspotlight .creator-watch-badge').textContent.includes('Sound on'));
@@ -69,17 +80,27 @@ try {
  await page.locator('#query').fill('youtube');await page.locator('#searchForm').evaluate(f=>f.requestSubmit());
  await page.waitForFunction(()=>document.body.classList.contains('browser-search-mode')&&document.querySelector('#results [data-search-open-url="https://www.youtube.com/"]'));
  assert.equal(await page.evaluate(()=>document.body.classList.contains('browser-mode')),false);
- // Clicking the YouTube result opens the player inside DiamondSite.
+ // Clicking the YouTube result opens the YouTube home inside DiamondSite:
+ // sidebar, search box, category chips and a real video grid.
  await page.locator('#results [data-search-open-url="https://www.youtube.com/"]').first().click();
- await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&/youtube-nocookie\.com\/embed\/videoseries/.test(document.querySelector('.browser-frame:not([hidden])')?.src||''));
- assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/list=UUrCM7u5xb9yHw94MzfqzjKg/);
- assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/shuffle=1/);
- assert.match(await page.locator('.browser-frame:not([hidden])').getAttribute('src'),/mute=1/);
- await page.clock.fastForward(2000);
- assert.match(await page.locator('#browserNavigationExplanation').textContent(),/muted/);await home();
- // Typing the full domain navigates directly to the player inside DiamondSite.
+ await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&document.querySelector('.dyh .dyh-grid .dyh-card'));
+ assert.match(await page.locator('.dyh-side').textContent(),/Home/);
+ assert.match(await page.locator('.dyh-side').textContent(),/Shorts/);
+ assert.match(await page.locator('.dyh-side').textContent(),/Watch later/);
+ assert.ok(await page.locator('.dyh-chips button').count()>=8);
+ assert.ok(await page.locator('.dyh-search input').isVisible());
+ // Category chip actually reloads the grid; clicking a video plays in-site.
+ await page.locator('.dyh-chips button',{hasText:'Gaming'}).click();
+ await page.waitForFunction(()=>document.querySelector('.dyh .dyh-grid .dyh-card'));
+ await page.locator('.dyh-grid .dyh-card').first().click();
+ await page.waitForFunction(()=>/youtube-nocookie\.com\/embed\/[\w-]{11}/.test(document.querySelector('.dyh-player iframe')?.src||''));
+ assert.match(await page.locator('.dyh-player iframe').getAttribute('src'),/mute=1/);
+ assert.match(await page.locator('.dyh-actions').textContent(),/Pause/);
+ assert.match(await page.locator('.dyh-actions a.creator-source-link').getAttribute('href'),/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+ await home();
+ // Typing the full domain navigates directly to the YouTube home inside DiamondSite.
  await page.locator('#browserAddress').fill('youtube.com');await page.locator('#browserAddress').press('Enter');
- await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&/youtube-nocookie\.com\/embed\/videoseries/.test(document.querySelector('.browser-frame:not([hidden])')?.src||''));await home();
+ await page.waitForFunction(()=>document.body.classList.contains('browser-mode')&&document.querySelector('.dyh .dyh-grid .dyh-card'));await home();
  // Blocked sites get a clean fallback card, never a blank page.
  await page.locator('#browserAddress').fill('chatgpt.com');await page.locator('#browserAddress').press('Enter');
  await page.waitForFunction(()=>document.getElementById('browserFrameNote').classList.contains('restricted'));

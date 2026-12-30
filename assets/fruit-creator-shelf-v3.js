@@ -71,6 +71,12 @@ function updateBadge(state,x,s){
  else if(reducedMotion&&!s.started){state.badge.textContent='Tap play · plays in card';state.badge.setAttribute('aria-label','Play '+x.title+' in this card')}
  else{state.badge.textContent='🔇 Tap for sound';state.badge.setAttribute('aria-label','Unmute '+x.title)}
 }
+function updatePauseButton(state){
+ if(!state.pauseBtn)return;
+ state.pauseBtn.textContent=state.memberPaused?'▶ Play':'⏸ Pause';
+ state.pauseBtn.setAttribute('aria-label',(state.memberPaused?'Play ':'Pause ')+(state.x?.title||'video')+' in this card');
+ state.pauseBtn.setAttribute('aria-pressed',String(!!state.memberPaused));
+}
 function applyItem(state,x){
  state.x=x;state.card.dataset.creatorId=videoId(x.url);
  state.image.hidden=false;state.poster.classList.remove('creator-image-unavailable');
@@ -79,7 +85,7 @@ function applyItem(state,x){
  state.frame.dataset.src=embedUrl(x.url,!reducedMotion);
  state.title.textContent=x.title;state.meta.textContent=x.meta;
  state.watch.href=x.url;state.watch.dataset.sourceTitle=x.title;
- state.source.href=x.url;
+ state.source.href='https://www.youtube.com/watch?v='+videoId(x.url);
  updateBadge(state,x,{playing:false,muted:true,started:false});
 }
 function advance(slot){
@@ -92,19 +98,19 @@ function advance(slot){
 }
 function observePlayers(){
  playerObserver?.disconnect();
- const frames=[...shelf.querySelectorAll('iframe.creator-inline-player')];
- if(!('IntersectionObserver'in window)){if(!reducedMotion&&!paused)frames.forEach(f=>sharedPlayer.queueStart(players.get(f)));return}
+ const byPoster=new Map(slotStates.filter(Boolean).map(st=>[st.poster,st]));
+ if(!('IntersectionObserver'in window)){if(!reducedMotion&&!paused)byPoster.forEach(st=>sharedPlayer.queueStart(st.player));return}
  playerObserver=new IntersectionObserver(entries2=>{
   const entering=entries2.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio);
-  for(const entry of entries2)if(!entry.isIntersecting)players.get(entry.target)?.pause();
-  if(!reducedMotion&&!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(players.get(entry.target));
- },{rootMargin:'150px 0px',threshold:[0,0.2,0.5]});
- frames.forEach(frame=>playerObserver.observe(frame));
+  for(const entry of entries2)if(!entry.isIntersecting&&!byPoster.get(entry.target)?.memberPaused)byPoster.get(entry.target)?.player.pause();
+  if(!reducedMotion&&!paused&&!document.hidden)for(const entry of entering)sharedPlayer.queueStart(byPoster.get(entry.target)?.player);
+ },{rootMargin:'300px 0px',threshold:[0,0.2,0.5]});
+ byPoster.forEach((st,poster)=>playerObserver.observe(poster));
 }
 function pausePlayers(){players.forEach(player=>player.pause())}
 function resumeVisible(){
  if(reducedMotion||paused||document.hidden)return;
- for(const [frame,player] of players){const r=frame.getBoundingClientRect();if(r.bottom>-150&&r.top<window.innerHeight+150)sharedPlayer.queueStart(player)}
+ for(const st of slotStates){if(!st||st.memberPaused)continue;const r=st.poster.getBoundingClientRect();if(r.bottom>-300&&r.top<window.innerHeight+300)sharedPlayer.queueStart(st.player)}
 }
 function renderStatus(){
  if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap play, muted until you tap for sound. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — tap 🔇 to unmute one card. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
@@ -124,18 +130,20 @@ function render(ids){
   const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';
   const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
   const source=document.createElement('a');source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
-  const state={card,poster,image,frame,badge,title,meta,watch,source,x,player:null};
+  const state={card,poster,image,frame,badge,title,meta,watch,source,x,player:null,memberPaused:false,pauseBtn:null};
   const player=sharedPlayer.createPlayer(frame,{
-   shouldPlay:()=>!paused&&!document.hidden&&frame.isConnected,
-   onState:s=>updateBadge(state,state.x,s),
+   shouldPlay:()=>!paused&&!state.memberPaused&&!document.hidden&&frame.isConnected,
+   onState:s=>{updateBadge(state,state.x,s);updatePauseButton(state)},
    onEnded:()=>advance(slot),
   });
   state.player=player;players.set(frame,player);slotStates[slot]=state;
-  badge.addEventListener('click',()=>{if(reducedMotion&&!player.started)player.start();else player.toggleSound()});
+  badge.addEventListener('click',()=>{if(reducedMotion&&!player.started)player.start();else if(state.memberPaused)player.setMuted(!player.desiredMuted,{play:false});else player.toggleSound()});
+  const pauseBtn=document.createElement('button');pauseBtn.type='button';pauseBtn.className='creator-pause-button';state.pauseBtn=pauseBtn;updatePauseButton(state);
+  pauseBtn.addEventListener('click',()=>{state.memberPaused=!state.memberPaused;updatePauseButton(state);if(state.memberPaused)player.pause();else sharedPlayer.queueStart(player)});
   applyItem(state,x);
-  poster.append(image,frame,badge);card.append(poster,title,meta,watch,source);f.appendChild(card);
+  poster.append(image,frame,badge,pauseBtn);card.append(poster,title,meta,watch,source);f.appendChild(card);
  });
- shelf.replaceChildren(f);observePlayers();renderStatus();
+ shelf.replaceChildren(f);observePlayers();renderStatus();requestAnimationFrame(()=>resumeVisible());setTimeout(resumeVisible,700);
 }
 function selectFresh(){
  const selection=sharedPlayer.initialSelection(entries.map(x=>videoId(x.url)),played,3);
