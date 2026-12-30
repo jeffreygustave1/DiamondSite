@@ -58,11 +58,31 @@ export async function onRequestPost({ request, env }) {
       headers: { "content-type": "application/json", "x-diamond-host-context": "diamondsite" },
       body: JSON.stringify({ message, mode, sitePageContext: pageContextActive ? {active:true,text:pageContext} : undefined, requestClass, history, memory: [], images, screenImage, screenShareActive: screenShareActive && Boolean(screenImage || images.length), screenshotAttached: screenshotAttached && Boolean(screenImage || images.length), screenContext: screenShareActive || screenshotAttached ? screenContext : "SCREEN ACCESS OFF: The member has not enabled screen sharing or attached a screenshot. You cannot see their screen. Never claim that you can." })
     });
-    const data = await upstream.json();
+    const data = await upstream.json().catch(() => ({}));
+    if (upstream.ok && String(data?.answer || "").trim()) {
+      return json({ answer: String(data.answer).trim(), mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: false });
+    }
+    /* Never dead-end on quota: when Diamond Core is at its usage limit
+       (429 MODEL_QUOTA) or unavailable, rotate through free Workers AI
+       models on this project's own AI binding (free allocation only,
+       small models first, capped tokens). */
+    if (env.AI && typeof env.AI.run === "function") {
+      const models = ["@cf/meta/llama-3.2-3b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/google/gemma-3-12b-it", "@cf/mistral/mistral-7b-instruct-v0.1"];
+      const messages = [
+        { role: "system", content: "You are DIAMOND AI inside DiamondSite, a warm, smart assistant. Answer helpfully and concisely in the member's language (English, Haitian Creole, or Spanish)." },
+        ...history.slice(-6),
+        { role: "user", content: message.slice(0, 6000) },
+      ];
+      for (const model of models) {
+        try {
+          const out = await env.AI.run(model, { messages, max_tokens: 512 });
+          const text = String(out?.response || out?.result?.response || "").trim();
+          if (text) return json({ answer: text, mode, modeRestricted, workspace: "guest", engine: "diamondsite-free-fallback", engineVersion: model, requestId: data?.requestId || null, memorySaved: false });
+        } catch { /* next free model */ }
+      }
+    }
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable.", errorCode: data?.errorCode || "MODEL_UNAVAILABLE", requestId: data?.requestId || null }, upstream.status);
-    const answer = String(data?.answer || "").trim();
-    if (!answer) return json({ error: "DIAMOND returned an empty response." }, 502);
-    return json({ answer, mode, modeRestricted, workspace: "guest", engine: data.engine || "diamond-core", engineVersion: data.version || "unavailable", requestId: data.requestId || null, memorySaved: false });
+    return json({ error: "DIAMOND returned an empty response." }, 502);
   } catch {
     return json({ error: "DIAMOND is temporarily unavailable. Please try again shortly." }, 503);
   }

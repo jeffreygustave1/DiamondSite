@@ -37,7 +37,7 @@ const BLOCKED={
  'aliexpress.com':['AliExpress','shop'],'temu.com':['Temu','shop'],
  'shein.com':['SHEIN','shop'],'homedepot.com':['Home Depot','shop'],
  'lowes.com':['Lowe’s','shop'],'costco.com':['Costco','shop'],
- 'mail.google.com':['Gmail','mail'],'outlook.live.com':['Outlook','mail'],
+ 'mail.google.com':['Gmail','mail'],'gmail.com':['Gmail','mail'],'googlemail.com':['Gmail','mail'],'accounts.google.com':['Gmail','mail'],'outlook.com':['Outlook','mail'],'hotmail.com':['Outlook','mail'],'live.com':['Outlook','mail'],'yahoo.com':['Yahoo Mail','mail'],'protonmail.com':['Proton Mail','mail'],'outlook.live.com':['Outlook','mail'],
  'outlook.office.com':['Outlook','mail'],'mail.yahoo.com':['Yahoo Mail','mail'],
  'icloud.com':['iCloud','mail'],'proton.me':['Proton','mail'],
  'chase.com':['Chase','secure'],'bankofamerica.com':['Bank of America','secure'],
@@ -61,9 +61,9 @@ const CHIPS={
  secure:['Help','Security','Locations','Rates'],
  generic:['Home','Latest','Popular','News','Help'],
 };
-const SEARCH_KIND={social:'news',stream:'videos',shop:'shopping',search:'web',generic:'web',mail:'web',secure:'web',chat:'web'};
+const SEARCH_KIND={social:'news',stream:'web',shop:'shopping',search:'web',generic:'web',mail:'web',secure:'web',chat:'web'};
 function hostOf(value){try{return new URL(value).hostname.toLowerCase().replace(/^www\./,'')}catch{return ''}}
-function isBlockedUrl(value){const h=hostOf(value);return Boolean(h&&(BLOCKED[h]||BLOCKED['www.'+h]))}
+function isBlockedUrl(value){const h=hostOf(value);return Boolean(h&&(BLOCKED[h]||BLOCKED['www.'+h]||h.startsWith('mail.')))}
 function prettyLabel(host){
  const core=host.split('.')[0]||host;
  return core.replace(/[-_]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
@@ -71,7 +71,7 @@ function prettyLabel(host){
 function profileForUrl(value){
  let url;try{url=new URL(value)}catch{return null}
  const host=url.hostname.toLowerCase().replace(/^www\./,'');
- const known=BLOCKED[host];
+ const known=BLOCKED[host]||(host.startsWith('mail.')?[prettyLabel(host.slice(5))+' Mail','mail']:null);
  const label=known?known[0]:prettyLabel(host);
  const type=known?known[1]:'generic';
  return{host,label,type,origin:url.origin,url:url.href,
@@ -175,22 +175,33 @@ const CSS=`
 .dse-composer button:disabled{opacity:.45;cursor:wait}
 .dse-suggest{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:8px 0}
 .dse-suggest button{background:#1b222b;color:#eef2f6;border:1px solid #ffffff1f;border-radius:16px;padding:10px 16px;cursor:pointer;font-size:14px}
-@media(max-width:820px){.dse-side{display:none}.dse-main{padding:6px 14px 40px}.dse-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.dse-official{display:none}}
+@media(max-width:820px){.dse-side{display:none}.dse-main{padding:6px 14px 84px}.dse-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}.dse-official{display:none}.dse-top{flex-wrap:wrap;padding:8px 10px;gap:8px}.dse-search{flex:1 1 100%;order:3;max-width:none}.dse-chat .dse-hero h1{font-size:34px}}
+.dse[data-type="chat"] .dse-search{display:none}
+.dse{overflow-x:hidden;box-sizing:border-box}.dse *{box-sizing:border-box;max-width:100%}
+.dse-mobile-profile{display:none}
+@media(max-width:820px){.dse-mobile-profile{display:flex;position:sticky;bottom:10px;left:10px;z-index:7;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 20px);margin:0 0 10px 10px;background:rgba(27,34,43,.97);border:1px solid #ffffff2b;border-radius:999px;color:#eef2f6;padding:6px 16px 6px 6px;cursor:pointer;font:inherit;text-align:left}}
+.dse-stream-hero{background:linear-gradient(120deg,#141414,#3d0a0e 60%,#141414);border-radius:16px;padding:26px 22px;margin:8px 0 4px}
+.dse-stream-hero h1{margin:0 0 6px;font-size:clamp(30px,6vw,52px);letter-spacing:-1px}
+.dse-stream-hero p{color:#d8d8d8;margin:0;max-width:640px;line-height:1.55}
+.dse[data-type="stream"] .dse-thumb{aspect-ratio:2/3}
+.dse[data-type="stream"] .dse-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))}
+.dse-mailbox{border:1px solid #ffffff2b;border-radius:16px;padding:20px;margin:10px 0;background:#161d26}
+.dse-mailbox h2{margin:0 0 8px;font-size:24px}.dse-mailbox p{color:#c7d3df;line-height:1.65}
 `;
 let styleInjected=false,current=null;
 function loadList(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[]}catch{return[]}}
 function saveList(key,list){try{localStorage.setItem(key,JSON.stringify(list.slice(0,60)))}catch{}}
 async function fetchCards(profile,query,signal){
- const attempts=[
-  'site:'+profile.host+' '+query,
-  profile.label+' '+query,
- ];
+ const attempts=profile.type==='stream'
+  ? [profile.label+' '+(query||'movies TV shows')+' catalogue posters genres',
+     'site:'+profile.host+' '+(query||'movies shows')]
+  : ['site:'+profile.host+' '+query, profile.label+' '+query];
  for(const q of attempts){
   try{
    const r=await fetch('/api/search?q='+encodeURIComponent(q.trim())+'&kind='+encodeURIComponent(profile.searchKind),{headers:{Accept:'application/json'},signal});
    if(!r.ok)continue;
    const d=await r.json();
-   const cards=normalizeCards(d.results||[]);
+   let cards=normalizeCards(d.results||[]);if(profile.type==='stream')cards=cards.filter(c=>!/youtube\.|youtu\.be|vimeo\./i.test(c.url));
    if(cards.length)return cards;
   }catch(e){if(signal?.aborted)throw e}
  }
@@ -201,7 +212,7 @@ function mount(container,opts={}){
  unmount();
  const profile=profileForUrl(opts.url||'');
  if(!profile)return null;
- const root=document.createElement('div');root.className='dse';
+ const root=document.createElement('div');root.className='dse';root.dataset.type=profile.type;
  root.setAttribute('aria-label',profile.label+' inside DiamondSite');
  container.append(root);
  const restore=opts.restore||null;
@@ -274,7 +285,14 @@ function mount(container,opts={}){
  side.append(profileBtn);
  const main=el('main','dse-main');
  body.append(side,main);
- root.append(top,body);
+ const mobileProfile=el('button','dse-mobile-profile');mobileProfile.type='button';
+ const paintMobileProfile=()=>{const name=accountLabel(account());mobileProfile.replaceChildren(el('span','dse-avatar',name?name.charAt(0).toUpperCase():'◉'),el('span',null,name||'Sign in with DIAMOND ID'));mobileProfile.setAttribute('aria-label',name?('DIAMOND ID profile: '+name):'Sign in with DIAMOND ID')};
+ paintMobileProfile();
+ mobileProfile.addEventListener('click',()=>opts.onSignIn?.());
+ const prevAuth=state.authHandler;state.authHandler=()=>{prevAuth?.();paintMobileProfile()};
+ document.removeEventListener('diamond:authenticated',prevAuth);document.removeEventListener('diamond:signedout',prevAuth);
+ document.addEventListener('diamond:authenticated',state.authHandler);document.addEventListener('diamond:signedout',state.authHandler);
+ root.append(top,body,mobileProfile);
 
  function paintChips(){
   const chips=el('div','dse-chips');
@@ -337,6 +355,16 @@ function mount(container,opts={}){
    main.append(hero);
   }else{
    main.append(el('p','dse-note',profile.label+' doesn’t allow itself inside other websites, so this is '+profile.label+' inside DiamondSite: real results below, opening here. Open officially ↗ only if you want the real site.'));
+  }
+  if(profile.type==='stream'){
+   const hero=el('div','dse-stream-hero');
+   hero.append(el('h1',null,profile.label),el('p',null,'Browse the '+profile.label+' catalogue inside DiamondSite — movies, TV shows and genres below. Sign in with DIAMOND ID (bottom left) to save your list here. Watching on '+profile.label+' itself needs your '+profile.label+' account: use Open '+profile.label+' officially ↗ only if you choose the real site.'));
+   main.append(hero);
+  }
+  if(profile.type==='mail'){
+   const box=el('div','dse-mailbox');
+   box.append(el('h2',null,'Diamond Mail'),el('p',null,profile.label+' never opens inside other websites, and DiamondSite will never ask for your '+profile.label+' password. Your Diamond home for mail is Diamond Mail with your DIAMOND ID — sign in bottom left. Help and security guides are below, or open '+profile.label+' officially ↗ if you choose the real site.'));
+   main.append(box);
   }
   if(profile.type==='mail'||profile.type==='secure'){
    main.append(el('p','dse-note','For your security, DiamondSite never asks for your '+profile.label+' password and can’t show your private account. Sign in with DIAMOND ID (bottom left) to save '+profile.label+' here, use the help and security guides below, or open '+profile.label+' officially ↗.'));
@@ -435,14 +463,20 @@ function mount(container,opts={}){
   if(state.chatSend)state.chatSend.disabled=true;
   const thinking={role:'assistant',content:'DIAMOND AI is thinking…'};
   state.messages.push(thinking);state.paintChat?.();
-  try{
-   const history=state.messages.slice(0,-2).slice(-8).map(m=>({role:m.role,content:m.content}));
-   const r=await fetch('/api/assistant',{method:'POST',
-    headers:{'Content-Type':'application/json','Accept':'application/json'},
-    body:JSON.stringify({mode:'auto',message:text,history})});
-   const d=await r.json().catch(()=>({}));
-   thinking.content=r.ok&&d.answer?String(d.answer):(d.error||'DIAMOND AI is temporarily unavailable. Please try again.');
-  }catch{thinking.content='DIAMOND AI is temporarily unavailable. Please try again.'}
+  const history=state.messages.slice(0,-2).slice(-8).map(m=>({role:m.role,content:m.content}));
+  let answered='';
+  for(let attempt=0;attempt<3&&!answered;attempt++){
+   try{
+    if(attempt)thinking.content='DIAMOND AI is busy — retrying ('+(attempt+1)+'/3)…',state.paintChat?.(),await new Promise(r=>setTimeout(r,1500*attempt));
+    const r=await fetch('/api/assistant',{method:'POST',
+     headers:{'Content-Type':'application/json','Accept':'application/json'},
+     body:JSON.stringify({mode:'auto',message:text,history})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.answer)answered=String(d.answer);
+    else if(r.status!==429&&r.status<500)break;
+   }catch{/* retry */}
+  }
+  thinking.content=answered||'DIAMOND AI is at capacity right now — your message is saved in this chat. Tap send again in a moment and I will pick it right up.';
   if(state.chatSend)state.chatSend.disabled=false;
   state.paintChat?.();persistChat();
   opts.onStateUpdate?.(snapshot());

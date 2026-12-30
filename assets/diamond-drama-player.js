@@ -23,7 +23,7 @@ function embedUrl(id,opts){
  const autoplay=o.autoplay!==false,muted=o.muted!==false;
  const u=new URL(EMBED_ORIGIN+'/embed/'+encodeURIComponent(id));
  u.searchParams.set('playsinline','1');u.searchParams.set('controls','1');
- u.searchParams.set('rel','0');u.searchParams.set('enablejsapi','1');
+ u.searchParams.set('rel','0');u.searchParams.set('enablejsapi','1');u.searchParams.set('fs','1');
  if(autoplay)u.searchParams.set('autoplay','1');
  if(Number.isFinite(o.start)&&o.start>1)u.searchParams.set('start',String(Math.floor(o.start)));
  if(muted)u.searchParams.set('mute','1');
@@ -162,7 +162,13 @@ function createPlayer(frame,opts={}){
    command(player.desiredMuted?'mute':'unMute');
    if(!player.desiredMuted)command('setVolume',[100]);
    command('playVideo');
-   if(++player.retries>=40)stopRetries();
+   /* Mobile stall fix: if muted autoplay never started (red Play
+      button), reload the embed src fresh — a brand-new muted-autoplay
+      load starts where postMessage playVideo was ignored. Twice max. */
+   if(player.retries===18||player.retries===38){
+    if(!player.hasPlayed&&frame.dataset.src){frame.removeAttribute('src');requestAnimationFrame(()=>{if(!player.destroyed&&!player.playing&&!player.memberPaused)frame.src=frame.dataset.src})}
+   }
+   if(++player.retries>=60)stopRetries();
   };
   attempt();
   player.retryTimer=setInterval(attempt,650);

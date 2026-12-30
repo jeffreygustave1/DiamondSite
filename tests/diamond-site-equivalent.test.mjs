@@ -53,7 +53,7 @@ test('omnibox keeps the real domain for equivalent views',()=>{
 
 test('index routes blocked + blank unknown sites to the equivalent, no dead card',()=>{
  assert.match(index,/mountSiteEquivalent\(tab,entry,original,frame\)/);
- assert.match(index,/diamond-site-equivalent\.js\?v=mobile-autoplay-/);
+ assert.match(index,/diamond-site-equivalent\.js\?v=mobile-wave2-/);
  assert.match(index,/Open inside DiamondSite instead/);
  assert.match(index,/!frameLoaded\)mountSiteEquivalent/);
 });
@@ -87,4 +87,33 @@ test('mobile autoplay not gated by reduced-motion; mobile chrome reachable', () 
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /diamond-id-pill-label">DIAMOND ID/);
   assert.match(html, /#browserNewTab\{flex:0 0 36px;position:sticky/);
+});
+
+test('mobile wave2: gmail/mail route to Diamond Mail, netflix catalogue, profile, chat retry', () => {
+  assert.equal(eq.isBlockedUrl('https://gmail.com/'), true);
+  assert.equal(eq.profileForUrl('https://gmail.com/').type, 'mail');
+  assert.equal(eq.profileForUrl('https://mail.example.com/').type, 'mail');
+  assert.equal(eq.profileForUrl('https://www.netflix.com/').type, 'stream');
+  const src = readFileSync(new URL('../assets/diamond-site-equivalent.js', import.meta.url), 'utf8');
+  assert.match(src, /stream:'web'/);
+  assert.match(src, /youtube\\.\|youtu\\\.be\|vimeo/);
+  assert.match(src, /dse-stream-hero/);
+  assert.match(src, /Diamond Mail/);
+  assert.match(src, /dse-mobile-profile/);
+  assert.match(src, /data-type="chat"\] \.dse-search\{display:none\}/);
+  assert.match(src, /retrying/);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /'gmail\.com':'Gmail'/);
+  assert.match(html, /mobile-wave2-/);
+  assert.match(html, /#browserTabs\{padding-right:48px/);
+  for (const f of ['creator-spotlight-v4.js','fruit-creator-shelf-v3.js']) {
+    const shelf = readFileSync(new URL('../assets/'+f, import.meta.url), 'utf8');
+    assert.match(shelf, /flags\.push\(slot\.memberPaused===true\);/);
+    assert.doesNotMatch(shelf, /slot\.playing!==true/);
+  }
+  const player = readFileSync(new URL('../assets/diamond-drama-player.js', import.meta.url), 'utf8');
+  assert.match(player, /autoplay/); assert.match(player, /playsinline/);
+  const assistant = readFileSync(new URL('../functions/api/assistant.js', import.meta.url), 'utf8');
+  assert.match(assistant, /diamondsite-free-fallback/);
+  assert.match(assistant, /llama-3\.2-3b-instruct/);
 });

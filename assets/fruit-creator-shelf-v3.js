@@ -67,13 +67,13 @@ const persistPlayed=()=>sharedPlayer.savePlayed(PLAYED_KEY,played);
 const TIMELINE_KEY='diamondsite-fruit-timeline-v1';let lastTimelineSave=0;
 function persistTimeline(){
  const now=Date.now();if(now-lastTimelineSave<2000)return;lastTimelineSave=now;
- sharedPlayer.saveTimeline(TIMELINE_KEY,{slots:slotStates.filter(Boolean).map(st=>({videoId:st.card.dataset.creatorId,positionSec:st.positionSec||0,durationSec:st.durationSec||0,savedAt:now,playing:!!st.playing&&!paused&&!st.memberPaused,memberPaused:!!st.memberPaused})),played,spotlightPaused:paused});
+ sharedPlayer.saveTimeline(TIMELINE_KEY,{slots:slotStates.filter(Boolean).map(st=>({videoId:st.card.dataset.creatorId,positionSec:st.positionSec||0,durationSec:st.durationSec||0,savedAt:now,playing:!paused&&!st.memberPaused,memberPaused:!!st.memberPaused})),played,spotlightPaused:paused});
 }
 function persistTimelineNow(){lastTimelineSave=0;persistTimeline()}
 function link(x,cls){const a=document.createElement('a');a.href=x.url;a.className=cls;a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;return a}
 function applyItem(state,x,startAt=0){
  state.x=x;state.card.dataset.creatorId=videoId(x.url);
- state.image.hidden=false;state.poster.classList.remove('creator-image-unavailable');
+ state.image.hidden=true;state.poster.classList.remove('creator-image-unavailable');
  state.image.src=x.image;state.image.alt=x.title+' — creator still image';
  state.frame.title=x.title+' — plays in this card';state.frame.dataset.videoId=videoId(x.url);
  state.positionSec=startAt||0;state.durationSec=state.durationSec||0;
@@ -147,7 +147,7 @@ function restoreTimeline(){
  valid.forEach((slot,i)=>{
   const result=sharedPlayer.advanceTimeline(slot,Date.now(),catalog,played,showing);
   played=result.played;showing[i]=result.videoId;
-  ids.push(result.videoId);starts.push(result.positionSec);flags.push(slot.memberPaused===true||slot.playing!==true);
+  ids.push(result.videoId);starts.push(result.positionSec);flags.push(slot.memberPaused===true); /* not-yet-playing is NOT member-paused: that poisoned mobile autoplay forever */
  });
  persistPlayed();
  history=[ids];historyIndex=0;
