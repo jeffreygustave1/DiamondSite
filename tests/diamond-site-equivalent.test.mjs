@@ -115,5 +115,5 @@ test('mobile wave2: gmail/mail route to Diamond Mail, netflix catalogue, profile
   assert.match(player, /autoplay/); assert.match(player, /playsinline/);
   const assistant = readFileSync(new URL('../functions/api/assistant.js', import.meta.url), 'utf8');
   assert.match(assistant, /diamondsite-free-fallback/);
-  assert.match(assistant, /llama-3\.2-3b-instruct/);
+  assert.match(assistant, /granite-4.0-h-micro/);
 });

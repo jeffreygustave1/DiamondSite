@@ -67,7 +67,7 @@ export async function onRequestPost({ request, env }) {
        models on this project's own AI binding (free allocation only,
        small models first, capped tokens). */
     if (env.AI && typeof env.AI.run === "function") {
-      const models = ["@cf/meta/llama-3.2-3b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/google/gemma-3-12b-it", "@cf/mistral/mistral-7b-instruct-v0.1"];
+      const models = ["@cf/ibm-granite/granite-4.0-h-micro", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/google/gemma-4-26b-a4b-it"];
       const messages = [
         { role: "system", content: "You are DIAMOND AI inside DiamondSite, a warm, smart assistant. Answer helpfully and concisely in the member's language (English, Haitian Creole, or Spanish)." },
         ...history.slice(-6),
@@ -81,6 +81,18 @@ export async function onRequestPost({ request, env }) {
         } catch { /* next free model */ }
       }
     }
+    /* Last resort, still never a dead end: if every free model is at
+       quota, answer from DiamondSite's own search index with sources. */
+    try {
+      const origin = new URL(request.url).origin;
+      const sr = await fetch(origin + "/api/search?q=" + encodeURIComponent(message.slice(0, 300)) + "&kind=web", { headers: { Accept: "application/json" } });
+      const sd = await sr.json().catch(() => ({}));
+      const items = (sd.results || []).filter(x => x && x.title).slice(0, 5);
+      if (items.length) {
+        const lines = items.map((x, i) => (i + 1) + ". " + x.title + (x.snippet ? " — " + String(x.snippet).slice(0, 220) : "") + (x.url ? "\n" + x.url : ""));
+        return json({ answer: "Here is what I found for you inside DiamondSite:\n\n" + lines.join("\n\n") + "\n\nAsk me to go deeper on any of these.", mode, modeRestricted, workspace: "guest", engine: "diamondsite-search-fallback", engineVersion: "search", requestId: data?.requestId || null, memorySaved: false });
+      }
+    } catch { /* fall through */ }
     if (!upstream.ok) return json({ error: data?.error || "DIAMOND is temporarily unavailable.", errorCode: data?.errorCode || "MODEL_UNAVAILABLE", requestId: data?.requestId || null }, upstream.status);
     return json({ error: "DIAMOND returned an empty response." }, 502);
   } catch {
