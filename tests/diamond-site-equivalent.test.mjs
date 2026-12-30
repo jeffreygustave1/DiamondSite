@@ -53,7 +53,7 @@ test('omnibox keeps the real domain for equivalent views',()=>{
 
 test('index routes blocked + blank unknown sites to the equivalent, no dead card',()=>{
  assert.match(index,/mountSiteEquivalent\(tab,entry,original,frame\)/);
- assert.match(index,/diamond-site-equivalent\.js\?v=site-equivalent-/);
+ assert.match(index,/diamond-site-equivalent\.js\?v=endless-embed-/);
  assert.match(index,/Open inside DiamondSite instead/);
  assert.match(index,/!frameLoaded\)mountSiteEquivalent/);
 });
@@ -62,4 +62,16 @@ test('duplicate bottom search results are removed, top results kept',()=>{
  assert.doesNotMatch(index,/mountCatalog/);
  assert.match(index,/\[data-catalog-discovery\],\[data-catalog-overview\]\{display:none!important\}/);
  assert.match(index,/id="results" aria-label="Search results"/);
+});
+
+test('endless results + embeddable sites work inside', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../functions/api/search.js', import.meta.url), 'utf8');
+  assert.match(api, /MAX_WEB_PAGE = 250/);
+  assert.match(html, /attachEndlessSentinel/);
+  assert.match(html, /broadenEndless/);
+  assert.match(html, /maps:\['maps'\]/);
+  assert.match(html, /allow-forms allow-scripts allow-same-origin allow-popups allow-modals allow-downloads/);
+  assert.match(html, /fullscreen; payment; publickey-credentials-get/);
+  for (const host of ['en.wikipedia.org','example.com','developer.mozilla.org','www.openstreetmap.org']) assert.equal(eq.isBlockedUrl('https://'+host+'/'), false, host);
 });

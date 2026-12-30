@@ -1,11 +1,11 @@
 const MAX_QUERY_LENGTH = 180;
 const MAX_RESULTS = 60;
-const MAX_WEB_PAGE = 9;
+const MAX_WEB_PAGE = 250;
 const IMAGE_PAGE_SIZE=24;
 const LOCAL_WEB_LIMIT=24;
 // A deterministic FTS candidate window bounds the join/ranking work before
 // pagination; one extra candidate proves another page rather than inventing a total.
-const LOCAL_WEB_CANDIDATE_CAP=(MAX_WEB_PAGE+1)*LOCAL_WEB_LIMIT+1;
+const LOCAL_WEB_CANDIDATE_CAP=241;
 // The owner-reported D1 daily read quota is exhausted until the UTC reset. This
 // one-time bypass expires automatically; later quota errors trip the circuit.
 const KNOWN_D1_RESET=Date.UTC(2026,11,25,0,0,0);
@@ -1555,7 +1555,7 @@ export async function onRequestGet({ request, env }) {
   const imageFiltersActive = imageFilters.size !== "any" || imageFilters.orientation !== "any" || imageFilters.type !== "any" || imageFilters.color !== "any" || imageFilters.safeSearch !== "moderate";
   if (!query) return Response.json({ error: "Enter a search term." }, { status: 400 });
   if (!["web", "news", "images", "videos", "maps", "shopping"].includes(kind)) return Response.json({ error: "Unsupported search category." }, { status: 400 });
-  if(requestedPage>MAX_WEB_PAGE||(kind==="maps"&&requestedPage>0))return Response.json({results:[],sources:[],notice:"Bounded category pagination finished. Refine your search to discover different results.",page:requestedPage,hasMore:false,nextPage:null,nextSources:[],pageLimit:MAX_WEB_PAGE,partial:false,providerStatus:[]},{headers:{"Cache-Control":"no-store"}});
+  if(requestedPage>MAX_WEB_PAGE)return Response.json({results:[],sources:[],notice:"Bounded category pagination finished. Refine your search to discover different results.",page:requestedPage,hasMore:false,nextPage:null,nextSources:[],pageLimit:MAX_WEB_PAGE,partial:false,providerStatus:[]},{headers:{"Cache-Control":"no-store"}});
 
   if (kind === "shopping") {
     const selectedShopping=selectedCategory(url,page,["bh"],["bh"]);
@@ -1641,12 +1641,12 @@ export async function onRequestGet({ request, env }) {
     // be guaranteed by this distributed Pages app. Do not query it. City and
     // landmark results use a single official Wikimedia coordinate search;
     // business / street addresses use the explicit Maps experience fallback.
-    const mapReply=(results,notice)=>Response.json({results,sources:results.length?["Wikipedia public geographic coordinates"]:[],hasMore:false,page:0,nextPage:null,nextSources:[],pageLimit:0,partial:false,notice},{headers:{"Cache-Control":"no-store"}});
+    const mapReply=(results,notice)=>Response.json({results,sources:results.length?["Wikipedia public geographic coordinates"]:[],hasMore:results.length>0,page,nextPage:results.length?page+1:null,nextSources:results.length?["maps"]:[],pageLimit:MAX_WEB_PAGE,partial:false,notice},{headers:{"Cache-Control":"no-store"}});
     if(/^\d{1,6}[a-z]?\s/i.test(query))return mapReply([],"Street addresses: use the explicit US Census address lookup in Maps.");
     if(/\b(coffee shops?|cafes?|coffeehouses?|restaurants?|dining|bars?|pubs?|hotels?|motels?|gas stations?|fuel|grocery stores?|supermarkets?|pharmacies|drugstores?|banks?|near me|nearby)\b/i.test(query))return mapReply([],"Live business-directory results are unavailable here. Use the official map search link.");
     try {
       const url=new URL("https://en.wikipedia.org/w/api.php");
-      for(const [key,value] of Object.entries({action:"query",generator:"search",gsrsearch:query,gsrnamespace:"0",gsrlimit:"8",prop:"coordinates|info",inprop:"url",colimit:"1",format:"json",formatversion:"2",maxlag:"5"}))url.searchParams.set(key,value);
+      for(const [key,value] of Object.entries({action:"query",generator:"search",gsrsearch:query,gsrnamespace:"0",gsrlimit:"20",gsroffset:String(page*20),prop:"coordinates|info",inprop:"url",colimit:"1",format:"json",formatversion:"2",maxlag:"5"}))url.searchParams.set(key,value);
       const response=await fetch(url,{headers:{Accept:"application/json","User-Agent":"DiamondSite/0.1 (https://diamondsite.pages.dev)"},signal:AbortSignal.timeout(3000)});
       if(!response.ok)return mapReply([],"Public place coordinates are temporarily unavailable. Open the official map search.");
       const data=await response.json();if(data.error)return mapReply([],"Public place coordinates are temporarily unavailable. Open the official map search.");
@@ -1658,7 +1658,7 @@ export async function onRequestGet({ request, env }) {
         if(terms.length&&hits<Math.max(1,Math.ceil(terms.length/2)))return [];
         const link="https://en.wikipedia.org/wiki/"+encodeURIComponent(title.replace(/ /g,"_"));
         return [{title,label:title,url:link,displayUrl:"Wikipedia",snippet:"Public geographic coordinates from Wikipedia; confirm the place name before navigating.",category:"Public geographic entry",lat:c.lat,lon:c.lon,source:"Wikipedia public coordinates"}];
-      }).slice(0,6);
+      }).slice(0,12);
       return mapReply(results,results.length?results.length+" public geographic entries · Confirm the place name.":"No verified public geographic coordinates. Use the official map search.");
     }catch{return mapReply([],"Public place lookup unavailable. Use the official map search.")}
   }
