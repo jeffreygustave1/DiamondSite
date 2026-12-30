@@ -8,6 +8,9 @@ export async function onRequestPost({ request, env }) {
   const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...headers, ...extra } });
   const origin = request.headers.get("Origin");
   if (!origin || origin !== new URL(request.url).origin) return json({ error: "Request origin could not be verified." }, 403);
+  /* Billing safety kill switch (FREE ONLY): set DIAMOND_ASSISTANT_ENABLED=false
+     in Pages env vars to stop all guest assistant model calls instantly. */
+  if (String(env.DIAMOND_ASSISTANT_ENABLED || "").toLowerCase() === "false") return json({ error: "DIAMOND assistant is temporarily switched off.", errorCode: "ASSISTANT_DISABLED" }, 503);
   if (!env.ASSISTANT || typeof env.ASSISTANT.fetch !== "function") return json({ error: "DIAMOND is not connected to this environment yet." }, 503);
 
   let body;
@@ -66,7 +69,7 @@ export async function onRequestPost({ request, env }) {
        (429 MODEL_QUOTA) or unavailable, rotate through free Workers AI
        models on this project's own AI binding (free allocation only,
        small models first, capped tokens). */
-    if (env.AI && typeof env.AI.run === "function") {
+    if (String(env.DIAMOND_FREE_FALLBACK_ENABLED || "").toLowerCase() !== "false" && env.AI && typeof env.AI.run === "function") {
       const models = ["@cf/ibm-granite/granite-4.0-h-micro", "@cf/meta/llama-3.1-8b-instruct-fast", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/google/gemma-4-26b-a4b-it"];
       const messages = [
         { role: "system", content: "You are DIAMOND AI inside DiamondSite, a warm, smart assistant. Answer helpfully and concisely in the member's language (English, Haitian Creole, or Spanish)." },
@@ -78,7 +81,11 @@ export async function onRequestPost({ request, env }) {
           const out = await env.AI.run(model, { messages, max_tokens: 512 });
           const text = String(out?.response || out?.result?.response || "").trim();
           if (text) return json({ answer: text, mode, modeRestricted, workspace: "guest", engine: "diamondsite-free-fallback", engineVersion: model, requestId: data?.requestId || null, memorySaved: false });
-        } catch { /* next free model */ }
+        } catch (error) {
+          /* Quota/neuron exhaustion is account-wide: rotating through more
+             models only burns requests. Stop and use search fallback. */
+          if (/quota|neuron|429|rate.?limit|too many requests|usage limit/i.test(String(error?.message || error))) break;
+        }
       }
     }
     /* Last resort, still never a dead end: if every free model is at

@@ -1357,8 +1357,21 @@ async function shopifyCatalogShopping(query) {
   return results.slice(0, 10);
 }
 
-async function productSourceShopping(query, apiKey) {
+/* Billing safety (FREE ONLY): ProductSource free plan is 500 lookups/month
+   with no card. Kill switch: PRODUCTSOURCE_ENABLED=false. Daily cap
+   (PRODUCTSOURCE_DAILY_CAP, default 16/day ~= free monthly quota) is a
+   best-effort per-isolate counter; past it shopping falls back to the
+   other free feeds instead of burning quota or risking a paid tier. */
+let productSourceDay = "";
+let productSourceCallsToday = 0;
+async function productSourceShopping(query, apiKey, env) {
   if (!apiKey) return [];
+  if (String(env?.PRODUCTSOURCE_ENABLED || "").toLowerCase() === "false") return [];
+  const dailyCap = Math.max(0, Number.parseInt(env?.PRODUCTSOURCE_DAILY_CAP || "16", 10) || 0);
+  const today = new Date().toISOString().slice(0, 10);
+  if (productSourceDay !== today) { productSourceDay = today; productSourceCallsToday = 0; }
+  if (productSourceCallsToday >= dailyCap) return [];
+  productSourceCallsToday += 1;
   const endpoint = "https://mcp.productsource.io/mcp";
   const protocolVersion = "2025-03-26";
   let sessionId = "";
@@ -1561,7 +1574,7 @@ export async function onRequestGet({ request, env }) {
     const selectedShopping=selectedCategory(url,page,["bh"],["bh"]);
     const [shopifyResult, productSourceResult, bhResult] = await Promise.allSettled([
       page === 0 ? shopifyCatalogShopping(query) : Promise.resolve([]),
-      page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY) : Promise.resolve([]),
+      page === 0 ? productSourceShopping(query, env?.PRODUCTSOURCE_API_KEY, env) : Promise.resolve([]),
       selectedShopping.has("bh")?fetchBHShopping(query,page):Promise.resolve([])
     ]);
     const shopifyItems = shopifyResult.status === "fulfilled" ? shopifyResult.value : [];
