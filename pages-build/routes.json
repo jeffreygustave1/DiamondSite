@@ -30,7 +30,8 @@
     "/api/community-auth/status",
     "/api/community-auth/start",
     "/api/community-auth/logout",
-    "/api/community-auth/callback"
+    "/api/community-auth/callback",
+    "/78247c71267d9d5cb24e9fe17ffe3423.txt"
   ],
   "exclude": []
 }
