@@ -25,6 +25,7 @@ function embedUrl(id,opts){
  u.searchParams.set('playsinline','1');u.searchParams.set('controls','1');
  u.searchParams.set('rel','0');u.searchParams.set('enablejsapi','1');
  if(autoplay)u.searchParams.set('autoplay','1');
+ if(Number.isFinite(o.start)&&o.start>1)u.searchParams.set('start',String(Math.floor(o.start)));
  if(muted)u.searchParams.set('mute','1');
  if(o.origin){u.searchParams.set('origin',o.origin);u.searchParams.set('widget_referrer',o.origin+'/')}
  return u.href;
@@ -71,6 +72,47 @@ function loadPlayed(key){
 function savePlayed(key,played){
  try{localStorage.setItem(key,JSON.stringify([...new Set(played)].slice(-200)))}catch{}
 }
+/* Continuous timeline: a card is one timeline whether DiamondSite is
+   open or closed. Persisted per slot {videoId,positionSec,durationSec,
+   savedAt,playing}; on reopen a playing card lands at
+   position + elapsed real time, advancing through unseen titles
+   (subtracting durations) if it finished while away. A member-paused
+   card reopens paused at the same position. Unknown queued durations
+   stop catch-up at that video; the player then corrects on load
+   (seek past end ends it and the next unseen title loads). */
+function advanceTimeline(slot,now,catalog,playedIds,showingIds,rand=Math.random){
+ const durations=new Map((catalog||[]).map(x=>[x.id,Number(x.duration)||0]));
+ let played=[...(playedIds||[])],videoId=slot?.videoId,positionSec=Math.max(0,Number(slot?.positionSec)||0);
+ let durationSec=Number(slot?.durationSec)||durations.get(videoId)||0;
+ const consumed=[];
+ if(!videoId)return null;
+ if(slot.playing&&Number.isFinite(slot.savedAt))positionSec+=Math.max(0,(now-slot.savedAt)/1000);
+ let guard=0;
+ while(durationSec>0&&positionSec>=durationSec&&guard++<500){
+  positionSec-=durationSec;consumed.push(videoId);
+  const next=chooseNextId([...durations.keys()],played,showingIds,rand);
+  if(!next){positionSec=Math.max(0,durationSec-1);break}
+  played=next.played;videoId=next.id;durationSec=durations.get(videoId)||0;
+ }
+ return {videoId,positionSec,durationSec,played,consumed};
+}
+function timelineKey(base){
+ try{
+  const account=window.DiamondSiteScopedAccount?.account?.();
+  const name=account?String(account.displayName||account.name||account.username||account.diamondId||account.email||'').replace(/@diamond\.com$/i,''):'';
+  return name?base+':'+name:base;
+ }catch{return base}
+}
+function loadTimeline(base){
+ try{
+  const raw=localStorage.getItem(timelineKey(base))||localStorage.getItem(base);
+  const v=JSON.parse(raw||'null');
+  return v&&Array.isArray(v.slots)?v:null;
+ }catch{return null}
+}
+function saveTimeline(base,value){
+ try{localStorage.setItem(timelineKey(base),JSON.stringify(value))}catch{}
+}
 function parsePlayerMessage(data){
  try{return typeof data==='string'?JSON.parse(data):data}catch{return null}
 }
@@ -95,11 +137,11 @@ function createPlayer(frame,opts={}){
  const player={
   frame,destroyed:false,queued:false,ready:false,started:false,
   playing:false,muted:DEFAULT_MUTED,desiredMuted:DEFAULT_MUTED,
-  memberPaused:false,hasPlayed:false,expectPauseUntil:0,
+  memberPaused:false,hasPlayed:false,expectPauseUntil:0,currentTime:0,duration:0,
   playerState:-1,retryTimer:null,retries:0,endedFor:null,
   shouldPlay:opts.shouldPlay||(()=>true),
  };
- const emit=()=>{try{opts.onState?.({playing:player.playing,muted:player.muted,playerState:player.playerState,started:player.started,memberPaused:player.memberPaused})}catch{}};
+ const emit=()=>{try{opts.onState?.({playing:player.playing,muted:player.muted,playerState:player.playerState,started:player.started,memberPaused:player.memberPaused,currentTime:player.currentTime,duration:player.duration})}catch{}};
  const command=(func,args=[])=>{
   try{frame.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),EMBED_ORIGIN)}catch{}
  };
@@ -143,12 +185,12 @@ function createPlayer(frame,opts={}){
   emit();
  };
  player.toggleSound=()=>player.setMuted(!player.desiredMuted);
- player.loadVideo=(id)=>{
-  player.endedFor=null;player.playing=false;player.playerState=-1;player.memberPaused=false;player.hasPlayed=false;player.expectPauseUntil=0;
-  frame.dataset.src=embedUrl(id,{autoplay:true,muted:player.desiredMuted,origin:window.location.origin});
+ player.loadVideo=(id,startSec=0)=>{
+  player.endedFor=null;player.playing=false;player.playerState=-1;player.memberPaused=false;player.hasPlayed=false;player.expectPauseUntil=0;player.currentTime=startSec||0;
+  frame.dataset.src=embedUrl(id,{autoplay:true,muted:player.desiredMuted,start:startSec,origin:window.location.origin});
   if(player.ready&&frame.getAttribute('src')){
    handshake();command(player.desiredMuted?'mute':'unMute');
-   command('loadVideoById',[{videoId:id,startSeconds:0}]);
+   command('loadVideoById',[{videoId:id,startSeconds:Math.floor(startSec||0)}]);
   }else frame.src=frame.dataset.src;
   player.started=true;player.ensurePlaying();emit();
  };
@@ -159,6 +201,8 @@ function createPlayer(frame,opts={}){
   const data=parsePlayerMessage(event.data);if(!data)return;
   if(data.event==='onReady'){player.ready=true;handshake();if(player.started&&player.shouldPlay())player.ensurePlaying()}
   const info=data.info||{};
+  if(Number.isFinite(info.currentTime))player.currentTime=info.currentTime;
+  if(Number.isFinite(info.duration)&&info.duration>0)player.duration=info.duration;
   const state=data.event==='onStateChange'?data.info:(typeof info.playerState==='number'?info.playerState:null);
   if(typeof info.muted==='boolean'&&info.muted!==player.muted){
    player.muted=info.muted;
@@ -193,7 +237,7 @@ function createPlayer(frame,opts={}){
  registry.add(player);
  return player;
 }
-const api={EMBED_ORIGIN,YOUTUBE_ORIGINS,DEFAULT_MUTED,embedUrl,shuffle,chooseNextId,initialSelection,loadPlayed,savePlayed,parsePlayerMessage,queueStart,createPlayer};
+const api={EMBED_ORIGIN,YOUTUBE_ORIGINS,DEFAULT_MUTED,embedUrl,shuffle,chooseNextId,initialSelection,loadPlayed,savePlayed,advanceTimeline,loadTimeline,saveTimeline,parsePlayerMessage,queueStart,createPlayer};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(typeof window!=='undefined')window.DiamondDramaPlayer=api;
 })();

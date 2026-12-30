@@ -53,7 +53,7 @@ function current(now=Date.now(),offset=0){
 }
 const videoId=url=>{try{const u=new URL(url);const id=u.hostname==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v');return /^[A-Za-z0-9_-]{11}$/.test(id||'')?id:''}catch{return ''}};
 const sharedPlayer=typeof module!=='undefined'&&module.exports?require('./diamond-drama-player.js'):(typeof window!=='undefined'?window.DiamondDramaPlayer:null);
-const embedUrl=(url,autoplay=true)=>{const id=videoId(url);return id?sharedPlayer.embedUrl(id,{autoplay,muted:true,origin:typeof window!=='undefined'?window.location.origin:undefined}):''};
+const embedUrl=(url,autoplay=true,start=0)=>{const id=videoId(url);return id?sharedPlayer.embedUrl(id,{autoplay,muted:true,start,origin:typeof window!=='undefined'?window.location.origin:undefined}):''};
 if(typeof module!=='undefined'&&module.exports){module.exports={entries,current,ROTATION_MS,videoId,embedUrl,chooseNextId:sharedPlayer.chooseNextId,initialSelection:sharedPlayer.initialSelection};return}
 const shelf=document.querySelector('[data-fruit-creator-shelf]');if(!shelf)return;
 const root=shelf.closest('section')||shelf.parentElement, status=root.querySelector('[data-fruit-creator-status]');
@@ -64,13 +64,20 @@ let played=sharedPlayer.loadPlayed(PLAYED_KEY),currentIds=[],history=[],historyI
 const players=new Map(),slotStates=[];
 const entryById=id=>entries.find(x=>videoId(x.url)===id);
 const persistPlayed=()=>sharedPlayer.savePlayed(PLAYED_KEY,played);
+const TIMELINE_KEY='diamondsite-fruit-timeline-v1';let lastTimelineSave=0;
+function persistTimeline(){
+ const now=Date.now();if(now-lastTimelineSave<2000)return;lastTimelineSave=now;
+ sharedPlayer.saveTimeline(TIMELINE_KEY,{slots:slotStates.filter(Boolean).map(st=>({videoId:st.card.dataset.creatorId,positionSec:st.positionSec||0,durationSec:st.durationSec||0,savedAt:now,playing:!!st.playing&&!paused&&!st.memberPaused,memberPaused:!!st.memberPaused})),played,spotlightPaused:paused});
+}
+function persistTimelineNow(){lastTimelineSave=0;persistTimeline()}
 function link(x,cls){const a=document.createElement('a');a.href=x.url;a.className=cls;a.dataset.diamondSourceTab='true';a.dataset.sourceTitle=x.title;return a}
-function applyItem(state,x){
+function applyItem(state,x,startAt=0){
  state.x=x;state.card.dataset.creatorId=videoId(x.url);
  state.image.hidden=false;state.poster.classList.remove('creator-image-unavailable');
  state.image.src=x.image;state.image.alt=x.title+' — creator still image';
  state.frame.title=x.title+' — plays in this card';state.frame.dataset.videoId=videoId(x.url);
- state.frame.dataset.src=embedUrl(x.url,!reducedMotion);
+ state.positionSec=startAt||0;state.durationSec=state.durationSec||0;
+ state.frame.dataset.src=embedUrl(x.url,!reducedMotion&&!state.memberPaused,startAt);
  state.title.textContent=x.title;state.meta.textContent=x.meta;
  state.watch.href=x.url;state.watch.dataset.sourceTitle=x.title;
  state.source.href='https://www.youtube.com/watch?v='+videoId(x.url);
@@ -81,7 +88,7 @@ function advance(slot){
  played=next.played;persistPlayed();
  currentIds[slot]=next.id;history[historyIndex]=[...currentIds];
  const x=entryById(next.id);if(!x)return;
- applyItem(state,x);state.player.loadVideo(next.id);
+ state.memberPaused=false;applyItem(state,x);state.player.loadVideo(next.id,0);persistTimelineNow();
 }
 function observePlayers(){
  playerObserver?.disconnect();
@@ -100,9 +107,9 @@ function resumeVisible(){
  for(const st of slotStates){if(!st||st.memberPaused)continue;const r=st.poster.getBoundingClientRect();if(r.bottom>-300&&r.top<window.innerHeight+300)sharedPlayer.queueStart(st.player)}
 }
 function renderStatus(){
- if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap YouTube’s play button, muted until you use its sound button. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — use YouTube’s sound button in the card to unmute one. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all.';
+ if(status)status.textContent=paused?'Spotlight paused. Use Previous or Next to change titles.':reducedMotion?'Videos play in their card when you tap YouTube’s play button, muted until you use its sound button. When one finishes, a new title loads automatically.':'Videos autoplay muted in their card — use YouTube’s sound button in the card to unmute one. When one finishes, a new title loads automatically; titles do not repeat until you have seen them all, and each card keeps playing on its timeline when you come back.';
 }
-function render(ids){
+function render(ids,starts=[],memberPausedFlags=[]){
  for(const player of players.values())player.destroy();
  players.clear();slotStates.length=0;currentIds=[...ids];
  const f=document.createDocumentFragment();
@@ -116,29 +123,49 @@ function render(ids){
   const meta=document.createElement('p');meta.className='creator-shelf-meta discover-note';
   const watch=link(x,'creator-watch-link');watch.textContent='Watch larger · DiamondSite tab';
   const source=document.createElement('a');source.className='creator-source-link';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Open on YouTube ↗';
-  const state={card,poster,image,frame,title,meta,watch,source,x,player:null,memberPaused:false};
+  const state={card,poster,image,frame,title,meta,watch,source,x,player:null,memberPaused:!!memberPausedFlags[slot],positionSec:starts[slot]||0,durationSec:0,playing:false};
   const player=sharedPlayer.createPlayer(frame,{
    shouldPlay:()=>!paused&&!state.memberPaused&&!document.hidden&&frame.isConnected,
-   onState:s=>{state.memberPaused=!!s.memberPaused},
+   onState:s=>{state.memberPaused=!!s.memberPaused;state.playing=!!s.playing;if(Number.isFinite(s.currentTime)&&s.currentTime>0)state.positionSec=s.currentTime;if(s.duration>0)state.durationSec=s.duration;persistTimeline()},
    onEnded:()=>advance(slot),
   });
   state.player=player;players.set(frame,player);slotStates[slot]=state;
-  applyItem(state,x);
+  applyItem(state,x,starts[slot]||0);if(state.memberPaused){player.memberPaused=true;frame.src=frame.dataset.src}
   poster.append(image,frame);card.append(poster,title,meta,watch,source);f.appendChild(card);
  });
  shelf.replaceChildren(f);observePlayers();renderStatus();requestAnimationFrame(()=>resumeVisible());setTimeout(resumeVisible,700);
+}
+function restoreTimeline(){
+ const saved=sharedPlayer.loadTimeline(TIMELINE_KEY);
+ if(!saved?.slots?.length)return false;
+ const catalog=entries.map(x=>({id:videoId(x.url),duration:0}));
+ const valid=saved.slots.filter(s=>catalog.some(c=>c.id===s.videoId));
+ if(!valid.length)return false;
+ if(Array.isArray(saved.played))played=saved.played;
+ paused=reducedMotion||saved.spotlightPaused===true;
+ const showing=valid.map(s=>s.videoId),ids=[],starts=[],flags=[];
+ valid.forEach((slot,i)=>{
+  const result=sharedPlayer.advanceTimeline(slot,Date.now(),catalog,played,showing);
+  played=result.played;showing[i]=result.videoId;
+  ids.push(result.videoId);starts.push(result.positionSec);flags.push(slot.memberPaused===true||slot.playing!==true);
+ });
+ persistPlayed();
+ history=[ids];historyIndex=0;
+ render(ids,starts,flags);persistTimelineNow();
+ return true;
 }
 function selectFresh(){
  const selection=sharedPlayer.initialSelection(entries.map(x=>videoId(x.url)),played,3);
  played=selection.played;persistPlayed();
  history=history.slice(0,historyIndex+1);history.push(selection.ids);historyIndex=history.length-1;
- render(selection.ids);
+ render(selection.ids);persistTimelineNow();
 }
 const controls=document.createElement('div');controls.className='cinema-controls';
 for(const [name,handler]of [['‹ Previous',()=>{if(historyIndex>0){historyIndex--;render(history[historyIndex])}}],['Next ›',()=>{if(historyIndex<history.length-1){historyIndex++;render(history[historyIndex])}else selectFresh()}],['Pause spotlight',()=>{paused=!paused;pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));renderStatus();if(paused)pausePlayers();else resumeVisible()}]]){
  const b=document.createElement('button');b.type='button';b.textContent=name;b.addEventListener('click',handler);controls.appendChild(b);
 }
 const pause=controls.lastChild;pause.textContent=paused?'Resume spotlight':'Pause spotlight';pause.setAttribute('aria-pressed',String(paused));shelf.after(controls);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pausePlayers();else resumeVisible()});
-selectFresh();
+document.addEventListener('visibilitychange',()=>{persistTimelineNow();if(document.hidden)pausePlayers();else resumeVisible()});
+window.addEventListener('beforeunload',persistTimelineNow);
+if(!restoreTimeline())selectFresh();
 })();

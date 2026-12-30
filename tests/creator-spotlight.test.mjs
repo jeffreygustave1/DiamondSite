@@ -56,11 +56,23 @@ test('ended card generates a new unseen title; no repeats until catalog exhauste
  const next=chooseNextId(catalog,played,showing,()=>0);
  assert.ok(next&&!showing.includes(next.id));
 });
-test('reload does not restart the same set: next visit picks unseen titles',()=>{
- const catalog=validate(fallback).map(x=>x.id);
- const first=initialSelection(catalog,[],3,()=>0);
- const second=initialSelection(catalog,first.played,3,()=>0);
- assert.equal(first.ids.filter(id=>second.ids.includes(id)).length,0);
+test('continuous timeline: refresh/reopen resumes same video at position+elapsed; paused stays',()=>{
+ const catalog=validate(fallback).map(x=>({id:x.id,duration:x.duration}));
+ const slot={videoId:catalog[0].id,positionSec:600,durationSec:catalog[0].duration,savedAt:1000000,playing:true};
+ const resumed=dramaPlayer.advanceTimeline(slot,1000000+300000,catalog,[catalog[0].id],[catalog[0].id],()=>0);
+ assert.equal(resumed.videoId,catalog[0].id);assert.equal(resumed.positionSec,900);
+ const pausedSlot={...slot,playing:false,memberPaused:true};
+ const paused=dramaPlayer.advanceTimeline(pausedSlot,1000000+86400000,catalog,[catalog[0].id],[catalog[0].id],()=>0);
+ assert.equal(paused.videoId,catalog[0].id);assert.equal(paused.positionSec,600);
+});
+test('continuous timeline: long absence skips finished videos to correct unseen offset, no repeats',()=>{
+ const catalog=[{id:'aaaaaaaaaaa',duration:100},{id:'bbbbbbbbbbb',duration:100},{id:'ccccccccccc',duration:100},{id:'ddddddddddd',duration:100}];
+ const slot={videoId:'aaaaaaaaaaa',positionSec:90,durationSec:100,savedAt:0,playing:true};
+ // 250s away: a finishes (+10), b full (100), c full (100) -> lands d at 40.
+ const r=dramaPlayer.advanceTimeline(slot,250000,catalog,['aaaaaaaaaaa'],['aaaaaaaaaaa'],()=>0);
+ assert.equal(r.videoId,'ddddddddddd');assert.equal(r.positionSec,40);
+ assert.deepEqual(r.consumed,['aaaaaaaaaaa','bbbbbbbbbbb','ccccccccccc']);
+ assert.equal(new Set(r.played).size,r.played.length);
 });
 test('no DiamondSite overlay pause/mute buttons; YouTube controls only',async()=>{
  const {readFile}=await import('node:fs/promises');

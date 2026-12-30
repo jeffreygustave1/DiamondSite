@@ -39,7 +39,7 @@ try {
  const currentSet=await ids();
  await root.getByRole('button',{name:'Next ›'}).click();const second=await ids();assert.notDeepEqual(second,currentSet);
  await root.getByRole('button',{name:'‹ Previous'}).click();assert.deepEqual(await ids(),currentSet);
- await page.reload({waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();const reloaded=await ids();assert.equal(reloaded.filter(id=>currentSet.includes(id)).length,0,'reload must not restart the same set');
+ await page.reload({waitUntil:'domcontentloaded'});await cards.nth(2).waitFor();const reloaded=await ids();assert.deepEqual(reloaded,currentSet,'reload resumes the same timeline videos, never regenerates');
  await page.setViewportSize({width:390,height:844});assert.equal(await columns(),1);assert.equal(await shelf.evaluate(el=>el.scrollWidth-el.clientWidth),0);
  await page.setViewportSize({width:760,height:900});assert.equal(await columns(),2);
  const fruit=page.locator('#fruitAIspotlight'),fruitShelf=fruit.locator('[data-fruit-creator-shelf]'),fruitCards=fruitShelf.locator('.creator-shelf-card');
@@ -190,5 +190,5 @@ try {
  await page.locator('#qaOwnedLink').click();
  await page.waitForFunction(()=>document.body.classList.contains('browser-mode'));
  assert.equal(await tabCount(),tabsBefore+1);assert.equal(popupCount,popupsBefore);
- console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and reload continuity, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh (button, F5, Ctrl+R) preserves other tabs and sign-in with no app reload, YouTube Back returns home then results and Forward returns to video, YouTube Sign in panel offers DIAMOND ID plus explicit youtube.com sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
+ console.log('PASS creator shelves autoplay muted in-card with no rotation cutoff, manual prev/next and continuous-timeline reload resume, responsive 3/2/1 columns, source/playlist/typing-YouTube open the shuffled muted embed player inside DiamondSite with no popup, ended cards generate unseen titles, no DiamondSite overlay pause/mute buttons (YouTube controls only), single-tab refresh (button, F5, Ctrl+R) preserves other tabs and sign-in with no app reload, YouTube Back returns home then results and Forward returns to video, YouTube Sign in panel offers DIAMOND ID plus explicit youtube.com sign-in, restore is dormant, owned links stay internal, ChatGPT shows a clean fallback card, distinct Fruvella titles and PineDrama App Store promotion.');
 } finally {await browser.close()}
